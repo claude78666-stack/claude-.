@@ -1,0 +1,20 @@
+{
+  "name": "playcircle",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Social games web app: card and board games with friends, chat, video calls and stories. Coins are for play only.",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node --no-warnings server/index.js",
+    "dev": "node --no-warnings --watch server/index.js",
+    "test": "node --no-warnings --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=22.5"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "express": "^4.22.3",
+    "socket.io": "^4.8.4"
+  }
+}
