@@ -823,7 +823,7 @@ body.guest .chat-fab { display: none !important; }
 }
 
 /* Discover keeps a phone-shaped card on wide screens; faces sit high in the frame */
-.view > .discover { max-width: 440px; }
+body .layout .view > .discover, body .view > .discover { max-width: 440px; }
 .sc-photos img { object-position: center 22%; }
 /* top bar: the online count steps aside when the nav needs the room */
 @media (max-width: 1500px) { body:not(.guest) .topbar .online { display: none; } }

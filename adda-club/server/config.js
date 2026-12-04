@@ -33,7 +33,8 @@ module.exports = {
     minAccountAgeH: Number(process.env.FREEROLL_MIN_ACCOUNT_AGE_H || 24), // simple anti-bot rule
     games: (process.env.FREEROLL_GAMES || '').split(',').map((s) => s.trim()).filter(Boolean),
     // Anti-farming. A wallet is free to create, so free prizes need limits:
-    requireHolder: process.env.FREEROLL_REQUIRE_HOLDER !== 'false', // must hold HOLDER_MIN of the token (when TOKEN_MINT + RPC are set)
+    // Off by default: "must hold the token" means "must buy something to enter", which can turn a free cup into a lottery. Ask a lawyer first.
+    requireHolder: process.env.FREEROLL_REQUIRE_HOLDER === 'true',
     maxPerIp: Number(process.env.FREEROLL_MAX_PER_IP || 3),          // accounts from one IP address per cup
     maxWinsPerDay: Number(process.env.FREEROLL_MAX_WINS_PER_DAY || 3), // paid places one wallet can take per 24h
   },

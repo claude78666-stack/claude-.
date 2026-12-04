@@ -4,6 +4,8 @@ A social games platform: Solana wallet login, Instagram-style feed, chat, video 
 19 free-chip house games (the YONO-style lineup), tournaments for every game, and **free $MATE cups** that send
 token prizes straight to winners' wallets.
 
+- **Launching? Follow [`LAUNCH.md`](LAUNCH.md)** (domain, hosting, wallets, first payout, safety).
+- New screens (landing, phone preview, video call, stories/streaks/Discover): [`docs/screens/`](docs/screens/)
 - Phone and desktop screenshots: [`docs/layouts/index.html`](docs/layouts/index.html) (or `docs/layouts/board.png`)
 - How similar sites work (YONO, Stake.us, Shuffle, Rollbit) and India's 2025 law: [`docs/research.md`](docs/research.md)
 
@@ -25,6 +27,8 @@ npm test                         # payout (RTP) simulation + game logic tests
 | Login | Phantom / Solflare / Backpack. User signs a free message; server verifies the signature. No keys or funds touch the server. |
 | Holder badge | If `TOKEN_MINT` + `SOLANA_RPC_URL` are set, wallets holding ≥ `HOLDER_MIN` tokens get a "holder" badge. |
 | Discover (18+) | Tinder-style swiping to find **Playmates** (friends to play with) or **Dating**. Up to 6 photos, favourite games, interests, a one-line prompt. Drag or use ✕ ★ ❤ (keys ← ↑ →). Mutual like = "It's a match!" with one tap to chat or open a video room together. Shared games ranked first, "likes you" counter, 100 likes / 3 super likes a day, block (both ways), report, hide from Discover. Birth date checked on the server and locked once set; only age is shown. |
+| Landing | Guests see a full website: animated phone preview (Discover, video room, stories, streaks), games marquee, feature grid, "Best on your phone" with Open in Phantom / Solflare and a QR code, token CA box, FAQ. Photos are licensed stock, labelled as illustrative ([credits](docs/photo-credits.md)). |
+| Stories & streaks | 24-hour photo stories (everyone or friends only), who-viewed list, replies go to DMs, 😘 quick reply. Snapchat-style 🔥 streaks: both people message each day to grow it, ⏳ when it ends tonight, best streak kept. |
 | Feed | Posts with photos, likes, comments, follow, "For you" / "Following", share a win (with its fairness proof), report, delete. |
 | Chat | Global lobby, a room per game, tournament rooms, direct messages, big-win announcements, rate limit, word filter. |
 | Party rooms | Video + voice for up to 6 friends (WebRTC). The call stays docked while everyone moves between games, and shows what each person is playing. |
@@ -46,15 +50,16 @@ These rules are enforced by the server, not just written down:
 3. **Token tournaments are off** until `PAID_MODE=true`, and are blocked by region (`PAID_BLOCKED_COUNTRIES`, read from Cloudflare's `CF-IPCountry` / `cf-region-code` headers). The default list is a starting point. **Your lawyer decides the real list.**
 4. The platform takes a fixed fee from tournament pools and never plays against users in token games.
 5. **Free cups are the only way chance games pay tokens**, and they are free: entry fee must be 0 (checked on join).
-   The prize comes from the treasury. No stake means no bet. Don't add a token-holding requirement to enter.
+   The prize comes from the treasury. No stake means no bet. Don't require holding the token to enter: "must buy to enter" can make it a lottery. (`FREEROLL_REQUIRE_HOLDER` exists but is off; only turn it on with legal advice.)
 
 ### Token payouts (`server/payouts.js`)
 
 - The **treasury is a hot wallet** (`TREASURY_SECRET_KEY`). Keep only a few days of prizes in it; keep the rest in a cold wallet or a Squads multisig and top it up by hand. Fund it from pump.fun creator fees / a reserved share of supply.
 - Prizes up to `PAYOUT_AUTO_APPROVE_MAX` send automatically; bigger ones wait for an admin.
 - `PAYOUT_DAILY_CAP` limits the total sent per 24 h, so a bug can't drain the wallet.
-- Each payout is marked `sending` before the transfer and is **never retried automatically** (no double pay). If a send fails, an admin checks the explorer and marks it sent or approves it again.
-- Anti-bot: only real wallets with accounts older than `FREEROLL_MIN_ACCOUNT_AGE_H` that played all their rounds get token prizes. Demo accounts are skipped.
+- Each payout is marked `sending` before the transfer. A failure **before** anything is sent retries automatically (up to 5 times). A failure **after** sending is never retried: an admin checks the explorer first (the admin page makes you confirm), so nobody gets paid twice.
+- If the treasury's SOL drops below `PAYOUT_MIN_SOL`, payouts pause and the logs warn you.
+- Anti-bot: only real wallets with accounts older than `FREEROLL_MIN_ACCOUNT_AGE_H` can join free cups and only those who played all their rounds get prizes. At most `FREEROLL_MAX_PER_IP` accounts per IP per cup, and `FREEROLL_MAX_WINS_PER_DAY` paid places per wallet per day. Demo accounts are skipped.
 - Works with classic SPL Token and Token-2022 mints; creates the winner's token account if needed.
 - ⚠️ **The on-chain transfer has not been tested yet** (the devnet faucet was closed when this was built). Before mainnet: create a test token on devnet, set `SOLANA_RPC_URL` to devnet, fund the treasury, run one free cup, and check the transaction on the explorer.
 
@@ -68,7 +73,7 @@ Before switching `PAID_MODE` on you need: a lawyer's sign-off on skill-gaming ru
 - Server-authoritative 2048 moves and bot detection for high-stakes tournaments (today the client knows the tile seed).
 - Postgres + Redis instead of SQLite when you scale past one server.
 - Discover before launch: photo moderation (e.g. an image-safety API), ID/selfie verification badge, location by distance instead of free-text city.
-- Push notifications, stories, image hosting on R2/S3 instead of data URLs.
+- Push notifications, image hosting on R2/S3 instead of the database.
 
 ## Configuration
 
@@ -79,7 +84,10 @@ Before switching `PAID_MODE` on you need: a lawyer's sign-off on skill-gaming ru
 | `TOKEN_MINT` | – | Your pump.fun token's mint address |
 | `SOLANA_RPC_URL` | – | RPC used for the holder badge (e.g. Helius) |
 | `HOLDER_MIN` | 1 | Tokens needed for the badge |
-| `ADMIN_WALLETS` | – | Comma-separated admin wallet addresses |
+| `ADMIN_WALLETS` | – | Comma-separated admin wallet addresses (exact) |
+| `PUBLIC_URL` | – | Your https address. Wallet sign-in messages are locked to it |
+| `TRUST_PROXY` | loopback, linklocal, uniquelocal | Proxies allowed to set the client IP |
+| `CLOUDFLARE` | false | Use `CF-Connecting-IP` (only if the server is reachable only via Cloudflare) |
 | `PAID_MODE` | false | Enables token tournaments (see above) |
 | `PAID_BLOCKED_COUNTRIES` | IN, some US states, … | Regions where token tournaments are refused |
 | `PLATFORM_FEE_PCT` | 10 | Cut of each tournament pool |
@@ -89,10 +97,13 @@ Before switching `PAID_MODE` on you need: a lawyer's sign-off on skill-gaming ru
 | `FREEROLL_MAX_PLAYERS` | 1000 | |
 | `FREEROLL_MIN_ACCOUNT_AGE_H` | 24 | Accounts younger than this don't get token prizes |
 | `FREEROLL_GAMES` | all | Comma-separated games the free cups rotate through |
+| `FREEROLL_MAX_PER_IP` / `FREEROLL_MAX_WINS_PER_DAY` | 3 / 3 | Anti-farming limits |
+| `FREEROLL_REQUIRE_HOLDER` | false | Require holding the token to enter (legal risk, see above) |
 | `PAYOUTS_ENABLED` | false | Turn on on-chain prize sending |
 | `TREASURY_SECRET_KEY` | – | Treasury hot wallet secret key (base58 or JSON array). **Never commit it.** |
 | `PAYOUT_AUTO_APPROVE_MAX` | 2000 | Larger prizes need admin approval |
 | `PAYOUT_DAILY_CAP` | 100000 | Max tokens sent per 24 h |
+| `PAYOUT_MIN_SOL` | 0.01 | Pause payouts when the treasury's SOL is below this |
 | `EXPLORER_TX_URL` | https://solscan.io/tx/ | Link prefix for transactions |
 | `ICE_SERVERS` | Google STUN | JSON array of WebRTC ICE servers (add TURN) |
 | `BLOCKED_WORDS` | – | Comma-separated words masked in chat/posts |
@@ -109,9 +120,9 @@ Rocket and Color Rush publish each round's hash before betting and reveals the s
 ## Layout
 
 ```
-server/   index.js (API + realtime), auth.js, dating.js, games.js, crash.js, colors.js, tournaments.js, payouts.js, fair.js, db.js, config.js
+server/   index.js (API + realtime), auth.js (SIWS wallet sign-in), social.js (stories + streaks), media.js (image checks), preflight.js (launch checklist), dating.js, games.js, crash.js, colors.js, tournaments.js, payouts.js, fair.js, db.js, config.js
 shared/   skill.js: 2048 + Math Sprint engines, used by browser and server
-public/   index.html, styles.css, logo.svg, fonts/, app.js (login, chat, video), games.js, skillgames.js, main.js (pages), discover.js (swipe & match)
-test/     games.test.js (RTP + game logic), tournaments.test.js (free cups, payouts eligibility), dating.test.js (18+, matching, blocks)
+public/   index.html, styles.css, logo.svg, fonts/, app.js (login, chat, video), games.js, skillgames.js, main.js (pages), landing.js (guest website), discover.js (swipe & match), stories.js (stories + streaks), img/lp/ (photos)
+test/     games, tournaments, payouts, dating, social (stories/streaks), security (sign-in, sessions, seeds, uploads)
 docs/     layouts/ (phone + desktop screenshots), brand/ (logo + colours), research.md
 ```
