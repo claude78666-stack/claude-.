@@ -39,7 +39,7 @@ async function home() {
     <section class="hero">
       <span class="eyebrow">❤️ Games are better together</span>
       <h1>Play with your people.</h1>
-      <p>Jump on video with friends, play 20+ games together, chat with everyone and win free $${esc(App.cfg.tokenSymbol)} tournaments.</p>
+      <p>Jump on video with friends, play ${App.gameMeta.games.length + 4} games together (Ludo and Rummy too), chat with everyone and win free $${esc(App.cfg.tokenSymbol)} tournaments.</p>
       <div class="row">${App.me ? `<a class="btn primary" href="#/discover">💘 Find a playmate</a><a class="btn" href="#/rooms">📹 Start a room</a>${bonus}` : `<button class="btn primary" data-action="connect">Connect wallet</button><a class="btn" href="#/games">Browse games</a>`}</div>
     </section>
     <div id="free-cups"></div>
