@@ -1,0 +1,6 @@
+{
+  "style": "High-end 3D animated feature film still, stylised cartoon characters with big expressive eyes and soft rounded shapes, subsurface skin, detailed fabric and props, cinematic rim lighting, shallow depth of field, rich saturated colour, funny and charming tone, not scary, no gore. No text, captions, logos or watermarks anywhere in the image unless the prompt asks for specific words.",
+  "shots": [
+    {"id": "sheet", "aspect": "16:9", "prompt": "Character design sheet on a plain light grey studio background, three original characters standing side by side, full body, evenly lit. LEFT: Gary, a lanky clumsy guy in his twenties with a round head, big nervous eyes, messy brown hair poking out of a bright orange beanie, blue headphones around his neck, a baggy grey hoodie, striped pyjama trousers and mismatched socks. MIDDLE: Kevin, a round dark-grey robot vacuum cleaner sitting on the floor with one glowing red LED eye and a kitchen knife strapped to its top with silver duct tape. RIGHT: Mr. Polite, a friendly cartoon zombie with mint-green skin, one eye bigger than the other, a goofy toothy smile, a tattered brown suit and a neat red bow tie."}
+  ]
+}
