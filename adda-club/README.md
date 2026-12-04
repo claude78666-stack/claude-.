@@ -9,16 +9,27 @@ token prizes straight to winners' wallets.
 - Phone and desktop screenshots: [`docs/layouts/index.html`](docs/layouts/index.html) (or `docs/layouts/board.png`)
 - How similar sites work (YONO, Stake.us, Shuffle, Rollbit) and India's 2025 law: [`docs/research.md`](docs/research.md)
 
-## Run it
+## Run it on your computer
+
+1. Install **Node.js 22.13 or newer** (the LTS version from [nodejs.org](https://nodejs.org)).
+2. Download this branch as a ZIP (GitHub: **Code → Download ZIP**) and unzip it.
+3. Open the `adda-club` folder and double-click:
+   - **Windows:** `start.bat`
+   - **Mac:** `start.command` (the first time, right-click → **Open**, because it came from the internet)
+4. Your browser opens **http://localhost:3000**. Tap **Connect wallet → Demo login**, type any name, and play.
+   Keep the black window open while you use it; close it to stop. Everything you do is saved in `adda-club/data/`.
+
+From a terminal it's the same thing:
 
 ```bash
 cd adda-club
 npm install
-DEMO_LOGIN=true npm start        # http://localhost:3000
-npm test                         # payout (RTP) simulation + game logic tests
+npm run dev        # http://localhost:3000, demo sign-in on
+npm test           # payout (RTP) simulation + game logic tests
 ```
 
-`DEMO_LOGIN=true` adds a "Demo login" button so you can test without a wallet. **Turn it off in production.**
+`npm run dev` turns on demo sign-in (no wallet needed). **Never use it for the real site**: production runs `npm start`
+with `DEMO_LOGIN=false` (see [`LAUNCH.md`](LAUNCH.md)).
 
 ## What's in it
 
