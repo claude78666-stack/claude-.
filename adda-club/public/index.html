@@ -33,6 +33,7 @@
       <div class="wallet-info hidden" id="wallet-info">
         <span class="pill chips" id="chip-balance" title="Free chips: no cash value">🪙 0</span>
         <span class="pill token hidden" id="token-balance" title="Token balance for tournaments"></span>
+        <button class="create-btn" data-create title="Create a post, story, cup or room" aria-label="Create">＋</button>
         <a class="me-link" id="me-link" href="#/me"><span id="me-avatar">😎</span><span id="me-name"></span></a>
       </div>
       <button class="btn primary" id="connect-btn">Connect wallet</button>
@@ -84,6 +85,7 @@
   <nav class="bottomnav">
     <a href="#/" data-nav="home">🏠<small>Home</small></a>
     <a href="#/feed" data-nav="feed">📰<small>Feed</small></a>
+    <button class="bn-create" data-create aria-label="Create: post, story, cup or room"><span>＋</span></button>
     <a href="#/discover" data-nav="discover" class="bn-discover"><img src="/logo.svg" alt=""><small>Discover</small></a>
     <a href="#/games" data-nav="games">🎮<small>Games</small></a>
     <a href="#/matches" data-nav="matches">💬<small>Matches</small></a>
@@ -102,6 +104,7 @@
   <script src="/skillgames.js"></script>
   <script src="/main.js"></script>
   <script src="/cups.js"></script>
+  <script src="/create.js"></script>
   <script src="/discover.js"></script>
   <script src="/stories.js"></script>
   <script src="/landing.js"></script>

@@ -156,28 +156,27 @@ function funGame(game) {
   App.cleanup = FunGames[game]($('#fun')) || null;
 }
 
-// ---------- Feed ----------
+// ---------- Feed (Instagram-style) ----------
+const ICON = {
+  heart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.3 4.5 6.9 4.5c2 0 3.5 1.1 5.1 3 1.6-1.9 3.1-3 5.1-3 3.6 0 5.5 3.5 4.2 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg>',
+  comment: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.7 16.6A9 9 0 1 0 17 20.3L21.5 21.5z"/></svg>',
+  share: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 3 9.2 10.1M22 3l-6.6 18-4.2-8.1L2.5 8.6z"/></svg>',
+};
 async function feed() {
   if (!App.me) { view.innerHTML = needLogin(); return; }
-  let scope = sessionStorage.getItem('feed_scope') || 'all', image = null;
-  view.innerHTML = `<div style="max-width:620px"><div id="stories-bar"></div>
-    <div class="card composer"><div class="row" style="align-items:flex-start"><span style="font-size:30px">${esc(App.me.avatar)}</span>
-      <div style="flex:1"><textarea id="post-text" maxlength="1000" placeholder="What's happening, ${esc(App.me.username)}?"></textarea><img id="post-prev" class="preview-img hidden">
-      <div class="spread" style="margin-top:8px"><label class="btn small" style="margin:0;color:var(--text)">📷 Photo<input type="file" id="post-file" accept="image/*" hidden></label><button class="btn primary" id="post-go">Post</button></div></div></div></div>
-    <div class="row" style="margin:16px 0"><button class="btn small ${scope === 'all' ? 'sel' : ''}" data-s="all">For you</button><button class="btn small ${scope === 'following' ? 'sel' : ''}" data-s="following">Following</button><span id="new-posts"></span></div>
-    <div id="posts" class="stack"></div><div style="text-align:center;margin:16px"><button class="btn hidden" id="more">Load more</button></div></div>`;
+  let scope = sessionStorage.getItem('feed_scope') || 'all';
+  view.innerHTML = `<div class="ig-feed"><div id="stories-bar"></div>
+    <button class="ig-compose" data-new-post><span class="np-av">${esc(App.me.avatar)}</span><span class="muted">Share a photo or a thought, ${esc(App.me.username)}…</span><span class="ig-plus">＋</span></button>
+    <div class="ig-tabs"><button class="${scope === 'all' ? 'sel' : ''}" data-s="all">For you</button><button class="${scope === 'following' ? 'sel' : ''}" data-s="following">Following</button><span id="new-posts"></span></div>
+    <div id="posts" class="ig-posts"></div><div style="text-align:center;margin:16px"><button class="btn hidden" id="more">Load more</button></div></div>`;
   Stories.bar($('#stories-bar'));
-  $('#post-file').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; image = await shrinkImage(f); $('#post-prev').src = image; $('#post-prev').classList.remove('hidden'); };
-  $('#post-go').onclick = guard(async () => {
-    await api('/posts', { method: 'POST', body: { text: $('#post-text').value, image } });
-    $('#post-text').value = ''; image = null; $('#post-prev').classList.add('hidden'); load(true);
-  });
+  $('[data-new-post]').onclick = () => Create.post();
   $$('[data-s]').forEach((b) => b.onclick = () => { sessionStorage.setItem('feed_scope', b.dataset.s); feed(); });
   let last = null;
   async function load(reset) {
     if (reset) { last = null; $('#posts').innerHTML = ''; $('#new-posts').innerHTML = ''; }
     const posts = await api(`/feed?scope=${scope}${last ? '&before=' + last : ''}`);
-    $('#posts').insertAdjacentHTML('beforeend', posts.map(postHtml).join('') || (reset ? '<p class="muted" style="text-align:center">Nothing here yet. Follow people or write the first post!</p>' : ''));
+    $('#posts').insertAdjacentHTML('beforeend', posts.map(postHtml).join('') || (reset ? '<p class="muted" style="text-align:center;padding:30px 0">Nothing here yet. Tap ＋ to share the first post!</p>' : ''));
     wirePosts($('#posts'));
     if (posts.length) last = posts[posts.length - 1].id;
     $('#more').classList.toggle('hidden', posts.length < 20);
@@ -187,31 +186,71 @@ async function feed() {
   await load(true);
 }
 function postHtml(p) {
-  return `<article class="card post ${p.kind === 'win' ? 'win' : ''}" data-id="${p.id}">
-    <div class="post-head"><a class="av" href="#/u/${p.user.id}">${esc(p.user.avatar)}</a><div class="who">${userLink(p.user, false)}<div class="muted" style="font-size:12px">${ago(p.createdAt)}${p.kind === 'win' ? ' · 🏆 big win' : ''}</div></div></div>
-    ${p.text ? `<div class="post-text">${esc(p.text)}</div>` : ''}${p.image ? `<img class="photo" src="${esc(p.image)}" loading="lazy" alt="">` : ''}
-    <div class="post-actions"><button data-like class="${p.liked ? 'liked' : ''}">${p.liked ? '❤️' : '🤍'} <span>${p.likes}</span></button>
-      <button data-comments>💬 ${p.comments}</button><button data-share>🔗 Share</button>
-      ${p.user.id === App.me.id || App.me.admin ? '<button data-del>🗑️</button>' : '<button data-report>⚑</button>'}</div>
+  const textCard = !p.image && p.text && p.text.length <= 220;
+  const media = p.image ? `<div class="ig-media" data-dbl><img src="${esc(p.image)}" loading="lazy" alt=""><span class="ig-pop">${ICON.heart}</span></div>`
+    : textCard ? `<div class="ig-media text-card ${p.kind === 'win' ? 'win' : ''}" data-dbl><p>${esc(p.text)}</p><span class="ig-pop">${ICON.heart}</span></div>` : '';
+  const caption = p.text && !textCard ? `<div class="ig-cap"><a href="#/u/${p.user.id}"><b>${esc(p.user.username)}</b></a> ${esc(p.text)}</div>` : '';
+  return `<article class="ig-post post ${p.kind === 'win' ? 'win' : ''}" data-id="${p.id}" data-user="${p.user.id}">
+    <header class="ig-head"><a class="ig-av" href="#/u/${p.user.id}"><span>${esc(p.user.avatar)}</span></a>
+      <div class="who"><a href="#/u/${p.user.id}"><b>${esc(p.user.username)}</b></a>${p.user.holder ? ' <span class="badge holder" title="Holds the token">holder</span>' : ''}
+        <small class="muted">${p.kind === 'win' ? '🏆 Big win · ' : ''}${ago(p.createdAt)}</small></div>
+      <button class="ig-more" data-more aria-label="More">⋯</button></header>
+    ${media}
+    <div class="ig-actions"><button data-like class="${p.liked ? 'liked' : ''}" aria-label="Like">${ICON.heart}</button><button data-comments aria-label="Comments">${ICON.comment}</button><button data-share aria-label="Share">${ICON.share}</button></div>
+    <div class="ig-likes"><b><span data-n>${fmt(p.likes)}</span> ${p.likes === 1 ? 'like' : 'likes'}</b></div>
+    ${caption}
+    ${p.comments ? `<button class="ig-view" data-comments>View ${p.comments === 1 ? '1 comment' : `all ${fmt(p.comments)} comments`}</button>` : ''}
     <div class="comments hidden"></div></article>`;
 }
 function wirePosts(root) {
   $$('.post', root).forEach((el) => {
     if (el.dataset.wired) return; el.dataset.wired = 1;
-    const id = el.dataset.id;
-    $('[data-like]', el).onclick = guard(async (e) => { const r = await api(`/posts/${id}/like`, { method: 'POST' }); const b = e.target.closest('button'); b.classList.toggle('liked', r.liked); b.innerHTML = `${r.liked ? '❤️' : '🤍'} <span>${r.likes}</span>`; });
-    $('[data-share]', el).onclick = () => { navigator.clipboard?.writeText(`${location.origin}/#/u/${el.querySelector('.av').getAttribute('href').split('/')[2]}`); toast('Profile link copied', 'ok'); };
-    $('[data-del]', el) && ($('[data-del]', el).onclick = guard(async () => { await api(`/posts/${id}`, { method: 'DELETE' }); el.remove(); }));
-    $('[data-report]', el) && ($('[data-report]', el).onclick = () => reportModal('post', id));
-    $('[data-comments]', el).onclick = guard(async () => {
+    const id = el.dataset.id, likeBtn = $('[data-like]', el);
+    const setLike = (r) => { likeBtn.classList.toggle('liked', r.liked); $('[data-n]', el).textContent = fmt(r.likes); $('.ig-likes b', el).lastChild.textContent = r.likes === 1 ? ' like' : ' likes'; };
+    const toggleLike = guard(async () => { setLike(await api(`/posts/${id}/like`, { method: 'POST' })); });
+    likeBtn.onclick = () => { likeBtn.classList.add('bump'); setTimeout(() => likeBtn.classList.remove('bump'), 300); toggleLike(); };
+    // Double-tap the photo to like it, like Instagram.
+    const media = $('[data-dbl]', el);
+    if (media) media.ondblclick = () => {
+      media.classList.remove('pop'); void media.offsetWidth; media.classList.add('pop');
+      if (!likeBtn.classList.contains('liked')) toggleLike();
+    };
+    $('[data-share]', el).onclick = async () => {
+      const url = `${location.origin}/#/u/${el.dataset.user}`;
+      try { if (navigator.share) await navigator.share({ title: 'Playmate', url }); else { await navigator.clipboard.writeText(url); toast('Link copied', 'ok'); } } catch {}
+    };
+    $('[data-more]', el).onclick = () => {
+      const mine = Number(el.dataset.user) === App.me.id || App.me.admin;
+      closeSheet();
+      const sh = document.createElement('div');
+      sh.className = 'sheet-wrap';
+      sh.innerHTML = `<div class="sheet"><div class="sheet-grab"></div>
+        ${mine ? '<button class="sheet-item danger" data-a="del"><span class="si-ic">🗑️</span><span><b>Delete post</b></span></button>' : '<button class="sheet-item danger" data-a="report"><span class="si-ic">⚑</span><span><b>Report</b></span></button>'}
+        <button class="sheet-item" data-a="profile"><span class="si-ic">👤</span><span><b>View profile</b></span></button>
+        <button class="sheet-item" data-a="cancel"><span class="si-ic">✕</span><span><b>Cancel</b></span></button></div>`;
+      document.body.appendChild(sh); requestAnimationFrame(() => sh.classList.add('in'));
+      sh.onclick = guard(async (e) => {
+        const a = e.target.closest('[data-a]')?.dataset.a;
+        if (e.target === sh || a) closeSheet();
+        if (a === 'del') { if (!confirm('Delete this post?')) return; await api(`/posts/${id}`, { method: 'DELETE' }); el.remove(); toast('Deleted', 'ok'); }
+        if (a === 'report') reportModal('post', id);
+        if (a === 'profile') location.hash = '#/u/' + el.dataset.user;
+      });
+    };
+    $$('[data-comments]', el).forEach((b) => b.onclick = guard(async () => {
       const box = $('.comments', el);
       if (!box.classList.contains('hidden')) return box.classList.add('hidden');
       const list = await api(`/posts/${id}/comments`);
-      box.innerHTML = list.map((c) => `<div>${userLink(c.user)} ${esc(c.text)} <span class="muted" style="font-size:11px">${ago(c.createdAt)}</span></div>`).join('') +
-        `<form class="row"><input placeholder="Add a comment…" maxlength="500" style="flex:1"><button class="btn small">Reply</button></form>`;
+      box.innerHTML = list.map((c) => `<div class="ig-comment"><a href="#/u/${c.user.id}"><b>${esc(c.user.username)}</b></a> ${esc(c.text)} <span class="muted">${ago(c.createdAt)}</span></div>`).join('') +
+        `<form class="ig-reply"><span class="np-av">${esc(App.me.avatar)}</span><input placeholder="Add a comment…" maxlength="500"><button class="linkish">Post</button></form>`;
       box.classList.remove('hidden');
-      $('form', box).onsubmit = guard(async (e) => { e.preventDefault(); const i = $('input', box); if (!i.value.trim()) return; await api(`/posts/${id}/comments`, { method: 'POST', body: { text: i.value } }); box.classList.add('hidden'); $('[data-comments]', el).click(); });
-    });
+      $('input', box).focus();
+      $('form', box).onsubmit = guard(async (e) => {
+        e.preventDefault(); const i = $('input', box); if (!i.value.trim()) return;
+        await api(`/posts/${id}/comments`, { method: 'POST', body: { text: i.value } });
+        box.classList.add('hidden'); $('[data-comments]', el).click();
+      });
+    }));
   });
 }
 function shrinkImage(file) {
