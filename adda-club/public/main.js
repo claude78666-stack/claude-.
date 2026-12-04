@@ -4,11 +4,13 @@ const needLogin = () => `<div class="card" style="text-align:center;padding:40px
 const disclaimer = () => `<p class="footer-note">Chips are free and have no cash value: they can't be bought or cashed out. Token tournaments are skill-only and only where allowed. 18+.</p>`;
 
 const routes = {
-  '': home, feed, games: gamesPage, game: gamePage, tournaments, play: tournamentPlay, practice, rooms, leaderboard, me: () => profile(App.me?.id), u: (id) => profile(Number(id)),
+  '': home, feed, games: gamesPage, game: gamePage, tournaments, play: tournamentPlay, tplay: chanceTournament, practice, rooms, leaderboard, rewards, admin,
+  me: () => profile(App.me?.id), u: (id) => profile(Number(id)),
 };
 
 async function route() {
   if (App.cleanup) { try { App.cleanup(); } catch {} App.cleanup = null; }
+  window.TCTX = null;
   window.onFeedNew = window.onTournamentsUpdate = null;
   window.currentGameName = '';
   for (const room of [...Chat.rooms.keys()]) if (room.startsWith('game:') || room.startsWith('tourn:')) Chat.close(room);
@@ -24,7 +26,7 @@ window.addEventListener('hashchange', route);
 // ---------- Home ----------
 async function home() {
   const meta = App.gameMeta;
-  const hot = ['crash', 'teenpatti', 'andarbahar', 'mines', 'dragontiger', 'blackjack'];
+  const hot = ['crash', 'colors', 'teenpatti', 'andarbahar', 'jhandimunda', 'dragontiger'];
   let bonus = '';
   if (App.me) {
     const ready = Date.now() >= App.me.nextBonusAt;
@@ -36,6 +38,7 @@ async function home() {
       <p>Video-call your friends while you play, chat with everyone, post your best moments, and climb skill tournaments.</p>
       <div class="row">${App.me ? `<a class="btn primary" href="#/rooms">📹 Start a room</a>${bonus}` : `<button class="btn primary" data-action="connect">Connect wallet</button><a class="btn" href="#/games">Browse games</a>`}</div>
     </section>
+    <div id="free-cups"></div>
     <div class="section-title"><h2>🔥 Popular games</h2><a class="muted" href="#/games">All games →</a></div>
     <div class="grid">${meta.games.filter((g) => hot.includes(g.id)).map(gameCard).join('')}</div>
     <div class="section-title"><h2>🏆 Skill tournaments</h2><a class="muted" href="#/tournaments">See all →</a></div>
@@ -45,6 +48,13 @@ async function home() {
       <a class="card game-card" href="#/rooms"><span class="badge hot">new</span><div class="icon">📹</div><h3>Party rooms</h3><p>Up to 6 friends on video. Your call stays open while you move between games.</p></a>
     </div>
     ${disclaimer()}</div>`;
+  if (App.me) api('/tournaments').then(({ list }) => {
+    const free = list.filter((t) => t.kind === 'freeroll' && t.status === 'live');
+    if (!free.length || !$('#free-cups')) return;
+    $('#free-cups').innerHTML = `<div class="section-title"><h2>🎁 Free $${esc(App.cfg.tokenSymbol)} cups: live now</h2><a class="muted" href="#/tournaments">All cups →</a></div>
+      <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">${free.map(tCard).join('')}</div>`;
+    wireTCards($('#free-cups'));
+  }).catch(() => {});
   const b = $('#bonus'); if (b) b.onclick = guard(async () => { setMe(await api('/bonus', { method: 'POST' })); toast('+5,000 chips 🎁', 'ok'); home(); });
 }
 function gameCard(g) {
@@ -53,15 +63,21 @@ function gameCard(g) {
 }
 
 // ---------- Games ----------
+const GAME_GROUPS = [
+  ['Live rounds', ['crash', 'colors']],
+  ['Cards', ['teenpatti', 'andarbahar', 'dragontiger', 'blackjack', 'hilo']],
+  ['Dice & numbers', ['jhandimunda', 'sevenup', 'dice', 'keno', 'limbo', 'coinflip']],
+  ['Arcade', ['mines', 'plinko', 'racers', 'wheel', 'roulette', 'slots']],
+];
 function gamesPage() {
+  const by = (ids) => ids.map((id) => App.gameMeta.games.find((g) => g.id === id)).filter(Boolean).map(gameCard).join('');
   view.innerHTML = `<div><h1>Games</h1>
-    <p class="note">All house games use <b>free chips</b>. RTP = how much of every bet comes back to players on average (higher is better for you). Every result is provably fair.</p>
-    <div class="section-title"><h2>Live</h2></div><div class="grid">${App.gameMeta.games.filter((g) => g.type === 'live').map(gameCard).join('')}</div>
-    <div class="section-title"><h2>Cards</h2></div><div class="grid">${App.gameMeta.games.filter((g) => ['teenpatti', 'andarbahar', 'dragontiger', 'blackjack'].includes(g.id)).map(gameCard).join('')}</div>
-    <div class="section-title"><h2>Quick games</h2></div><div class="grid">${App.gameMeta.games.filter((g) => !['crash', 'teenpatti', 'andarbahar', 'dragontiger', 'blackjack'].includes(g.id)).map(gameCard).join('')}</div>
-    <div class="section-title"><h2>Skill games (tournaments)</h2></div><div class="grid">
+    <p class="note">Play any game solo with <b>free chips</b>, or enter it as a <a href="#/tournaments"><b>tournament</b></a>: free $${esc(App.cfg.tokenSymbol)} cups and chip Sit &amp; Go lobbies run for every game. RTP = how much of every bet comes back on average. Every result is provably fair.</p>
+    ${GAME_GROUPS.map(([title, ids]) => `<div class="section-title"><h2>${title}</h2></div><div class="grid">${by(ids)}</div>`).join('')}
+    <div class="section-title"><h2>Skill games</h2></div><div class="grid">
       <a class="card game-card" href="#/practice/g2048"><span class="badge skill">skill</span><div class="icon">🔢</div><h3>2048 Speed Run</h3><p>Practise free, then enter a tournament.</p></a>
       <a class="card game-card" href="#/practice/math"><span class="badge skill">skill</span><div class="icon">🧮</div><h3>Math Sprint</h3><p>Practise free, then enter a tournament.</p></a></div>
+    <p class="note" style="margin-top:20px">Coming next: multiplayer Rummy, Ludo, Carrom and Teen Patti tables.</p>
     ${disclaimer()}</div>`;
 }
 async function gamePage(id) {
@@ -72,6 +88,12 @@ async function gamePage(id) {
   view.innerHTML = `<div><div class="spread"><h1>${GAME_ICONS[id]} ${esc(g.name)}</h1><span class="row"><span class="badge">${g.rtp}% RTP</span><button class="btn small" id="fair-btn">⚖️ Fairness</button></span></div><div id="game"></div>${disclaimer()}</div>`;
   App.cleanup = GameUIs[id]($('#game')) || null;
   Chat.open('game:' + id, GAME_ICONS[id] + ' ' + g.name, false);
+  api('/tournaments').then(({ list }) => {
+    const mine = list.filter((t) => t.game === id && t.status !== 'settled');
+    if (!mine.length || !$('#game')) return;
+    $('#game').insertAdjacentHTML('afterend', `<div class="section-title"><h2>🏆 ${esc(g.name)} tournaments</h2></div><div class="grid" id="gtc" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">${mine.slice(0, 3).map(tCard).join('')}</div>`);
+    wireTCards($('#gtc'));
+  }).catch(() => {});
   $('#fair-btn').onclick = fairnessModal;
 }
 async function fairnessModal() {
@@ -163,47 +185,140 @@ function shrinkImage(file) {
 }
 
 // ---------- Tournaments ----------
+let TINFO = null;
 async function tournaments() {
   if (!App.me) { view.innerHTML = needLogin(); return; }
-  let tab = sessionStorage.getItem('t_tab') || 'chips';
-  const { list } = await api('/tournaments');
-  const cfg = App.cfg;
-  const tokenNote = !cfg.paidMode
-    ? `<p class="note">Token tournaments are <b>coming soon</b>. They'll open once deposits and withdrawals are audited and the legal setup is done. Practise and play chip tournaments meanwhile.</p>`
-    : !cfg.paidAvailableHere ? `<p class="note">Token tournaments aren't available in your region.</p>` : `<p class="note">Skill only. You pay a fixed entry fee; the platform keeps ${list[0]?.feePct ?? 10}% and the rest goes to the winners.</p>`;
-  const shown = list.filter((t) => t.currency === tab);
-  view.innerHTML = `<div><div class="spread"><h1>🏆 Skill tournaments</h1><div class="row"><a class="btn small" href="#/practice/g2048">Practise 2048</a><a class="btn small" href="#/practice/math">Practise Math</a></div></div>
-    <p class="muted">Join a lobby of 5, 10 or 20 players. When it's full you get 15 minutes to play your one attempt. Highest verified scores split the prize pool.</p>
-    <div class="row" style="margin:12px 0"><button class="btn small ${tab === 'chips' ? 'sel' : ''}" data-t="chips">🪙 Chip cups</button><button class="btn small ${tab === 'token' ? 'sel' : ''}" data-t="token">💠 $${esc(cfg.tokenSymbol)} cups</button></div>
-    ${tab === 'token' ? tokenNote : ''}
+  let tab = sessionStorage.getItem('t_tab') || 'free';
+  const data = await api('/tournaments');
+  TINFO = data.freeroll;
+  const list = data.list, sym = '$' + App.cfg.tokenSymbol;
+  const tabs = [['free', `🎁 Free ${sym} cups`], ['chips', '🪙 Chip cups'], ['token', `💠 ${sym} skill cups`]];
+  const shown = list.filter((t) => (tab === 'free' ? t.kind === 'freeroll' : tab === 'chips' ? t.kind !== 'freeroll' && t.currency === 'chips' : t.currency === 'token'));
+  const notes = {
+    free: `<p class="note"><b>Free to enter, real ${sym} prizes.</b> Everyone gets ${fmt(10000)} cup chips and the same number of rounds. Biggest stack when the cup ends wins: top 10 share ${fmt(TINFO.prize)} ${sym}, sent straight to their wallet.
+      ${TINFO.eligible ? `<br><span class="lose">You can play, but to receive ${sym} prizes you need ${TINFO.eligible === 'demo account' ? 'to log in with a real wallet' : `an account at least ${TINFO.minAccountAgeH}h old`}.</span>` : ''}
+      ${TINFO.payoutsLive ? '' : '<br><i>Prize sending is switched off on this server, so wins are queued until the treasury is connected.</i>'}</p>`,
+    chips: `<p class="note">Sit &amp; Go lobbies for every game, plus skill cups. Pay a chip entry, everyone gets the same stack and rounds, best finish takes the chip pool. Chips are free and have no cash value.</p>`,
+    token: !App.cfg.paidMode ? `<p class="note">${sym} entry fees are only for <b>skill</b> games and only where allowed. Coming soon, once deposits are audited and the legal setup is done.</p>`
+      : !App.cfg.paidAvailableHere ? `<p class="note">Token skill cups aren't available in your region.</p>` : `<p class="note">Skill only. Fixed entry fee; the platform keeps a fixed cut and the rest goes to winners.</p>`,
+  };
+  view.innerHTML = `<div><div class="spread"><h1>🏆 Tournaments</h1><div class="row"><a class="btn small" href="#/rewards">💸 My rewards</a><a class="btn small" href="#/practice/g2048">Practise 2048</a></div></div>
+    <div class="row kind-tabs" style="margin:12px 0;overflow-x:auto;flex-wrap:nowrap">${tabs.map(([k, l]) => `<button class="btn small ${tab === k ? 'sel' : ''}" data-t="${k}">${l}</button>`).join('')}</div>
+    ${notes[tab]}
     <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">${shown.map(tCard).join('') || '<p class="muted">No tournaments right now.</p>'}</div>${disclaimer()}</div>`;
   $$('[data-t]').forEach((b) => b.onclick = () => { sessionStorage.setItem('t_tab', b.dataset.t); tournaments(); });
-  $$('[data-join]').forEach((b) => b.onclick = guard(async () => { await api(`/tournaments/${b.dataset.join}/join`, { method: 'POST' }); await refreshMe(); toast('You\'re in! 🎉', 'ok'); tournaments(); }));
-  $$('[data-leave]').forEach((b) => b.onclick = guard(async () => { await api(`/tournaments/${b.dataset.leave}/leave`, { method: 'POST' }); await refreshMe(); tournaments(); }));
+  wireTCards(view);
   window.onTournamentsUpdate = () => { clearTimeout(window._tt); window._tt = setTimeout(() => location.hash.startsWith('#/tournaments') && tournaments(), 400); };
 }
+function wireTCards(root) {
+  $$('[data-join]', root).forEach((b) => b.onclick = guard(async () => {
+    const t = await api(`/tournaments/${b.dataset.join}/join`, { method: 'POST' }); await refreshMe(); toast('You\'re in! 🎉', 'ok');
+    if (t.status === 'live' && t.kind !== 'skill') location.hash = '#/tplay/' + t.id; else route();
+  }));
+  $$('[data-leave]', root).forEach((b) => b.onclick = guard(async () => { await api(`/tournaments/${b.dataset.leave}/leave`, { method: 'POST' }); await refreshMe(); route(); }));
+}
+function timeLeft(ts) { const s = Math.max(0, Math.floor((ts - Date.now()) / 1000)); return s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`; }
 function tCard(t) {
-  const cur = t.currency === 'chips' ? 'chips' : '$' + App.cfg.tokenSymbol;
-  const tokenLocked = t.currency === 'token' && !App.cfg.paidAvailableHere;
+  const sym = '$' + App.cfg.tokenSymbol;
+  const unit = t.prizeCurrency === 'chips' ? 'chips' : sym;
+  const tokenLocked = t.kind === 'skill' && t.currency === 'token' && !App.cfg.paidAvailableHere;
+  const playHref = t.kind === 'skill' ? `#/play/${t.id}` : `#/tplay/${t.id}`;
   let action = '';
-  if (t.status === 'open') action = t.joined ? `<button class="btn small" data-leave="${t.id}">Leave (refund)</button><span class="muted">Waiting for players…</span>` : `<button class="btn primary" data-join="${t.id}" ${tokenLocked ? 'disabled' : ''}>Join · ${fmt(t.entryFee)} ${cur}</button>`;
-  else if (t.status === 'live') action = t.joined && !t.myEntry.submitted ? `<a class="btn primary" href="#/play/${t.id}">▶ Play your run</a><span class="muted">ends ${new Date(t.endsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>` : t.joined ? `<span class="muted">Your score: <b>${fmt(t.myEntry.score)}</b>. Waiting for others…</span>` : '<span class="muted">In progress</span>';
+  if (t.kind === 'freeroll' && t.status === 'live') {
+    action = !t.joined ? `<button class="btn primary" data-join="${t.id}">Join free</button>`
+      : !t.myEntry.submitted ? `<a class="btn primary" href="${playHref}">▶ Play · ${t.myEntry.roundsLeft} rounds left</a>`
+      : `<span class="muted">Finished with <b>${fmt(t.myEntry.stack)}</b> · place #${t.myPlace}</span>`;
+  } else if (t.status === 'open') action = t.joined ? `<button class="btn small" data-leave="${t.id}">Leave (refund)</button><span class="muted">Waiting for players…</span>` : `<button class="btn primary" data-join="${t.id}" ${tokenLocked ? 'disabled' : ''}>Join · ${fmt(t.entryFee)} ${t.currency === 'chips' ? 'chips' : sym}</button>`;
+  else if (t.status === 'live') action = t.joined && !t.myEntry.submitted ? `<a class="btn primary" href="${playHref}">▶ Play your ${t.kind === 'skill' ? 'run' : 'rounds'}</a>` : t.joined ? `<span class="muted">Your score: <b>${fmt(t.kind === 'skill' ? t.myEntry.score : t.myEntry.stack)}</b>. Waiting for others…</span>` : '<span class="muted">In progress</span>';
   const results = t.status === 'settled' ? `<table>${t.players.slice(0, 5).map((p) => `<tr><td>#${p.rank}</td><td>${esc(p.avatar)} ${esc(p.username)}</td><td>${fmt(p.score)}</td><td class="${p.prize ? 'win' : 'muted'}">${p.prize ? '+' + fmt(p.prize) : ''}</td></tr>`).join('')}</table>` : '';
-  const prizes = t.split.map((s, i) => `${['🥇', '🥈', '🥉', '4th', '5th'][i]} ${fmt(Math.floor(t.entryFee * t.maxPlayers * (1 - t.feePct / 100) * s))}`).join(' · ');
-  return `<div class="card t-card"><div class="spread"><h3 style="margin:0">${GAME_ICONS[t.game]} ${esc(t.gameName)}</h3><span class="badge ${t.status === 'live' ? 'hot' : ''}">${t.status}</span></div>
-    <div class="muted" style="font-size:13px;margin:4px 0">${esc(t.desc)}</div>
-    <div class="spread" style="font-size:13px"><span>${t.players.length}/${t.maxPlayers} players</span><span>Pool ${fmt(t.prizePool)} ${cur}</span></div>
-    <div class="progress"><div style="width:${(t.players.length / t.maxPlayers) * 100}%"></div></div>
-    <div class="players">${t.players.map((p) => `<span title="${esc(p.username)}">${esc(p.avatar)}</span>`).join('')}</div>
-    <div class="muted" style="font-size:12px;margin-bottom:8px">Full lobby pays: ${prizes}</div>${results}<div class="row">${action}</div></div>`;
+  const medals = ['🥇', '🥈', '🥉'];
+  const prizes = t.split.slice(0, 3).map((x, i) => `${medals[i]} ${fmt(Math.floor(t.fullPool * x))}`).join(' · ') + (t.split.length > 3 ? ` · +${t.split.length - 3} more` : '');
+  const sub = t.kind === 'skill' ? esc(t.desc) : `${fmt(t.rules.startStack)} cup chips · ${t.rules.rounds} rounds · bets ${t.rules.minBet}–${t.rules.maxBet}`;
+  const label = t.kind === 'freeroll' ? `<span class="badge hot">FREE · ${fmt(t.prizePool)} ${sym}</span>` : t.kind === 'skill' ? '<span class="badge skill">skill</span>' : '<span class="badge">sit &amp; go</span>';
+  const count = t.kind === 'freeroll' ? `${t.playerCount} playing · ends in ${timeLeft(t.endsAt)}` : `${t.playerCount}/${t.maxPlayers} players`;
+  return `<div class="card t-card ${t.kind === 'freeroll' ? 'free' : ''}"><div class="spread"><h3 style="margin:0">${GAME_ICONS[t.game] || '🎮'} ${esc(t.gameName)}</h3>${label}</div>
+    <div class="muted" style="font-size:13px;margin:4px 0">${sub}</div>
+    <div class="spread" style="font-size:13px"><span>${count}</span><span>Pool ${fmt(t.kind === 'freeroll' ? t.prizePool : t.prizePool)} ${unit}</span></div>
+    ${t.kind === 'freeroll' ? '' : `<div class="progress"><div style="width:${(t.playerCount / t.maxPlayers) * 100}%"></div></div>`}
+    <div class="players">${t.players.slice(0, 12).map((p) => `<span title="${esc(p.username)}">${esc(p.avatar)}</span>`).join('')}</div>
+    <div class="muted" style="font-size:12px;margin-bottom:8px">${t.kind === 'freeroll' ? 'Prizes' : 'Full lobby pays'}: ${prizes} ${unit}</div>${results}<div class="row">${action}</div></div>`;
 }
 async function tournamentPlay(id) {
   if (!App.me) { view.innerHTML = needLogin(); return; }
   const t = await api('/tournaments/' + id);
+  if (t.kind !== 'skill') { location.hash = '#/tplay/' + id; return; }
   window.currentGameName = t.gameName + ' cup';
   view.innerHTML = '<div id="sk"></div>';
   App.cleanup = mountSkill($('#sk'), { game: t.game, tournamentId: t.id });
   Chat.open('tourn:' + t.id, '🏆 Cup #' + t.id, false);
+}
+// A chance-game tournament: same game screen, but bets come from the cup stack.
+async function chanceTournament(id) {
+  if (!App.me) { view.innerHTML = needLogin(); return; }
+  let t = await api('/tournaments/' + id);
+  if (t.kind === 'skill') { location.hash = '#/play/' + id; return; }
+  if (!t.joined) { view.innerHTML = `<div class="card">You haven't joined this cup. <a href="#/tournaments">Back to tournaments</a></div>`; return; }
+  const sym = '$' + App.cfg.tokenSymbol, unit = t.prizeCurrency === 'chips' ? 'chips' : sym;
+  window.currentGameName = t.gameName + ' cup';
+  view.innerHTML = `<div><div class="thud" id="hud"></div><div class="game-wrap" style="grid-template-columns:1fr 240px"><div id="game"></div>
+    <div class="card"><h3>🏆 Leaderboard</h3><div class="mini-lb" id="lb"></div></div></div></div>`;
+  const hud = () => {
+    const me = t.myEntry, done = me.submitted || t.status === 'settled';
+    $('#hud').innerHTML = `<div class="stat"><small>${t.kind === 'freeroll' ? 'FREE CUP' : 'SIT & GO'}</small><b>${GAME_ICONS[t.game]} ${esc(t.gameName)}</b></div>
+      <div class="stat"><small>Your stack</small><b>${fmt(me.stack)}</b></div><div class="stat"><small>Rounds left</small><b>${me.roundsLeft}</b></div>
+      <div class="stat"><small>Your place</small><b>#${t.myPlace}</b></div><div class="stat"><small>Prize pool</small><b>${fmt(t.prizePool)} ${unit}</b></div>
+      <div class="stat"><small>${t.status === 'settled' ? 'Status' : 'Ends in'}</small><b>${t.status === 'settled' ? 'Finished' : t.status === 'open' ? 'Waiting' : timeLeft(t.endsAt)}</b></div>
+      ${done ? `<a class="btn small" href="#/tournaments">Back to cups</a>` : ''}`;
+    $('#lb').innerHTML = t.players.slice(0, 15).map((p) => `<div class="${p.userId === App.me.id ? 'me' : ''}"><span>#${p.place} ${esc(p.avatar)} ${esc(p.username)}</span><b>${fmt(p.score)}</b></div>`).join('');
+    if (done && $('#game') && !$('#game').dataset.done) {
+      $('#game').dataset.done = 1;
+      $('#game').insertAdjacentHTML('afterbegin', `<div class="note" style="margin-bottom:12px">✅ You've played all your rounds. Final stack <b>${fmt(me.stack)}</b>. Results and prizes arrive when the cup ends.</div>`);
+    }
+  };
+  window.TCTX = {
+    id: t.id, rules: t.rules,
+    update(r) { if (r.tournament) { t.myEntry.stack = r.tournament.stack; t.myEntry.roundsLeft = r.tournament.roundsLeft; if (r.tournament.finished) t.myEntry.submitted = true; } else if (r.balance != null) t.myEntry.stack = r.balance; hud(); clearTimeout(this._r); this._r = setTimeout(() => this.refresh(), 800); },
+    async refresh() { try { t = await api('/tournaments/' + id); hud(); } catch {} },
+  };
+  const tick = setInterval(hud, 1000);
+  hud();
+  const gameCleanup = GameUIs[t.game]($('#game')) || null;
+  Chat.open('tourn:' + t.id, '🏆 Cup #' + t.id, false);
+  if (t.game === 'crash' || t.game === 'colors') App.socket?.emit('chat:join', 'game:' + t.game, () => {});
+  App.cleanup = () => { clearInterval(tick); gameCleanup && gameCleanup(); if (t.game === 'crash' || t.game === 'colors') App.socket?.emit('chat:leave', 'game:' + t.game); };
+}
+
+// ---------- Rewards ----------
+async function rewards() {
+  if (!App.me) { view.innerHTML = needLogin(); return; }
+  const rows = await api('/rewards');
+  const sym = '$' + App.cfg.tokenSymbol;
+  const total = rows.filter((r) => r.status === 'sent').reduce((a, r) => a + r.amount, 0);
+  view.innerHTML = `<div style="max-width:720px"><h1>💸 My ${sym} rewards</h1>
+    <p class="muted">Prizes from free cups are sent by the club treasury straight to <b>${esc(App.me.wallet)}</b>. Small prizes go out automatically; bigger ones are checked by a moderator first.</p>
+    <div class="card"><div class="spread"><span>Total received</span><b class="win" style="font-size:24px">${fmt(total)} ${sym}</b></div></div>
+    <div class="card" style="margin-top:14px"><table class="list"><tr><th>Date</th><th>Prize</th><th>Amount</th><th>Status</th></tr>
+    ${rows.map((r) => `<tr><td>${new Date(r.created_at).toLocaleString()}</td><td>${r.reason === 'freeroll_prize' ? 'Free cup #' + esc(r.ref) : esc(r.reason)}</td><td><b>${fmt(r.amount)}</b></td>
+      <td><span class="status-pill ${r.status}">${r.status}</span>${r.tx_sig ? ` <a href="${esc(App.cfg.explorer + r.tx_sig)}" target="_blank" rel="noopener">view ↗</a>` : ''}${r.error && r.status !== 'sent' ? `<div class="muted" style="font-size:11px">${esc(r.error)}</div>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No rewards yet. Join a free cup!</td></tr>'}</table></div></div>`;
+}
+
+// ---------- Admin ----------
+async function admin() {
+  if (!App.me?.admin) { view.innerHTML = '<div class="card">Admins only.</div>'; return; }
+  const [tre, pays, stats, reports] = await Promise.all([api('/admin/treasury').catch((e) => ({ error: e.message })), api('/admin/payouts'), api('/admin/stats'), api('/admin/reports')]);
+  const sym = '$' + App.cfg.tokenSymbol;
+  view.innerHTML = `<div><h1>🛠️ Admin</h1>
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">
+      <div class="card"><h3>Treasury</h3>${tre.error ? `<p class="lose">${esc(tre.error)}</p>` : !tre.configured ? '<p class="muted">Not configured. Set TOKEN_MINT, SOLANA_RPC_URL, TREASURY_SECRET_KEY and PAYOUTS_ENABLED=true.</p>'
+        : `<div class="fairbox">${esc(tre.address)}</div><p>${fmt(tre.tokens)} ${sym} · ${tre.sol.toFixed(3)} SOL (${esc(tre.program)})</p><p class="muted">Sent today ${fmt(tre.sentToday)} / cap ${fmt(tre.dailyCap)} · sending ${tre.enabled ? '<b class="win">ON</b>' : '<b class="lose">OFF</b>'}</p>`}</div>
+      <div class="card"><h3>Stats</h3><p>${fmt(stats.users)} users · ${fmt(stats.plays24h)} plays in 24h</p><p class="muted">Platform fees: ${stats.platformFees.map((f) => fmt(f.total) + ' ' + f.currency).join(', ') || 'none'}</p></div>
+    </div>
+    <h2 style="margin-top:20px">Payouts</h2><div class="card"><table class="list"><tr><th>#</th><th>User</th><th>Amount</th><th>Status</th><th></th></tr>
+    ${pays.map((p) => `<tr><td>${p.id}</td><td>${esc(p.username || '')}<div class="fairbox">${esc(p.wallet)}</div></td><td>${fmt(p.amount)}</td><td><span class="status-pill ${p.status}">${p.status}</span>${p.error ? `<div class="muted" style="font-size:11px">${esc(p.error)}</div>` : ''}</td>
+      <td>${['pending', 'failed'].includes(p.status) ? `<button class="btn small win" data-pay="${p.id}" data-s="approved">Approve</button> <button class="btn small" data-pay="${p.id}" data-s="rejected">Reject</button>` : ''}
+      ${p.status === 'sending' || p.status === 'failed' ? `<button class="btn small" data-pay="${p.id}" data-s="sent" title="Only after checking the explorer">Mark sent</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No payouts</td></tr>'}</table></div>
+    <h2 style="margin-top:20px">Reports</h2><div class="card"><table class="list">${reports.map((r) => `<tr><td>${esc(r.target_type)} #${r.target_id}</td><td>${esc(r.reason || '')}</td><td>${new Date(r.created_at).toLocaleString()}</td></tr>`).join('') || '<tr><td class="muted">No reports</td></tr>'}</table></div></div>`;
+  $$('[data-pay]').forEach((b) => b.onclick = guard(async () => { await api('/admin/payouts/' + b.dataset.pay, { method: 'POST', body: { status: b.dataset.s } }); admin(); }));
 }
 
 // ---------- Rooms ----------
@@ -242,7 +357,7 @@ async function profile(id) {
       <div style="flex:1"><h1 style="margin-bottom:2px">${esc(u.username)} ${u.holder ? '<span class="badge holder">holder</span>' : ''}</h1><div class="muted" style="font-size:13px">${esc(u.wallet)}</div>
       <p>${esc(u.bio) || '<span class="muted">No bio yet</span>'}</p>
       <div class="row" style="font-size:14px"><span><b>${u.followers}</b> followers</span><span><b>${u.following}</b> following</span><span><b>${u.stats.tournamentWins}</b> cup wins</span><span><b>${fmt(u.stats.plays)}</b> games</span></div></div></div>
-      <div class="row" style="margin-top:12px">${mine ? `<button class="btn" id="edit">Edit profile</button>${App.me.admin ? '<span class="badge hot">admin</span>' : ''}` : `<button class="btn ${u.isFollowing ? '' : 'primary'}" id="follow">${u.isFollowing ? 'Following ✓' : 'Follow'}</button><button class="btn" id="dm">💬 Message</button><button class="btn ghost" id="rep">⚑ Report</button>`}</div></div>
+      <div class="row" style="margin-top:12px">${mine ? `<button class="btn" id="edit">Edit profile</button><a class="btn" href="#/rewards">💸 Rewards</a>${App.me.admin ? '<a class="btn" href="#/admin">🛠️ Admin</a>' : ''}<button class="btn ghost" data-action="logout">Log out</button>` : `<button class="btn ${u.isFollowing ? '' : 'primary'}" id="follow">${u.isFollowing ? 'Following ✓' : 'Follow'}</button><button class="btn" id="dm">💬 Message</button><button class="btn ghost" id="rep">⚑ Report</button>`}</div></div>
     <h2 style="margin-top:20px">Posts</h2><div id="posts" class="stack">${u.posts.map(postHtml).join('') || '<p class="muted">No posts yet.</p>'}</div></div>`;
   wirePosts($('#posts'));
   if (mine) $('#edit').onclick = () => editProfileModal();

@@ -219,11 +219,58 @@ canvas.plinko, canvas.crash { width: 100%; max-width: 560px; background: #0d0a1a
   .bottomnav a { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 20px; color: var(--muted); }
   .bottomnav a small { font-size: 10px; } .bottomnav a.active { color: var(--text); }
   .chat-fab { bottom: 72px; }
-  .game-wrap { grid-template-columns: 1fr; }
+  .game-wrap, .game-wrap[style] { grid-template-columns: 1fr !important; }
+  .game-wrap .controls { order: 2; }
+  .stage { min-height: 0; padding: 14px 10px; }
+  .logo-text { font-size: 17px; white-space: nowrap; }
+  .logo-mark { font-size: 22px; }
+  .topbar { padding: 0 10px; }
+  #connect-btn.logged { display: none; }
+  .thud { gap: 6px 14px; } .thud .stat b { font-size: 15px; }
   .online, .me-link span:last-child { display: none; }
   .hero { padding: 20px; } .hero h1 { font-size: 26px; }
   .mines-grid { grid-template-columns: repeat(5, 52px); } .tile { width: 52px; height: 52px; }
   .g2048 { grid-template-columns: repeat(4, 64px); } .g2048 div { width: 64px; height: 64px; font-size: 22px; }
   .bigmult { font-size: 54px; }
   .rcell { font-size: 11px; padding: 6px 0; }
+}
+
+/* ---------- new games ---------- */
+.colorbtn { flex: 1; color: #fff; border: none; }
+.numgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.ball { width: 40px; height: 40px; border-radius: 50%; border: none; color: #fff; font-weight: 900; font-size: 16px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; background: var(--card2); }
+.ball.big { width: 110px; height: 110px; font-size: 52px; cursor: default; box-shadow: 0 0 40px rgba(255,255,255,.08); }
+.ball.mini { width: 26px; height: 26px; font-size: 12px; padding: 0; cursor: help; }
+.jdice { display: grid; grid-template-columns: repeat(3, 70px); gap: 10px; }
+.jdie { width: 70px; height: 70px; border-radius: 14px; background: #fff; color: #111; display: flex; align-items: center; justify-content: center; font-size: 36px; box-shadow: 0 4px 12px rgba(0,0,0,.4); }
+.jdie.hit { outline: 4px solid var(--win); }
+.btn.sym { font-size: 20px; min-width: 46px; padding: 6px; }
+.keno-grid { display: grid; grid-template-columns: repeat(8, 52px); gap: 6px; }
+.kcell { height: 44px; border-radius: 8px; background: var(--card2); display: flex; align-items: center; justify-content: center; font-weight: 700; cursor: pointer; border: 2px solid transparent; }
+.kcell.pick { border-color: var(--accent); background: #3a2a10; }
+.kcell.drawn { background: #3a3360; color: var(--muted); }
+.kcell.hitk { background: var(--win); color: #08241a; }
+.racer-picks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.racer-picks .btn { font-size: 22px; padding: 6px 0; display: flex; flex-direction: column; align-items: center; }
+.racer-picks small { font-size: 11px; color: var(--muted); }
+.track { width: 100%; display: flex; flex-direction: column; gap: 4px; }
+.lane { position: relative; height: 34px; background: repeating-linear-gradient(90deg, #1a1433 0 30px, #1f1840 30px 60px); border-radius: 6px; }
+.racer { position: absolute; left: 0; top: 2px; font-size: 26px; transform: scaleX(-1); transition: left .05s linear; }
+.finish { position: absolute; right: 4px; top: 4px; font-size: 20px; }
+
+/* ---------- tournament HUD & rewards ---------- */
+.thud { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between; background: linear-gradient(135deg, rgba(255,138,0,.15), rgba(255,61,127,.15)); border: 1px solid #6b4a12; border-radius: 14px; padding: 10px 14px; margin-bottom: 14px; }
+.thud .stat { display: flex; flex-direction: column; } .thud .stat small { color: var(--muted); font-size: 11px; } .thud .stat b { font-size: 18px; }
+.mini-lb { font-size: 13px; } .mini-lb div { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; border-bottom: 1px solid var(--line); }
+.mini-lb .me { color: var(--accent); font-weight: 700; }
+.kind-tabs .btn { white-space: nowrap; }
+.t-card.free { border-color: #6b4a12; background: linear-gradient(160deg, #2e2216, var(--card) 55%); }
+.status-pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+.status-pill.sent { background: #183a2e; color: var(--win); } .status-pill.pending, .status-pill.approved, .status-pill.sending { background: #3a2a10; color: var(--accent); }
+.status-pill.failed, .status-pill.rejected { background: #4a1525; color: var(--lose); } .status-pill.skipped { background: var(--card2); color: var(--muted); }
+table.list { width: 100%; border-collapse: collapse; font-size: 13px; } table.list td, table.list th { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; }
+@media (max-width: 760px) {
+  .keno-grid { grid-template-columns: repeat(8, 1fr); width: 100%; } .kcell { height: 36px; font-size: 13px; }
+  .jdice { grid-template-columns: repeat(3, 58px); } .jdie { width: 58px; height: 58px; font-size: 30px; }
+  .ball.big { width: 90px; height: 90px; font-size: 42px; }
 }

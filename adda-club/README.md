@@ -1,7 +1,11 @@
 # Adda Club
 
 A social games platform: Solana wallet login, Instagram-style feed, chat, video party rooms,
-14 free-chip house games and paid-entry **skill** tournaments.
+19 free-chip house games (the YONO-style lineup), tournaments for every game, and **free $ADDA cups** that send
+token prizes straight to winners' wallets.
+
+- Phone and desktop screenshots: [`docs/layouts/index.html`](docs/layouts/index.html) (or `docs/layouts/board.png`)
+- How similar sites work (YONO, Stake.us, Shuffle, Rollbit) and India's 2025 law: [`docs/research.md`](docs/research.md)
 
 ## Run it
 
@@ -23,8 +27,11 @@ npm test                         # payout (RTP) simulation + game logic tests
 | Feed | Posts with photos, likes, comments, follow, "For you" / "Following", share a win (with its fairness proof), report, delete. |
 | Chat | Global lobby, a room per game, tournament rooms, direct messages, big-win announcements, rate limit, word filter. |
 | Party rooms | Video + voice for up to 6 friends (WebRTC). The call stays docked while everyone moves between games, and shows what each person is playing. |
-| House games (free chips) | Rocket (shared live crash round), Teen Patti, Andar Bahar, Dragon Tiger, 7 Up 7 Down, Mines, Blackjack, Roulette, Plinko, Dice, Limbo, Coin Flip, Lucky Wheel, Slots. 96–99% RTP, all provably fair. |
+| House games (free chips) | Live rounds: Rocket (crash), Color Rush (30 s color/number rounds). Cards: Teen Patti, Andar Bahar, Dragon Tiger, Blackjack, Hi-Lo. Dice & numbers: Jhandi Munda, 7 Up 7 Down, Dice, Keno, Limbo, Coin Flip. Arcade: Mines, Plinko, Lucky Racers, Lucky Wheel, Roulette, Slots. 94–99% RTP, all provably fair. |
+| Free $ADDA cups | Free to enter. Always `FREEROLL_CONCURRENT` cups running, rotating through the games. Everyone gets the same chip stack and number of rounds; when the timer ends the top 10 stacks split `FREEROLL_PRIZE` tokens, paid on-chain from the treasury. |
+| Chip Sit & Go | Every game has 5- and 10-player chip cups (30 rounds, same stack, bet limits). Top places win chips. |
 | Skill tournaments | 2048 Speed Run and Math Sprint. Lobbies of 5 / 10 / 20, one timed attempt each, the server replays every run to check the score, top places split the pool, platform keeps `PLATFORM_FEE_PCT`. |
+| Rewards & admin | "My rewards" lists every token prize with status and explorer link. Admin page: treasury balance, approve/reject payouts, reports, bans. |
 | Other | Daily free-chip bonus, leaderboards, profiles, admin reports/ban/stats, mobile layout. |
 
 ## The legal model built into the code
@@ -37,13 +44,25 @@ These rules are enforced by the server, not just written down:
 2. **Token entry fees exist only for skill games** (`SKILL_ONLY` in `server/tournaments.js`). Entry fee + prize + chance = gambling, so chance games can never be added there.
 3. **Token tournaments are off** until `PAID_MODE=true`, and are blocked by region (`PAID_BLOCKED_COUNTRIES`, read from Cloudflare's `CF-IPCountry` / `cf-region-code` headers). The default list is a starting point. **Your lawyer decides the real list.**
 4. The platform takes a fixed fee from tournament pools and never plays against users in token games.
+5. **Free cups are the only way chance games pay tokens**, and they are free: entry fee must be 0 (checked on join).
+   The prize comes from the treasury. No stake means no bet. Don't add a token-holding requirement to enter.
+
+### Token payouts (`server/payouts.js`)
+
+- The **treasury is a hot wallet** (`TREASURY_SECRET_KEY`). Keep only a few days of prizes in it; keep the rest in a cold wallet or a Squads multisig and top it up by hand. Fund it from pump.fun creator fees / a reserved share of supply.
+- Prizes up to `PAYOUT_AUTO_APPROVE_MAX` send automatically; bigger ones wait for an admin.
+- `PAYOUT_DAILY_CAP` limits the total sent per 24 h, so a bug can't drain the wallet.
+- Each payout is marked `sending` before the transfer and is **never retried automatically** (no double pay). If a send fails, an admin checks the explorer and marks it sent or approves it again.
+- Anti-bot: only real wallets with accounts older than `FREEROLL_MIN_ACCOUNT_AGE_H` that played all their rounds get token prizes. Demo accounts are skipped.
+- Works with classic SPL Token and Token-2022 mints; creates the winner's token account if needed.
+- ⚠️ **The on-chain transfer has not been tested yet** (the devnet faucet was closed when this was built). Before mainnet: create a test token on devnet, set `SOLANA_RPC_URL` to devnet, fund the treasury, run one free cup, and check the transaction on the explorer.
 
 Before switching `PAID_MODE` on you need: a lawyer's sign-off on skill-gaming rules where you operate, terms of service, age checks, KYC above set thresholds, and the deposit/withdrawal system below, audited.
 
 ## Not built yet (next milestones)
 
 - **On-chain deposits and withdrawals of the token.** `token_balance` is an internal ledger only. Plan: an Anchor vault program that accepts only `TOKEN_MINT`, Helius webhooks to credit deposits, withdrawals signed by a Squads multisig with daily limits, most funds in cold storage, audit before launch.
-- **Multiplayer card tables** (Teen Patti / Rummy / Poker between players, chips only) and Ludo.
+- **Multiplayer card tables** (Teen Patti / Rummy / Poker between players, chips only), Ludo and Carrom.
 - **TURN server** for video (`ICE_SERVERS`). Without one, roughly 10–20% of users on strict networks can't connect video. Use coturn, Twilio, or switch to LiveKit for larger rooms.
 - Server-authoritative 2048 moves and bot detection for high-stakes tournaments (today the client knows the tile seed).
 - Postgres + Redis instead of SQLite when you scale past one server.
@@ -62,6 +81,17 @@ Before switching `PAID_MODE` on you need: a lawyer's sign-off on skill-gaming ru
 | `PAID_MODE` | false | Enables token tournaments (see above) |
 | `PAID_BLOCKED_COUNTRIES` | IN, some US states, … | Regions where token tournaments are refused |
 | `PLATFORM_FEE_PCT` | 10 | Cut of each tournament pool |
+| `FREEROLL_CONCURRENT` | 3 | Free $ADDA cups running at once |
+| `FREEROLL_MINUTES` / `FREEROLL_ROUNDS` | 60 / 50 | Length of a free cup / rounds per player |
+| `FREEROLL_PRIZE` | 10000 | Tokens per free cup, split 30/20/12/8/6/5/5/5/5/4 % |
+| `FREEROLL_MAX_PLAYERS` | 1000 | |
+| `FREEROLL_MIN_ACCOUNT_AGE_H` | 24 | Accounts younger than this don't get token prizes |
+| `FREEROLL_GAMES` | all | Comma-separated games the free cups rotate through |
+| `PAYOUTS_ENABLED` | false | Turn on on-chain prize sending |
+| `TREASURY_SECRET_KEY` | – | Treasury hot wallet secret key (base58 or JSON array). **Never commit it.** |
+| `PAYOUT_AUTO_APPROVE_MAX` | 2000 | Larger prizes need admin approval |
+| `PAYOUT_DAILY_CAP` | 100000 | Max tokens sent per 24 h |
+| `EXPLORER_TX_URL` | https://solscan.io/tx/ | Link prefix for transactions |
 | `ICE_SERVERS` | Google STUN | JSON array of WebRTC ICE servers (add TURN) |
 | `BLOCKED_WORDS` | – | Comma-separated words masked in chat/posts |
 | `DB_FILE` | data/adda.db | SQLite file |
@@ -72,13 +102,14 @@ Before switching `PAID_MODE` on you need: a lawyer's sign-off on skill-gaming ru
 Each player has a secret server seed (its SHA-256 hash is shown before play), a client seed they can change,
 and a nonce. Result floats = `HMAC_SHA256(serverSeed, "clientSeed:nonce:round")`, 4 bytes per float.
 Rotating seeds in the ⚖️ Fairness panel reveals the old server seed so any past result can be recomputed.
-Rocket publishes each round's hash before betting and reveals the seed after the crash.
+Rocket and Color Rush publish each round's hash before betting and reveals the seed after the crash.
 
 ## Layout
 
 ```
-server/   index.js (API + realtime), auth.js, games.js, crash.js, tournaments.js, fair.js, db.js, config.js
+server/   index.js (API + realtime), auth.js, games.js, crash.js, colors.js, tournaments.js, payouts.js, fair.js, db.js, config.js
 shared/   skill.js: 2048 + Math Sprint engines, used by browser and server
 public/   index.html, styles.css, app.js (login, chat, video), games.js, skillgames.js, main.js (pages)
-test/     games.test.js
+test/     games.test.js (RTP + game logic), tournaments.test.js (free cups, payouts eligibility)
+docs/     layouts/ (phone + desktop screenshots), research.md
 ```

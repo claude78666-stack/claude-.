@@ -1,7 +1,8 @@
 // House games played with FREE CHIPS ONLY. Chips can't be bought with the token
 // and can't be cashed out, which is what keeps these "social games" and not gambling.
 // Every game pays back 94–99% on average, shown to players as RTP.
-const { db, tx, adjust } = require('./db');
+const { db, tx, adjust, balanceOf } = require('./db');
+const T = () => require('./tournaments'); // lazy: tournaments.js also requires this file
 const { nextRound, shuffle } = require('./fair');
 
 const MAX_BET = 1_000_000;
@@ -41,6 +42,34 @@ const SLOTS = (() => {
   return { pay: Object.fromEntries(SLOT_SYMBOLS.map((x) => [x.s, round2(x.base * k)])), cherry2: round2(cherry2Base * k) };
 })();
 function slotReel(rng) { let t = rng() * SLOT_TOTAL_W; for (const x of SLOT_SYMBOLS) { if ((t -= x.w) < 0) return x.s; } return SLOT_SYMBOLS[0].s; }
+
+// Jhandi Munda: 6 dice, each with 6 symbols. Pays by how many dice show your symbol.
+const JHANDI_SYMBOLS = ['♥', '♠', '♦', '♣', '👑', '🚩'];
+const JHANDI = (() => {
+  const shape = { 0: 0, 1: 0, 2: 2.5, 3: 6, 4: 25, 5: 150, 6: 1000 };
+  let ev = 0; for (let k = 0; k <= 6; k++) ev += binom(6, k) * (1 / 6) ** k * (5 / 6) ** (6 - k) * shape[k];
+  const out = {}; for (let k = 0; k <= 6; k++) out[k] = round2((shape[k] * 0.97) / ev);
+  return out;
+})();
+
+// Keno: 40 numbers, 10 drawn, pick 1–10. Each paytable is scaled to 97% RTP.
+const KENO = (() => {
+  const hyper = (n, h) => (binom(10, h) * binom(30, n - h)) / binom(40, n);
+  const tables = {};
+  for (let n = 1; n <= 10; n++) {
+    const min = Math.max(1, Math.ceil(n * 0.4));
+    const shape = Array.from({ length: n + 1 }, (_, h) => (h < min ? 0 : 3 ** (h - min)));
+    const ev = shape.reduce((a, m, h) => a + m * hyper(n, h), 0);
+    tables[n] = shape.map((m) => round2((m * 0.97) / ev));
+  }
+  return tables;
+})();
+
+// Lucky Racers: 8 racers with different odds; each pays 0.97 / chance.
+const RACERS = [
+  { id: 'red', icon: '🏎️', p: 0.25 }, { id: 'blue', icon: '🚙', p: 0.25 }, { id: 'taxi', icon: '🚕', p: 0.2 }, { id: 'truck', icon: '🛻', p: 0.15 },
+  { id: 'police', icon: '🚓', p: 0.08 }, { id: 'bike', icon: '🏍️', p: 0.04 }, { id: 'rocket', icon: '🚀', p: 0.02 }, { id: 'ufo', icon: '🛸', p: 0.01 },
+].map((r) => ({ ...r, mult: round2(0.97 / r.p) }));
 
 const RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
 
@@ -146,6 +175,24 @@ const INSTANT = {
     const outcome = pr.score > dr.score ? 'win' : pr.score < dr.score ? 'lose' : 'tie';
     return { mult: outcome === 'win' ? 1.96 : outcome === 'tie' ? 1 : 0, detail: { player, dealer, playerHand: pr.name, dealerHand: dr.name, outcome } };
   },
+  jhandimunda(rng, p) {
+    const pick = JHANDI_SYMBOLS.includes(p.pick) ? p.pick : JHANDI_SYMBOLS[0];
+    const dice = Array.from({ length: 6 }, () => JHANDI_SYMBOLS[Math.floor(rng() * 6)]);
+    const hits = dice.filter((d) => d === pick).length;
+    return { mult: JHANDI[hits], detail: { dice, pick, hits, table: JHANDI } };
+  },
+  keno(rng, p) {
+    const picks = [...new Set((Array.isArray(p.picks) ? p.picks : []).map(Number).filter((n) => n >= 1 && n <= 40))].slice(0, 10);
+    if (!picks.length) throw Object.assign(new Error('Pick 1 to 10 numbers'), { status: 400 });
+    const drawn = shuffle(rng, 40).slice(0, 10).map((i) => i + 1);
+    const hits = picks.filter((n) => drawn.includes(n));
+    return { mult: KENO[picks.length][hits.length], detail: { picks, drawn, hits, table: KENO[picks.length] } };
+  },
+  racers(rng, p) {
+    let t = rng(), winner = RACERS[RACERS.length - 1];
+    for (const r of RACERS) { if ((t -= r.p) < 0) { winner = r; break; } }
+    return { mult: p.pick === winner.id ? winner.mult : 0, detail: { winner: winner.id, pick: p.pick } };
+  },
   roulette(rng, p) {
     const n = Math.floor(rng() * 37);
     const bets = Array.isArray(p.bets) ? p.bets.slice(0, 50) : [];
@@ -190,13 +237,15 @@ function playInstant(user, game, params = {}) {
       bet = (Array.isArray(params.bets) ? params.bets : []).reduce((s, b) => s + Math.max(0, Math.floor(Number(b.amount) || 0)), 0);
       betAmount(user, bet);
     } else bet = betAmount(user, params.bet);
-    adjust(user.id, 'chips', -bet, 'bet:' + game);
+    const cur = params.tournamentId ? T().useRound(user, Number(params.tournamentId), game, bet) : 'chips';
+    adjust(user.id, cur, -bet, 'bet:' + game);
     const { rng, proof } = nextRound(user.id);
     const out = fn(rng, params);
     const payout = out.ret != null ? out.ret : Math.floor(bet * out.mult);
-    const balance = payout > 0 ? adjust(user.id, 'chips', payout, 'win:' + game) : db.prepare('SELECT chips FROM users WHERE id=?').get(user.id).chips;
-    record(user.id, game, bet, payout, out.detail, proof);
-    return { game, bet, payout, profit: payout - bet, detail: out.detail, proof, balance };
+    const balance = payout > 0 ? adjust(user.id, cur, payout, 'win:' + game) : balanceOf(user.id, cur);
+    if (cur === 'chips') record(user.id, game, bet, payout, out.detail, proof);
+    const tournament = cur !== 'chips' ? T().afterPlay(user.id, Number(params.tournamentId)) : undefined;
+    return { game, bet, payout, profit: payout - bet, detail: out.detail, proof, balance, currency: cur, tournament };
   });
 }
 
@@ -210,23 +259,29 @@ function minesMult(mines, revealed) {
 }
 
 function stepGame(user, game, action, params = {}) {
-  const key = `${user.id}:${game}`;
+  const tid = params.tournamentId ? Number(params.tournamentId) : null;
+  const key = `${user.id}:${game}:${tid || 'chips'}`;
   return tx(() => {
     let st = live.get(key);
     if (action === 'start') {
       if (st) throw Object.assign(new Error('Finish your current round first'), { status: 400 });
       const bet = betAmount(user, params.bet);
-      adjust(user.id, 'chips', -bet, 'bet:' + game);
+      const cur = tid ? T().useRound(user, tid, game, bet) : 'chips';
+      adjust(user.id, cur, -bet, 'bet:' + game);
       const { rng, proof } = nextRound(user.id);
       if (game === 'mines') {
         const mines = Math.min(24, Math.max(1, Math.floor(Number(params.mines) || 3)));
         st = { game, bet, proof, mines, bombs: shuffle(rng, 25).slice(0, mines), revealed: [] };
+      } else if (game === 'hilo') {
+        st = { game, bet, proof, rng, cards: [cardOf(Math.floor(rng() * 52))], mult: 1, guesses: [] };
       } else if (game === 'blackjack') {
         const deck = shuffle(rng, 52 * 6).map(cardOf);
         st = { game, bet, proof, deck, player: [deck.pop(), deck.pop()], dealer: [deck.pop(), deck.pop()], doubled: false };
+        st.currency = cur; st.tid = tid;
         const p = bjTotal(st.player).total, d = bjTotal(st.dealer).total;
         if (p === 21 || d === 21) return finish(user, key, st, p === 21 && d === 21 ? 1 : p === 21 ? 2.5 : 0);
       } else throw Object.assign(new Error('Unknown game'), { status: 404 });
+      st.currency = cur; st.tid = tid;
       live.set(key, st);
       return view(st, user);
     }
@@ -246,6 +301,24 @@ function stepGame(user, game, action, params = {}) {
         return finish(user, key, st, minesMult(st.mines, st.revealed.length));
       }
     }
+    if (game === 'hilo') {
+      const cur = st.cards[st.cards.length - 1];
+      if (action === 'skip') { st.cards.push(cardOf(Math.floor(st.rng() * 52))); st.guesses.push('skip'); return view(st, user); }
+      if (action === 'higher' || action === 'lower') {
+        const p = hiloChance(cur.r, action);
+        if (p <= 0 || p >= 1) throw Object.assign(new Error('Pick the other option or skip'), { status: 400 });
+        const next = cardOf(Math.floor(st.rng() * 52));
+        st.cards.push(next); st.guesses.push(action);
+        const ok = action === 'higher' ? next.r >= cur.r : next.r <= cur.r;
+        if (!ok) return finish(user, key, st, 0);
+        st.mult = round2(st.mult * (0.99 / p));
+        return view(st, user);
+      }
+      if (action === 'cashout') {
+        if (st.mult <= 1) throw Object.assign(new Error('Make at least one correct guess'), { status: 400 });
+        return finish(user, key, st, st.mult);
+      }
+    }
     if (game === 'blackjack') {
       if (action === 'hit') {
         st.player.push(st.deck.pop());
@@ -254,7 +327,7 @@ function stepGame(user, game, action, params = {}) {
       }
       if (action === 'double') {
         if (st.player.length !== 2) throw Object.assign(new Error('Double only on your first two cards'), { status: 400 });
-        adjust(user.id, 'chips', -st.bet, 'bet:blackjack:double');
+        adjust(user.id, st.currency, -st.bet, 'bet:blackjack:double');
         st.bet *= 2; st.doubled = true;
         st.player.push(st.deck.pop());
         if (bjTotal(st.player).total > 21) return finish(user, key, st, 0);
@@ -270,32 +343,46 @@ function stepGame(user, game, action, params = {}) {
   });
 }
 
+// Chance the next card (2..A, drawn with replacement) is higher-or-same / lower-or-same.
+function hiloChance(r, dir) { return dir === 'higher' ? (15 - r) / 13 : (r - 1) / 13; }
+
 function view(st, user, done) {
-  const balance = db.prepare('SELECT chips FROM users WHERE id=?').get(user.id).chips;
+  const balance = balanceOf(user.id, st.currency);
+  if (st.game === 'hilo') {
+    const c = st.cards[st.cards.length - 1];
+    return { game: 'hilo', done: !!done, bet: st.bet, cards: st.cards.slice(-12), guesses: st.guesses.slice(-11), mult: st.mult,
+      higher: { chance: hiloChance(c.r, 'higher'), mult: round2(st.mult * 0.99 / hiloChance(c.r, 'higher')) },
+      lower: { chance: hiloChance(c.r, 'lower'), mult: round2(st.mult * 0.99 / Math.max(1e-9, hiloChance(c.r, 'lower'))) },
+      payout: st.payout, proof: st.proof, balance, tournament: st.tstate };
+  }
   if (st.game === 'mines') {
     return { game: 'mines', done: !!done, bet: st.bet, mines: st.mines, revealed: st.revealed,
       nextMult: minesMult(st.mines, st.revealed.length + 1), currentMult: minesMult(st.mines, st.revealed.length),
-      bombs: done ? st.bombs : undefined, hit: st.hit, payout: st.payout, proof: st.proof, balance };
+      bombs: done ? st.bombs : undefined, hit: st.hit, payout: st.payout, proof: st.proof, balance, tournament: st.tstate };
   }
   return { game: 'blackjack', done: !!done, bet: st.bet, player: st.player, playerTotal: bjTotal(st.player).total,
     dealer: done ? st.dealer : [st.dealer[0]], dealerTotal: done ? bjTotal(st.dealer).total : bjVal(st.dealer[0].r),
-    payout: st.payout, proof: st.proof, balance };
+    payout: st.payout, proof: st.proof, balance, tournament: st.tstate };
 }
 
 function finish(user, key, st, mult) {
   live.delete(key);
   st.payout = Math.floor(st.bet * mult);
-  if (st.payout > 0) adjust(user.id, 'chips', st.payout, 'win:' + st.game);
-  const detail = st.game === 'mines' ? { mines: st.mines, bombs: st.bombs, revealed: st.revealed } : { player: st.player, dealer: st.dealer, doubled: st.doubled };
-  record(user.id, st.game, st.bet, st.payout, detail, st.proof);
+  if (st.payout > 0) adjust(user.id, st.currency, st.payout, 'win:' + st.game);
+  const detail = st.game === 'mines' ? { mines: st.mines, bombs: st.bombs, revealed: st.revealed }
+    : st.game === 'hilo' ? { cards: st.cards, guesses: st.guesses } : { player: st.player, dealer: st.dealer, doubled: st.doubled };
+  if (st.currency === 'chips') record(user.id, st.game, st.bet, st.payout, detail, st.proof);
+  else st.tstate = T().afterPlay(user.id, st.tid);
   return view(st, user, true);
 }
 
-function current(user) {
+function current(user, tid) {
   const out = {};
-  for (const g of ['mines', 'blackjack']) { const st = live.get(`${user.id}:${g}`); if (st) out[g] = view(st, user); }
+  for (const g of STEP_GAMES) { const st = live.get(`${user.id}:${g}:${tid || 'chips'}`); if (st) out[g] = view(st, user); }
   return out;
 }
+const STEP_GAMES = ['mines', 'blackjack', 'hilo'];
+function hasLive(userId, tid) { return STEP_GAMES.some((g) => live.has(`${userId}:${g}:${tid}`)); }
 
 const CATALOG = [
   { id: 'crash', name: 'Rocket', rtp: 99, type: 'live', desc: 'Cash out before the rocket blows up. Everyone plays the same round.' },
@@ -312,6 +399,11 @@ const CATALOG = [
   { id: 'coinflip', name: 'Coin Flip', rtp: 99, desc: 'Heads or tails.' },
   { id: 'wheel', name: 'Lucky Wheel', rtp: 98, desc: 'Spin for up to big multipliers.' },
   { id: 'slots', name: 'Fruit Slots', rtp: 96, desc: 'Three in a row pays.' },
+  { id: 'colors', name: 'Color Rush', rtp: 97, type: 'live', desc: 'Red, green or violet? A new shared round every 30 seconds.' },
+  { id: 'jhandimunda', name: 'Jhandi Munda', rtp: 97, desc: 'Six dice. Pick a symbol: the more dice show it, the bigger the win.' },
+  { id: 'hilo', name: 'Hi-Lo', rtp: 99, desc: 'Higher or lower? Build a streak, cash out any time.' },
+  { id: 'keno', name: 'Keno', rtp: 97, desc: 'Pick up to 10 numbers; 10 of 40 are drawn.' },
+  { id: 'racers', name: 'Lucky Racers', rtp: 97, desc: 'Back a racer. Long shots pay up to 97x.' },
 ];
 
-module.exports = { playInstant, stepGame, current, CATALOG, PLINKO, WHEEL, SLOTS, teenPattiRank, INSTANT };
+module.exports = { playInstant, stepGame, current, hasLive, CATALOG, PLINKO, WHEEL, SLOTS, JHANDI, JHANDI_SYMBOLS, KENO, RACERS, teenPattiRank, INSTANT };

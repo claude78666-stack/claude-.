@@ -1,91 +1,144 @@
-// Skill tournaments: 5, 10 or 20 players each pay an entry fee, everyone plays
-// the same skill game once, and the best scores split the prize pool.
-// The platform keeps a fixed fee (PLATFORM_FEE_PCT); it never plays against users.
+// Three kinds of tournament:
 //
-// Only SKILL games are allowed here. Chance games (cards vs dealer, Rocket,
-// slots…) must never get a paid entry fee: entry fee + prize + chance = gambling.
+//  skill    – 2048 / Math Sprint. Paid entry (chips, or token where legal). Server replays every run.
+//  sitgo    – any house game. 5 or 10 players pay a CHIP entry, each gets the same tournament stack
+//             and the same number of rounds; biggest stack at the end wins the chip pool.
+//  freeroll – any house game, FREE to enter. Prize pool is paid by the platform treasury in the
+//             token, straight to winners' wallets. No entry fee and no purchase needed: that is what
+//             keeps chance games out of gambling (no stake = no bet).
+//
+// Rule enforced here: chance games never take a token entry fee.
 const crypto = require('crypto');
 const { db, tx, adjust } = require('./db');
 const Skill = require('../shared/skill');
 const config = require('./config');
+const G = () => require('./games');
+const payouts = () => require('./payouts');
 
-const GAMES = {
+const SKILL_GAMES = {
   g2048: { name: '2048 Speed Run', limitMs: 180000, desc: '3 minutes. Merge tiles, highest score wins. Everyone gets the same tiles.' },
   math: { name: 'Math Sprint', limitMs: 60000, desc: '60 seconds of mental maths. Streaks score extra.' },
 };
-const SKILL_ONLY = new Set(Object.keys(GAMES));
+const err = (m, s = 400) => Object.assign(new Error(m), { status: s });
+const gameName = (id) => SKILL_GAMES[id]?.name || G().CATALOG.find((g) => g.id === id)?.name || id;
 
-const TEMPLATES = [
-  { game: 'g2048', currency: 'chips', fee: 500, max: 5 },
-  { game: 'math', currency: 'chips', fee: 500, max: 5 },
-  { game: 'g2048', currency: 'chips', fee: 2000, max: 10 },
-  { game: 'math', currency: 'chips', fee: 1000, max: 10 },
-  { game: 'g2048', currency: 'token', fee: 100, max: 5 },
-  { game: 'math', currency: 'token', fee: 100, max: 10 },
+const SKILL_TEMPLATES = [
+  { game: 'g2048', currency: 'chips', fee: 500, max: 5 }, { game: 'math', currency: 'chips', fee: 500, max: 5 },
+  { game: 'g2048', currency: 'chips', fee: 2000, max: 10 }, { game: 'math', currency: 'chips', fee: 1000, max: 10 },
+  { game: 'g2048', currency: 'token', fee: 100, max: 5 }, { game: 'math', currency: 'token', fee: 100, max: 10 },
   { game: 'g2048', currency: 'token', fee: 500, max: 20 },
 ];
-const WINDOW_MS = 15 * 60 * 1000;   // time players have to play once the lobby is full
-const OPEN_TTL = 24 * 3600 * 1000;  // unfilled lobbies are refunded after a day
-
-const err = (m, s = 400) => Object.assign(new Error(m), { status: s });
-const playerSeed = (t, userId) => (t.game === 'math' ? `${t.seed}:${userId}` : t.seed);
+const CHANCE_RULES = { start_stack: 10000, min_bet: 100, max_bet: 1000 };
+const SITGO = { rounds: 30, windowMs: 20 * 60 * 1000, fee: 1000, popular: ['crash', 'teenpatti', 'andarbahar', 'colors'] };
+const SKILL_WINDOW_MS = 15 * 60 * 1000;
+const OPEN_TTL = 24 * 3600 * 1000;
 
 function prizeSplit(n) {
   if (n <= 5) return [0.65, 0.35];
   if (n <= 10) return [0.5, 0.3, 0.2];
   return [0.4, 0.25, 0.15, 0.1, 0.1];
 }
+const FREEROLL_SPLIT = [0.3, 0.2, 0.12, 0.08, 0.06, 0.05, 0.05, 0.05, 0.05, 0.04];
+const splitFor = (t) => (t.kind === 'freeroll' ? FREEROLL_SPLIT : prizeSplit(t.max_players));
+
+function insertT(f) {
+  db.prepare(`INSERT INTO tournaments (kind, game, currency, entry_fee, max_players, seed, status, play_window_ms, fee_pct, created_at,
+      starts_at, ends_at, prize_amount, prize_currency, start_stack, rounds, min_bet, max_bet) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .run(f.kind, f.game, f.currency, f.fee, f.max, crypto.randomBytes(16).toString('hex'), f.status || 'open', f.window, f.feePct ?? config.platformFeePct, Date.now(),
+      f.startsAt ?? null, f.endsAt ?? null, f.prize || 0, f.prizeCurrency || f.currency, f.stack || 0, f.rounds || 0, f.minBet || 0, f.maxBet || 0);
+}
 
 function ensureOpen() {
-  for (const t of TEMPLATES) {
-    const open = db.prepare("SELECT id FROM tournaments WHERE status='open' AND game=? AND currency=? AND entry_fee=? AND max_players=?").get(t.game, t.currency, t.fee, t.max);
-    if (!open) db.prepare('INSERT INTO tournaments (game, currency, entry_fee, max_players, seed, status, play_window_ms, fee_pct, created_at) VALUES (?,?,?,?,?,?,?,?,?)')
-      .run(t.game, t.currency, t.fee, t.max, crypto.randomBytes(16).toString('hex'), 'open', WINDOW_MS, config.platformFeePct, Date.now());
+  const has = (kind, game, currency, fee, max) => db.prepare("SELECT 1 FROM tournaments WHERE status='open' AND kind=? AND game=? AND currency=? AND entry_fee=? AND max_players=?").get(kind, game, currency, fee, max);
+  for (const t of SKILL_TEMPLATES) if (!has('skill', t.game, t.currency, t.fee, t.max)) insertT({ kind: 'skill', ...t, window: SKILL_WINDOW_MS });
+  for (const g of G().CATALOG) {
+    for (const max of SITGO.popular.includes(g.id) ? [5, 10] : [5]) {
+      if (!has('sitgo', g.id, 'chips', SITGO.fee, max)) insertT({ kind: 'sitgo', game: g.id, currency: 'chips', fee: SITGO.fee, max, window: SITGO.windowMs,
+        stack: CHANCE_RULES.start_stack, rounds: SITGO.rounds, minBet: CHANCE_RULES.min_bet, maxBet: CHANCE_RULES.max_bet });
+    }
+  }
+  // Free token cups: always N running, rotating through every game.
+  const liveFree = db.prepare("SELECT COUNT(*) AS n FROM tournaments WHERE kind='freeroll' AND status='live'").get().n;
+  for (let i = liveFree; i < config.freeroll.concurrent; i++) {
+    const made = db.prepare("SELECT COUNT(*) AS n FROM tournaments WHERE kind='freeroll'").get().n;
+    const games = config.freeroll.games.length ? config.freeroll.games : G().CATALOG.map((g) => g.id);
+    const running = new Set(db.prepare("SELECT game FROM tournaments WHERE kind='freeroll' AND status='live'").all().map((r) => r.game));
+    let game = games[made % games.length];
+    for (let k = 0; running.has(game) && k < games.length; k++) game = games[(made + k) % games.length];
+    const now = Date.now();
+    insertT({ kind: 'freeroll', game, currency: 'chips', fee: 0, max: config.freeroll.maxPlayers, window: config.freeroll.minutes * 60000, status: 'live', feePct: 0,
+      startsAt: now, endsAt: now + config.freeroll.minutes * 60000, prize: config.freeroll.prize, prizeCurrency: 'token',
+      stack: CHANCE_RULES.start_stack, rounds: config.freeroll.rounds, minBet: CHANCE_RULES.min_bet, maxBet: CHANCE_RULES.max_bet });
   }
 }
 
-function summary(t, userId) {
-  const entries = db.prepare('SELECT e.*, u.username, u.avatar, u.wallet FROM entries e JOIN users u ON u.id = e.user_id WHERE tournament_id = ? ORDER BY COALESCE(e.rank, 999), e.score DESC').all(t.id);
-  const pool = t.entry_fee * entries.length;
+function ranked(t) {
+  const rows = db.prepare('SELECT e.*, u.username, u.avatar, u.wallet FROM entries e JOIN users u ON u.id = e.user_id WHERE tournament_id = ?').all(t.id);
+  if (t.status === 'settled') return rows.sort((a, b) => (a.rank || 1e9) - (b.rank || 1e9));
+  const score = (e) => (t.kind === 'skill' ? e.score || 0 : e.stack);
+  return rows.sort((a, b) => (t.kind !== 'skill' ? (!!b.submitted_at - !!a.submitted_at) : 0) || score(b) - score(a) || (a.submitted_at || 9e15) - (b.submitted_at || 9e15));
+}
+
+function summary(t, userId, { full } = {}) {
+  const entries = ranked(t);
+  const n = entries.length;
+  const pool = t.kind === 'freeroll' ? t.prize_amount : t.entry_fee * n;
+  const prizePool = t.kind === 'freeroll' ? t.prize_amount : pool * (1 - t.fee_pct / 100);
+  const fullPool = t.kind === 'freeroll' ? t.prize_amount : t.entry_fee * t.max_players * (1 - t.fee_pct / 100);
   const me = entries.find((e) => e.user_id === userId);
+  const show = (e, i) => ({
+    userId: e.user_id, username: e.username || e.wallet.slice(0, 4) + '…' + e.wallet.slice(-4), avatar: e.avatar, place: e.rank || i + 1,
+    played: !!e.submitted_at, rank: e.rank, prize: e.prize,
+    score: t.kind === 'skill' ? (t.status === 'settled' || e.user_id === userId ? e.score : e.submitted_at ? '✓' : null) : e.stack,
+    roundsLeft: t.kind === 'skill' ? undefined : e.rounds_left,
+  });
   return {
-    id: t.id, game: t.game, gameName: GAMES[t.game].name, desc: GAMES[t.game].desc, limitMs: GAMES[t.game].limitMs,
-    currency: t.currency, entryFee: t.entry_fee, maxPlayers: t.max_players, status: t.status,
-    startsAt: t.starts_at, endsAt: t.ends_at, feePct: t.fee_pct,
-    pool, prizePool: pool * (1 - t.fee_pct / 100), split: prizeSplit(t.max_players),
-    players: entries.map((e) => ({ userId: e.user_id, username: e.username || e.wallet.slice(0, 4) + '…' + e.wallet.slice(-4), avatar: e.avatar,
-      played: !!e.submitted_at, score: t.status === 'settled' || e.user_id === userId ? e.score : (e.submitted_at ? '✓' : null), rank: e.rank, prize: e.prize })),
-    joined: !!me, myEntry: me ? { started: !!me.started_at, submitted: !!me.submitted_at, score: me.score } : null,
+    id: t.id, kind: t.kind, game: t.game, gameName: gameName(t.game), desc: SKILL_GAMES[t.game]?.desc || '',
+    limitMs: SKILL_GAMES[t.game]?.limitMs, currency: t.currency, entryFee: t.entry_fee, maxPlayers: t.max_players, status: t.status,
+    startsAt: t.starts_at, endsAt: t.ends_at, feePct: t.fee_pct, playerCount: n,
+    pool, prizePool, fullPool, prizeCurrency: t.kind === 'freeroll' ? 'token' : t.currency, split: splitFor(t),
+    rules: t.kind === 'skill' ? null : { startStack: t.start_stack, rounds: t.rounds, minBet: t.min_bet, maxBet: t.max_bet },
+    players: (full ? entries : entries.slice(0, 20)).map(show),
+    joined: !!me, myPlace: me ? entries.indexOf(me) + 1 : null,
+    myEntry: me ? { started: !!me.started_at, submitted: !!me.submitted_at, score: me.score, stack: me.stack, roundsLeft: me.rounds_left, prize: me.prize } : null,
   };
 }
 
 function list(userId) {
   ensureOpen();
-  const rows = db.prepare("SELECT * FROM tournaments WHERE status IN ('open','live') OR (status='settled' AND settled_at > ?) ORDER BY status='live' DESC, status='open' DESC, id DESC LIMIT 60").all(Date.now() - 6 * 3600 * 1000);
+  const rows = db.prepare(`SELECT * FROM tournaments WHERE status IN ('open','live') OR (status='settled' AND settled_at > ?)
+    ORDER BY kind='freeroll' DESC, status='live' DESC, status='open' DESC, id DESC LIMIT 120`).all(Date.now() - 6 * 3600 * 1000);
   return rows.map((t) => summary(t, userId));
 }
-
 function get(id, userId) {
   const t = db.prepare('SELECT * FROM tournaments WHERE id = ?').get(id);
   if (!t) throw err('Tournament not found', 404);
-  return summary(t, userId);
+  return summary(t, userId, { full: true });
 }
 
 function join(user, id, { country } = {}) {
   return tx(() => {
     const t = db.prepare('SELECT * FROM tournaments WHERE id = ?').get(id);
-    if (!t || t.status !== 'open') throw err('This tournament is not open');
-    if (!SKILL_ONLY.has(t.game)) throw err('Only skill games can have entry fees');
-    if (t.currency === 'token') {
-      if (!config.paidMode) throw err('Token tournaments are not live yet');
-      if (!country || config.paidBlockedCountries.includes(country)) throw err('Token tournaments are not available in your region', 451);
-    }
+    if (!t) throw err('Tournament not found', 404);
     if (db.prepare('SELECT 1 FROM entries WHERE tournament_id=? AND user_id=?').get(id, user.id)) throw err('You already joined');
     const n = db.prepare('SELECT COUNT(*) AS n FROM entries WHERE tournament_id=?').get(id).n;
     if (n >= t.max_players) throw err('Tournament is full');
-    adjust(user.id, t.currency, -t.entry_fee, 'tournament_entry', id);
-    db.prepare('INSERT INTO entries (tournament_id, user_id) VALUES (?,?)').run(id, user.id);
-    if (n + 1 === t.max_players) {
+
+    if (t.kind === 'freeroll') {
+      if (t.status !== 'live' || Date.now() > t.ends_at - 2 * 60000) throw err('This free cup is closing, join the next one');
+      if (t.entry_fee !== 0) throw err('Free cups cannot have an entry fee');
+    } else {
+      if (t.status !== 'open') throw err('This tournament is not open');
+      if (t.kind === 'sitgo' && t.currency !== 'chips') throw err('Chance-game tournaments only take free chips');
+      if (t.currency === 'token') {
+        if (t.kind !== 'skill') throw err('Only skill games can have token entry fees');
+        if (!config.paidMode) throw err('Token tournaments are not live yet');
+        if (!country || config.paidBlockedCountries.includes(country)) throw err('Token tournaments are not available in your region', 451);
+      }
+      if (t.entry_fee > 0) adjust(user.id, t.currency, -t.entry_fee, 'tournament_entry', id);
+    }
+    db.prepare('INSERT INTO entries (tournament_id, user_id, stack, rounds_left) VALUES (?,?,?,?)').run(id, user.id, t.start_stack, t.rounds);
+    if (t.kind !== 'freeroll' && n + 1 === t.max_players) {
       const now = Date.now();
       db.prepare("UPDATE tournaments SET status='live', starts_at=?, ends_at=? WHERE id=?").run(now, now + t.play_window_ms, id);
     }
@@ -100,45 +153,70 @@ function leave(user, id) {
     if (!t || t.status !== 'open') throw err('You can only leave before the tournament fills up');
     const r = db.prepare('DELETE FROM entries WHERE tournament_id=? AND user_id=?').run(id, user.id);
     if (!r.changes) throw err('You are not in this tournament');
-    adjust(user.id, t.currency, t.entry_fee, 'tournament_refund', id);
+    if (t.entry_fee > 0) adjust(user.id, t.currency, t.entry_fee, 'tournament_refund', id);
     return summary(t, user.id);
   });
 }
 
-// Starts the player's one timed attempt. The seed is only handed out once the
-// lobby is full, so nobody can practise the exact board in advance.
+// ----- chance-game tournaments: called by the game engines inside their transaction -----
+function useRound(user, id, game, bet) {
+  const t = db.prepare('SELECT * FROM tournaments WHERE id = ?').get(id);
+  if (!t || t.kind === 'skill') throw err('Not a game tournament');
+  if (t.status !== 'live' || Date.now() > t.ends_at) throw err('This tournament is not running');
+  if (t.game !== game) throw err(`This tournament is for ${gameName(t.game)}`);
+  const e = db.prepare('SELECT * FROM entries WHERE tournament_id=? AND user_id=?').get(id, user.id);
+  if (!e) throw err('Join the tournament first');
+  if (e.submitted_at || e.rounds_left <= 0) throw err('You have used all your rounds');
+  if (bet < t.min_bet || bet > t.max_bet) throw err(`Tournament bets are ${t.min_bet}–${t.max_bet}`);
+  db.prepare('UPDATE entries SET rounds_left = rounds_left - 1, started_at = COALESCE(started_at, ?) WHERE tournament_id=? AND user_id=?').run(Date.now(), id, user.id);
+  return 't:' + id;
+}
+
+// After a tournament round is fully resolved: finish the entry when rounds are used up or the stack is too small.
+function afterPlay(userId, id) {
+  const t = db.prepare('SELECT * FROM tournaments WHERE id = ?').get(id);
+  const e = db.prepare('SELECT * FROM entries WHERE tournament_id=? AND user_id=?').get(id, userId);
+  if (!t || !e) return null;
+  if (!e.submitted_at && !G().hasLive(userId, id) && (e.rounds_left <= 0 || e.stack < t.min_bet)) {
+    db.prepare('UPDATE entries SET submitted_at=?, score=?, rounds_left=0 WHERE tournament_id=? AND user_id=?').run(Date.now(), e.stack, id, userId);
+    setImmediate(settleDue);
+  }
+  const now = db.prepare('SELECT * FROM entries WHERE tournament_id=? AND user_id=?').get(id, userId);
+  return { id, stack: now.stack, roundsLeft: now.rounds_left, finished: !!now.submitted_at };
+}
+
+// ----- skill games -----
 function start(user, id) {
   return tx(() => {
     const t = db.prepare('SELECT * FROM tournaments WHERE id = ?').get(id);
-    if (!t || t.status !== 'live') throw err('Tournament is not live');
+    if (!t || t.kind !== 'skill' || t.status !== 'live') throw err('Tournament is not live');
     const e = db.prepare('SELECT * FROM entries WHERE tournament_id=? AND user_id=?').get(id, user.id);
     if (!e) throw err('You did not join this tournament');
     if (e.submitted_at) throw err('You already played');
     const now = Date.now();
     if (!e.started_at) db.prepare('UPDATE entries SET started_at=? WHERE tournament_id=? AND user_id=?').run(now, id, user.id);
     const startedAt = e.started_at || now;
-    const limitMs = GAMES[t.game].limitMs;
+    const limitMs = SKILL_GAMES[t.game].limitMs;
+    const seed = t.game === 'math' ? `${t.seed}:${user.id}` : t.seed;
     const out = { game: t.game, startedAt, limitMs, now, deadline: Math.min(startedAt + limitMs, t.ends_at) };
-    if (t.game === 'g2048') out.seed = playerSeed(t, user.id);
-    else out.questions = Skill.mathQuestions(playerSeed(t, user.id)).map((q) => q.q); // answers stay on the server
+    if (t.game === 'g2048') out.seed = seed;
+    else out.questions = Skill.mathQuestions(seed).map((q) => q.q); // answers stay on the server
     return out;
   });
 }
-
 function submit(user, id, payload = {}) {
   const res = tx(() => {
     const t = db.prepare('SELECT * FROM tournaments WHERE id = ?').get(id);
-    if (!t || t.status !== 'live') throw err('Tournament is not live');
+    if (!t || t.kind !== 'skill' || t.status !== 'live') throw err('Tournament is not live');
     const e = db.prepare('SELECT * FROM entries WHERE tournament_id=? AND user_id=?').get(id, user.id);
     if (!e || !e.started_at) throw err('Start the game first');
     if (e.submitted_at) throw err('Already submitted');
     const now = Date.now();
-    const late = now > Math.min(e.started_at + GAMES[t.game].limitMs, t.ends_at) + 5000;
+    const late = now > Math.min(e.started_at + SKILL_GAMES[t.game].limitMs, t.ends_at) + 5000;
     let score = 0;
     if (!late) {
-      const seed = playerSeed(t, user.id);
-      if (t.game === 'g2048') score = Skill.g2048Replay(seed, String(payload.moves || '')).score;
-      else score = Skill.mathScore(seed, payload.answers);
+      const seed = t.game === 'math' ? `${t.seed}:${user.id}` : t.seed;
+      score = t.game === 'g2048' ? Skill.g2048Replay(seed, String(payload.moves || '')).score : Skill.mathScore(seed, payload.answers);
     }
     db.prepare('UPDATE entries SET submitted_at=?, score=? WHERE tournament_id=? AND user_id=?').run(now, score, id, user.id);
     return { score, late };
@@ -147,49 +225,76 @@ function submit(user, id, payload = {}) {
   return res;
 }
 
+// ----- settlement -----
+function eligibleForToken(userId) {
+  const u = db.prepare('SELECT * FROM users WHERE id=?').get(userId);
+  if (!u || u.banned) return 'banned';
+  if (u.wallet.startsWith('DEMO')) return 'demo account';
+  if (Date.now() - u.created_at < config.freeroll.minAccountAgeH * 3600e3) return `account younger than ${config.freeroll.minAccountAgeH}h`;
+  return null;
+}
+
 function settle(t) {
+  const results = [];
   tx(() => {
-    const entries = db.prepare('SELECT * FROM entries WHERE tournament_id=?').all(t.id)
-      .map((e) => ({ ...e, score: e.score || 0 }))
-      .sort((a, b) => b.score - a.score || (a.submitted_at || Infinity) - (b.submitted_at || Infinity));
-    const pool = t.entry_fee * entries.length;
-    const scorers = entries.filter((e) => e.score > 0);
-    if (!scorers.length) {
-      for (const e of entries) adjust(e.user_id, t.currency, t.entry_fee, 'tournament_refund', t.id);
-    } else {
-      const fee = (pool * t.fee_pct) / 100;
-      const prizePool = pool - fee;
-      const split = prizeSplit(t.max_players);
-      const winners = scorers.slice(0, split.length);
-      const unclaimed = split.slice(winners.length).reduce((a, b) => a + b, 0);
+    const entries = ranked(t).map((e) => ({ ...e, score: t.kind === 'skill' ? e.score || 0 : e.stack }));
+    const split = splitFor(t);
+    let winners = [];
+    if (t.kind === 'freeroll') {
+      // Only players who finished their rounds and pass the anti-bot checks can win tokens.
+      winners = entries.filter((e) => e.submitted_at && !eligibleForToken(e.user_id)).slice(0, split.length);
       winners.forEach((e, i) => {
-        let share = split[i] + (i === 0 ? unclaimed : 0);
-        const prize = t.currency === 'chips' ? Math.floor(prizePool * share) : Math.floor(prizePool * share * 1e6) / 1e6;
-        e.prize = prize;
-        if (prize > 0) adjust(e.user_id, t.currency, prize, 'tournament_prize', t.id);
+        e.prize = Math.floor(t.prize_amount * split[i] * 1e6) / 1e6;
+        if (e.prize > 0) payouts().queue(e.user_id, e.prize, 'freeroll_prize', t.id);
       });
-      db.prepare('INSERT INTO ledger (user_id, currency, amount, reason, ref, created_at) VALUES (NULL,?,?,?,?,?)').run(t.currency, fee, 'platform_fee', String(t.id), Date.now());
+      // Anyone who finished but can't receive tokens is still ranked, just without a prize.
+    } else {
+      const scorers = entries.filter((e) => (t.kind === 'skill' ? e.score > 0 : true));
+      const pool = t.entry_fee * entries.length;
+      if (!scorers.length || pool === 0) {
+        for (const e of entries) if (t.entry_fee > 0) adjust(e.user_id, t.currency, t.entry_fee, 'tournament_refund', t.id);
+      } else {
+        const fee = (pool * t.fee_pct) / 100, prizePool = pool - fee;
+        winners = scorers.slice(0, split.length);
+        const unclaimed = split.slice(winners.length).reduce((a, b) => a + b, 0);
+        winners.forEach((e, i) => {
+          const share = split[i] + (i === 0 ? unclaimed : 0);
+          e.prize = t.currency === 'chips' ? Math.floor(prizePool * share) : Math.floor(prizePool * share * 1e6) / 1e6;
+          if (e.prize > 0) adjust(e.user_id, t.currency, e.prize, 'tournament_prize', t.id);
+        });
+        db.prepare('INSERT INTO ledger (user_id, currency, amount, reason, ref, created_at) VALUES (NULL,?,?,?,?,?)').run(t.currency, fee, 'platform_fee', String(t.id), Date.now());
+      }
     }
-    entries.forEach((e, i) => db.prepare('UPDATE entries SET rank=?, prize=?, score=? WHERE tournament_id=? AND user_id=?').run(i + 1, e.prize || 0, e.score, t.id, e.user_id));
+    entries.forEach((e, i) => {
+      db.prepare('UPDATE entries SET rank=?, prize=?, score=? WHERE tournament_id=? AND user_id=?').run(i + 1, e.prize || 0, e.score, t.id, e.user_id);
+      results.push({ userId: e.user_id, rank: i + 1, prize: e.prize || 0 });
+    });
     db.prepare("UPDATE tournaments SET status='settled', settled_at=? WHERE id=?").run(Date.now(), t.id);
   });
+  return results;
 }
 
 let onSettled = () => {};
+let settling = false;
 function settleDue() {
-  const now = Date.now();
-  for (const t of db.prepare("SELECT * FROM tournaments WHERE status='live'").all()) {
-    const left = db.prepare('SELECT COUNT(*) AS n FROM entries WHERE tournament_id=? AND submitted_at IS NULL').get(t.id).n;
-    if (left === 0 || now > t.ends_at + 6000) { settle(t); onSettled(t.id); }
-  }
-  for (const t of db.prepare("SELECT * FROM tournaments WHERE status='open' AND created_at < ?").all(now - OPEN_TTL)) {
-    tx(() => {
-      for (const e of db.prepare('SELECT * FROM entries WHERE tournament_id=?').all(t.id)) adjust(e.user_id, t.currency, t.entry_fee, 'tournament_refund', t.id);
-      db.prepare("UPDATE tournaments SET status='cancelled' WHERE id=?").run(t.id);
-    });
-  }
+  if (settling) return; settling = true;
+  try {
+    const now = Date.now();
+    for (const t of db.prepare("SELECT * FROM tournaments WHERE status='live'").all()) {
+      const left = db.prepare('SELECT COUNT(*) AS n FROM entries WHERE tournament_id=? AND submitted_at IS NULL').get(t.id).n;
+      const allDone = t.kind !== 'freeroll' && left === 0;
+      if (allDone || now > t.ends_at + 6000) { const r = settle(t); onSettled(t, r); }
+    }
+    for (const t of db.prepare("SELECT * FROM tournaments WHERE status='open' AND created_at < ?").all(now - OPEN_TTL)) {
+      tx(() => {
+        for (const e of db.prepare('SELECT * FROM entries WHERE tournament_id=?').all(t.id)) if (t.entry_fee > 0) adjust(e.user_id, t.currency, t.entry_fee, 'tournament_refund', t.id);
+        db.prepare("UPDATE tournaments SET status='cancelled' WHERE id=?").run(t.id);
+      });
+    }
+    ensureOpen();
+  } finally { settling = false; }
 }
 
 function init(cb) { onSettled = cb || onSettled; ensureOpen(); setInterval(settleDue, 5000); }
 
-module.exports = { GAMES, TEMPLATES, list, get, join, leave, start, submit, settleDue, init, prizeSplit };
+module.exports = { SKILL_GAMES, GAMES: SKILL_GAMES, list, get, join, leave, start, submit, useRound, afterPlay, settleDue, settle, init, prizeSplit, eligibleForToken, FREEROLL_SPLIT };

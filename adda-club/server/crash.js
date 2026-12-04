@@ -3,6 +3,7 @@
 // reveals roundSeed so anyone can recompute the crash point.
 const crypto = require('crypto');
 const { db, tx, adjust } = require('./db');
+const T = () => require('./tournaments');
 
 const BET_MS = 7000, PAUSE_MS = 3500, GROWTH = 0.00006;
 const multAt = (ms) => Math.floor(Math.exp(GROWTH * ms) * 100) / 100;
@@ -52,18 +53,20 @@ function createCrash(io, { onBigWin } = {}) {
     b.cashedAt = mult;
     const payout = Math.floor(b.bet * mult);
     tx(() => {
-      adjust(b.userId, 'chips', payout, 'win:crash', round.id);
-      db.prepare('INSERT INTO plays (user_id, game, bet, payout, detail, server_seed_hash, client_seed, nonce, created_at) VALUES (?,?,?,?,?,?,?,?,?)')
+      adjust(b.userId, b.currency, payout, 'win:crash', round.id);
+      if (b.currency === 'chips') db.prepare('INSERT INTO plays (user_id, game, bet, payout, detail, server_seed_hash, client_seed, nonce, created_at) VALUES (?,?,?,?,?,?,?,?,?)')
         .run(b.userId, 'crash', b.bet, payout, JSON.stringify({ round: round.id, cashedAt: mult }), round.hash, 'round:' + round.id, 0, Date.now());
     });
-    io.to('user:' + b.userId).emit('crash:cashed', { mult, payout });
+    if (b.tid) T().afterPlay(b.userId, b.tid);
+    io.to('user:' + b.userId).emit('crash:cashed', { mult, payout, tournamentId: b.tid || null });
     if (payout - b.bet >= 25000 && onBigWin) onBigWin(b, 'Rocket', payout, mult);
     broadcast();
   }
   function end() {
     round.phase = 'crashed';
     for (const b of round.bets.values()) {
-      if (!b.cashedAt) db.prepare('INSERT INTO plays (user_id, game, bet, payout, detail, server_seed_hash, client_seed, nonce, created_at) VALUES (?,?,?,?,?,?,?,?,?)')
+      if (!b.cashedAt && b.tid) T().afterPlay(b.userId, b.tid);
+      if (!b.cashedAt && b.currency === 'chips') db.prepare('INSERT INTO plays (user_id, game, bet, payout, detail, server_seed_hash, client_seed, nonce, created_at) VALUES (?,?,?,?,?,?,?,?,?)')
         .run(b.userId, 'crash', b.bet, 0, JSON.stringify({ round: round.id, crashed: round.crash }), round.hash, 'round:' + round.id, 0, Date.now());
     }
     history = [{ id: round.id, crash: round.crash, seed: round.seed, hash: round.hash }, ...history].slice(0, 20);
@@ -71,14 +74,16 @@ function createCrash(io, { onBigWin } = {}) {
     setTimeout(newRound, PAUSE_MS);
   }
 
-  function bet(user, amount, auto) {
+  function bet(user, amount, auto, tournamentId) {
     if (!round || round.phase !== 'betting') throw Object.assign(new Error('Wait for the next round'), { status: 400 });
     if (round.bets.has(user.id)) throw Object.assign(new Error('You already joined this round'), { status: 400 });
     const b = Math.floor(Number(amount));
     if (!(b >= 1 && b <= 1_000_000)) throw Object.assign(new Error('Bet 1 to 1,000,000 chips'), { status: 400 });
     const a = auto ? Math.max(1.01, Math.floor(Number(auto) * 100) / 100) : null;
-    tx(() => adjust(user.id, 'chips', -b, 'bet:crash', round.id));
-    round.bets.set(user.id, { userId: user.id, username: user.username || short(user.wallet), avatar: user.avatar, bet: b, auto: a });
+    const tid = tournamentId ? Number(tournamentId) : null;
+    let currency = 'chips';
+    tx(() => { currency = tid ? T().useRound(user, tid, 'crash', b) : 'chips'; adjust(user.id, currency, -b, 'bet:crash', round.id); });
+    round.bets.set(user.id, { userId: user.id, username: user.username || short(user.wallet), avatar: user.avatar, bet: b, auto: a, currency, tid });
     broadcast();
   }
   function cashout(user) {

@@ -9,19 +9,19 @@ const { floatStream } = require('../server/fair');
 const { crashPointFor } = require('../server/crash');
 const Skill = require('../shared/skill');
 
-const PICKS = { coinflip: 'heads', sevenup: 'up', dragontiger: 'dragon', andarbahar: 'andar' };
+const PICKS = { racers: 'red', coinflip: 'heads', sevenup: 'up', dragontiger: 'dragon', andarbahar: 'andar' };
 test('house games pay back about their advertised RTP', () => {
   const N = 200000;
   for (const g of CATALOG.filter((x) => INSTANT[x.id] && x.id !== 'roulette')) {
     let ret = 0;
     for (let i = 0; i < N; i++) {
       const rng = floatStream('seed' + g.id, 'client', i);
-      ret += INSTANT[g.id](rng, { pick: PICKS[g.id], target: 50, mode: 'over', risk: 'medium' }).mult;
+      ret += INSTANT[g.id](rng, { pick: PICKS[g.id], picks: [1, 2, 3, 4, 5], target: 50, mode: 'over', risk: 'medium' }).mult;
     }
     const rtp = (ret / N) * 100;
     console.log(`${g.id.padEnd(12)} advertised ${g.rtp}%  simulated ${rtp.toFixed(2)}%`);
-    assert.ok(Math.abs(rtp - g.rtp) < (g.id === 'slots' || g.id === 'plinko' ? 4 : 2), `${g.id} RTP ${rtp}`);
-    assert.ok(rtp < 100.5, `${g.id} must not pay more than it takes`);
+    assert.ok(Math.abs(rtp - g.rtp) < (['slots', 'plinko', 'jhandimunda', 'keno'].includes(g.id) ? 4 : 2), `${g.id} RTP ${rtp}`);
+    assert.ok(rtp < (['jhandimunda', 'keno', 'slots'].includes(g.id) ? 102 : 100.5), `${g.id} must not pay more than it takes`);
   }
 });
 

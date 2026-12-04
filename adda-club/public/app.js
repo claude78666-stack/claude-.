@@ -56,6 +56,7 @@ function setMe(me) {
   $('#wallet-info').classList.toggle('hidden', !me);
   $('#connect-btn').textContent = me ? 'Log out' : 'Connect wallet';
   $('#connect-btn').classList.toggle('primary', !me);
+  $('#connect-btn').classList.toggle('logged', !!me);
   if (!me) return;
   $('#chip-balance').textContent = '🪙 ' + fmt(me.chips);
   $('#me-avatar').textContent = me.avatar;
@@ -156,7 +157,14 @@ function connectSocket() {
   s.on('feed:new', () => window.onFeedNew && window.onFeedNew());
   s.on('tournaments:update', () => window.onTournamentsUpdate && window.onTournamentsUpdate());
   s.on('crash:state', (st) => window.onCrashState && window.onCrashState(st));
-  s.on('crash:cashed', ({ mult, payout }) => { toast(`Cashed out at ${mult}x: +${fmt(payout)} chips`, 'ok'); refreshMe(); });
+  s.on('crash:cashed', ({ mult, payout, tournamentId }) => { toast(`Cashed out at ${mult}x: +${fmt(payout)}`, 'ok'); tournamentId ? window.TCTX?.refresh() : refreshMe(); });
+  s.on('colors:state', (st) => window.onColorsState && window.onColorsState(st));
+  s.on('colors:settled', ({ pick, payout, tournamentId }) => { if (payout) toast(`Color Rush: ${pick} won +${fmt(payout)}`, 'ok'); tournamentId ? window.TCTX?.refresh() : refreshMe(); });
+  s.on('tournament:result', (r) => {
+    const msg = r.prize ? `🏆 You finished #${r.rank} and won ${fmt(r.prize)} ${r.unit}!` : `Cup #${r.id} finished: you placed #${r.rank}`;
+    toast(msg, r.prize ? 'ok' : ''); refreshMe(); window.onTournamentsUpdate && window.onTournamentsUpdate();
+  });
+  s.on('payout:sent', ({ amount }) => toast(`💸 ${fmt(amount)} $${App.cfg.tokenSymbol} sent to your wallet`, 'ok'));
   Party.bind(s);
 }
 
@@ -357,5 +365,6 @@ document.addEventListener('click', (e) => {
   if (a === 'connect') connectModal();
   else if (a === 'close-modal') closeModal();
   else if (a === 'leave-party') Party.leave();
+  else if (a === 'logout') logout();
   else if (a === 'share') { b.disabled = true; shareWin(b.dataset.play); }
 });

@@ -9,6 +9,8 @@ const fair = require('./fair');
 const games = require('./games');
 const tourn = require('./tournaments');
 const { createCrash } = require('./crash');
+const { createColors } = require('./colors');
+const payouts = require('./payouts');
 
 const app = express();
 const server = http.createServer(app);
@@ -72,7 +74,7 @@ function clean(text, max) {
 // ---------- config & auth ----------
 app.get('/api/config', (req, res) => res.json({
   appName: config.appName, tokenSymbol: config.tokenSymbol, tokenMint: config.tokenMint, demoLogin: config.demoLogin,
-  paidMode: config.paidMode, paidAvailableHere: config.paidMode && !!countryOf(req) && !config.paidBlockedCountries.includes(countryOf(req)),
+  paidMode: config.paidMode, payoutsLive: payouts.enabled(), explorer: process.env.EXPLORER_TX_URL || 'https://solscan.io/tx/', paidAvailableHere: config.paidMode && !!countryOf(req) && !config.paidBlockedCountries.includes(countryOf(req)),
   iceServers: JSON.parse(process.env.ICE_SERVERS || '[{"urls":"stun:stun.l.google.com:19302"}]'),
 }));
 app.get('/api/auth/nonce', wrap((req) => {
@@ -206,30 +208,33 @@ app.post('/api/report', auth.requireUser, wrap((req) => {
 }));
 
 // ---------- house games (free chips) ----------
-app.get('/api/games', (req, res) => res.json({ games: games.CATALOG, plinko: games.PLINKO, wheel: games.WHEEL, slots: games.SLOTS }));
+app.get('/api/games', (req, res) => res.json({ games: games.CATALOG, plinko: games.PLINKO, wheel: games.WHEEL, slots: games.SLOTS,
+  jhandi: { table: games.JHANDI, symbols: games.JHANDI_SYMBOLS }, keno: games.KENO, racers: games.RACERS }));
 app.get('/api/fair', auth.requireUser, wrap((req) => fair.publicSeeds(req.user.id)));
 app.post('/api/fair/rotate', auth.requireUser, wrap((req) => fair.rotate(req.user.id, req.body.clientSeed)));
 app.get('/api/history', auth.requireUser, wrap((req) => db.prepare('SELECT id, game, bet, payout, server_seed_hash, client_seed, nonce, created_at FROM plays WHERE user_id=? ORDER BY id DESC LIMIT 50').all(req.user.id)));
 app.post('/api/play/:game', auth.requireUser, wrap((req) => {
   const out = games.playInstant(req.user, req.params.game, req.body);
-  out.playId = db.prepare('SELECT MAX(id) AS id FROM plays WHERE user_id=?').get(req.user.id).id;
-  if (out.profit >= 25000) bigWin(req.user, (games.CATALOG.find((g) => g.id === out.game) || {}).name, out.payout, out.payout / out.bet);
+  out.playId = out.currency === 'chips' ? db.prepare('SELECT MAX(id) AS id FROM plays WHERE user_id=?').get(req.user.id).id : null;
+  if (out.currency === 'chips' && out.profit >= 25000) bigWin(req.user, (games.CATALOG.find((g) => g.id === out.game) || {}).name, out.payout, out.payout / out.bet);
   return out;
 }));
-app.get('/api/step', auth.requireUser, wrap((req) => games.current(req.user)));
+app.get('/api/step', auth.requireUser, wrap((req) => games.current(req.user, req.query.tournamentId ? Number(req.query.tournamentId) : null)));
 app.post('/api/step/:game/:action', auth.requireUser, wrap((req) => {
   const out = games.stepGame(req.user, req.params.game, req.params.action, req.body);
   if (out.done) {
     out.playId = db.prepare('SELECT MAX(id) AS id FROM plays WHERE user_id=?').get(req.user.id).id;
-    if (out.payout - out.bet >= 25000) bigWin(req.user, req.params.game === 'mines' ? 'Mines' : 'Blackjack', out.payout, out.payout / out.bet);
+    if (!req.body.tournamentId && out.payout - out.bet >= 25000) bigWin(req.user, (games.CATALOG.find((g) => g.id === req.params.game) || {}).name, out.payout, out.payout / out.bet);
   }
   return out;
 }));
-app.post('/api/crash/bet', auth.requireUser, wrap((req) => { crash.bet(req.user, req.body.bet, req.body.auto); return { ok: true }; }));
+app.post('/api/crash/bet', auth.requireUser, wrap((req) => { crash.bet(req.user, req.body.bet, req.body.auto, req.body.tournamentId); return { ok: true }; }));
+app.post('/api/colors/bet', auth.requireUser, wrap((req) => colors.bet(req.user, req.body)));
 app.post('/api/crash/cashout', auth.requireUser, wrap((req) => crash.cashout(req.user)));
 
 // ---------- skill tournaments ----------
-app.get('/api/tournaments', auth.requireUser, wrap((req) => ({ list: tourn.list(req.user.id), games: tourn.GAMES })));
+app.get('/api/tournaments', auth.requireUser, wrap((req) => ({ list: tourn.list(req.user.id), games: tourn.GAMES,
+  freeroll: { prize: config.freeroll.prize, minAccountAgeH: config.freeroll.minAccountAgeH, payoutsLive: payouts.enabled(), eligible: tourn.eligibleForToken(req.user.id) } })));
 app.get('/api/tournaments/:id', auth.requireUser, wrap((req) => tourn.get(Number(req.params.id), req.user.id)));
 app.post('/api/tournaments/:id/join', auth.requireUser, wrap((req) => { const r = tourn.join(req.user, Number(req.params.id), { country: countryOf(req) }); io.emit('tournaments:update'); return r; }));
 app.post('/api/tournaments/:id/leave', auth.requireUser, wrap((req) => { const r = tourn.leave(req.user, Number(req.params.id)); io.emit('tournaments:update'); return r; }));
@@ -240,6 +245,11 @@ app.post('/api/tournaments/:id/submit', auth.requireUser, wrap((req) => { const 
 function requireAdmin(req, res, next) { if (!auth.isAdmin(req.user)) return res.status(403).json({ error: 'Admins only' }); next(); }
 app.get('/api/admin/reports', auth.requireUser, requireAdmin, wrap(() => db.prepare('SELECT * FROM reports ORDER BY id DESC LIMIT 100').all()));
 app.post('/api/admin/ban', auth.requireUser, requireAdmin, wrap((req) => { db.prepare('UPDATE users SET banned=? WHERE id=?').run(req.body.banned === false ? 0 : 1, Number(req.body.userId)); return { ok: true }; }));
+app.get('/api/rewards', auth.requireUser, wrap((req) => db.prepare('SELECT id, amount, reason, ref, status, tx_sig, error, created_at FROM payouts WHERE user_id=? ORDER BY id DESC LIMIT 100').all(req.user.id)));
+app.get('/api/admin/payouts', auth.requireUser, requireAdmin, wrap((req) => db.prepare(
+  'SELECT p.*, u.username FROM payouts p JOIN users u ON u.id=p.user_id ' + (req.query.status ? 'WHERE p.status=? ' : '') + 'ORDER BY p.id DESC LIMIT 200').all(...(req.query.status ? [String(req.query.status)] : []))));
+app.post('/api/admin/payouts/:id', auth.requireUser, requireAdmin, wrap((req) => payouts.setStatus(Number(req.params.id), String(req.body.status))));
+app.get('/api/admin/treasury', auth.requireUser, requireAdmin, wrap(() => payouts.treasuryStatus()));
 app.get('/api/admin/stats', auth.requireUser, requireAdmin, wrap(() => ({
   users: db.prepare('SELECT COUNT(*) AS n FROM users').get().n,
   plays24h: db.prepare('SELECT COUNT(*) AS n FROM plays WHERE created_at > ?').get(Date.now() - 864e5).n,
@@ -261,7 +271,18 @@ function bigWin(user, gameName, payout, mult) {
   io.to('chat:lobby').emit('chat:system', { room: 'lobby', text, createdAt: Date.now() });
 }
 const crash = createCrash(io, { onBigWin: (b, g, payout, mult) => bigWin({ username: b.username, wallet: '' }, g, payout, mult) });
-tourn.init((id) => io.emit('tournaments:update', { settled: id }));
+const colors = createColors(io, { onBigWin: (b, g, payout, mult) => bigWin({ username: b.username, wallet: '' }, g, payout, mult) });
+tourn.init((t, results) => {
+  io.emit('tournaments:update', { settled: t.id });
+  const unit = t.kind === 'freeroll' ? '$' + config.tokenSymbol : t.currency === 'token' ? '$' + config.tokenSymbol : 'chips';
+  for (const r of results) io.to('user:' + r.userId).emit('tournament:result', { id: t.id, rank: r.rank, prize: r.prize, unit, game: t.game, kind: t.kind });
+  const top = results.find((r) => r.rank === 1 && r.prize > 0);
+  if (top && t.kind === 'freeroll') {
+    const u = db.prepare('SELECT * FROM users WHERE id=?').get(top.userId);
+    io.to('chat:lobby').emit('chat:system', { room: 'lobby', text: `🏆 ${displayName(u)} won ${top.prize.toLocaleString('en-US')} $${config.tokenSymbol} in the free ${t.game} cup!`, createdAt: Date.now() });
+  }
+});
+payouts.start({ onSent: (p) => io.to('user:' + p.user_id).emit('payout:sent', { amount: p.amount, sig: p.tx_sig }) });
 
 function canJoinChat(user, room) {
   if (room === 'lobby') return true;
@@ -312,9 +333,10 @@ io.on('connection', (socket) => {
     if (!u || u.banned || !canJoinChat(u, room)) return ack(cb, { error: 'Not allowed' });
     socket.join('chat:' + room);
     if (room === 'game:crash') socket.join('game:crash'), socket.emit('crash:state', crash.state());
+    if (room === 'game:colors') socket.join('game:colors'), socket.emit('colors:state', colors.state());
     ack(cb, { room, messages: history(room) });
   });
-  socket.on('chat:leave', (room) => { socket.leave('chat:' + room); if (room === 'game:crash') socket.leave('game:crash'); });
+  socket.on('chat:leave', (room) => { socket.leave('chat:' + room); if (room === 'game:crash' || room === 'game:colors') socket.leave(room); });
   socket.on('chat:send', ({ room, text } = {}, cb) => {
     const u = getUser();
     room = String(room || '');

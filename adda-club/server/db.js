@@ -62,10 +62,28 @@ CREATE TABLE IF NOT EXISTS ledger (
   id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, currency TEXT NOT NULL, amount REAL NOT NULL,
   reason TEXT NOT NULL, ref TEXT, created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS payouts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, wallet TEXT NOT NULL, amount REAL NOT NULL,
+  reason TEXT NOT NULL, ref TEXT, status TEXT NOT NULL, tx_sig TEXT, error TEXT,
+  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_posts_created ON posts(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_messages_room ON messages(room, id DESC);
 CREATE INDEX IF NOT EXISTS idx_plays_user ON plays(user_id, id DESC);
 `);
+
+// Columns added after the first release (ignored if they already exist).
+for (const sql of [
+  "ALTER TABLE tournaments ADD COLUMN kind TEXT NOT NULL DEFAULT 'skill'",
+  'ALTER TABLE tournaments ADD COLUMN prize_amount REAL NOT NULL DEFAULT 0',
+  "ALTER TABLE tournaments ADD COLUMN prize_currency TEXT NOT NULL DEFAULT 'chips'",
+  'ALTER TABLE tournaments ADD COLUMN start_stack INTEGER NOT NULL DEFAULT 0',
+  'ALTER TABLE tournaments ADD COLUMN rounds INTEGER NOT NULL DEFAULT 0',
+  'ALTER TABLE tournaments ADD COLUMN min_bet INTEGER NOT NULL DEFAULT 0',
+  'ALTER TABLE tournaments ADD COLUMN max_bet INTEGER NOT NULL DEFAULT 0',
+  'ALTER TABLE entries ADD COLUMN stack INTEGER NOT NULL DEFAULT 0',
+  'ALTER TABLE entries ADD COLUMN rounds_left INTEGER NOT NULL DEFAULT 0',
+]) { try { db.exec(sql); } catch { /* already there */ } }
 
 function tx(fn) {
   db.exec('BEGIN IMMEDIATE');
@@ -73,15 +91,30 @@ function tx(fn) {
 }
 
 // Every balance change goes through here so the ledger always explains the balance.
-function adjust(userId, currency, amount, reason, ref) {
+// currency: 'chips' (free), 'token' (internal token ledger) or 't:<id>' (a tournament stack).
+function balanceOf(userId, currency) {
+  if (String(currency).startsWith('t:')) {
+    const e = db.prepare('SELECT stack FROM entries WHERE tournament_id=? AND user_id=?').get(Number(currency.slice(2)), userId);
+    return e ? e.stack : 0;
+  }
   const col = currency === 'token' ? 'token_balance' : 'chips';
-  const u = db.prepare(`SELECT ${col} AS bal FROM users WHERE id = ?`).get(userId);
-  if (!u) throw new Error('no such user');
-  if (u.bal + amount < -1e-9) { const e = new Error('Not enough ' + (currency === 'token' ? 'tokens' : 'chips')); e.status = 400; throw e; }
+  return db.prepare(`SELECT ${col} AS bal FROM users WHERE id = ?`).get(userId).bal;
+}
+function adjust(userId, currency, amount, reason, ref) {
+  const bal = balanceOf(userId, currency);
+  if (bal + amount < -1e-9) {
+    const e = new Error(String(currency).startsWith('t:') ? 'Not enough tournament chips' : 'Not enough ' + (currency === 'token' ? 'tokens' : 'chips'));
+    e.status = 400; throw e;
+  }
+  if (String(currency).startsWith('t:')) {
+    db.prepare('UPDATE entries SET stack = stack + ? WHERE tournament_id=? AND user_id=?').run(amount, Number(currency.slice(2)), userId);
+    return bal + amount; // tournament stacks are play money inside one event; not written to the ledger
+  }
+  const col = currency === 'token' ? 'token_balance' : 'chips';
   db.prepare(`UPDATE users SET ${col} = ${col} + ? WHERE id = ?`).run(amount, userId);
   db.prepare('INSERT INTO ledger (user_id, currency, amount, reason, ref, created_at) VALUES (?,?,?,?,?,?)')
     .run(userId, currency, amount, reason, ref == null ? null : String(ref), Date.now());
-  return u.bal + amount;
+  return bal + amount;
 }
 
-module.exports = { db, tx, adjust };
+module.exports = { db, tx, adjust, balanceOf };

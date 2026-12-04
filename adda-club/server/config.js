@@ -20,6 +20,23 @@ module.exports = {
   paidBlockedCountries: list(process.env.PAID_BLOCKED_COUNTRIES, 'IN,US-AZ,US-AR,US-DE,US-LA,US-MT,US-SC,US-SD,CN,PK,BD,AE,SA'),
   countryHeader: (process.env.COUNTRY_HEADER || 'cf-ipcountry').toLowerCase(),
 
+  // Free token cups: free to enter, prizes paid by the treasury in the token.
+  freeroll: {
+    concurrent: Number(process.env.FREEROLL_CONCURRENT || 3),   // free cups running at once
+    minutes: Number(process.env.FREEROLL_MINUTES || 60),
+    prize: Number(process.env.FREEROLL_PRIZE || 10000),          // tokens per cup, split between the top 10
+    rounds: Number(process.env.FREEROLL_ROUNDS || 50),
+    maxPlayers: Number(process.env.FREEROLL_MAX_PLAYERS || 1000),
+    minAccountAgeH: Number(process.env.FREEROLL_MIN_ACCOUNT_AGE_H || 24), // simple anti-bot rule
+    games: (process.env.FREEROLL_GAMES || '').split(',').map((s) => s.trim()).filter(Boolean),
+  },
+  payouts: {
+    enabled: process.env.PAYOUTS_ENABLED === 'true',
+    treasurySecret: process.env.TREASURY_SECRET_KEY || '',      // hot wallet; base58 or JSON array. Never commit it.
+    autoApproveMax: Number(process.env.PAYOUT_AUTO_APPROVE_MAX || 2000),
+    dailyCap: Number(process.env.PAYOUT_DAILY_CAP || 100000),
+  },
+
   startChips: 10000,
   dailyBonus: 5000,
   platformFeePct: Number(process.env.PLATFORM_FEE_PCT || 10),

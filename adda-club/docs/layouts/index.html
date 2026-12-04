@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adda Club: phone and desktop layouts</title>
+<style>
+  :root { --bg: #0c0919; --card: #1a1433; --line: #33295c; --muted: #a99fcc; --accent: #ff8a00; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: #f3efff; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { padding: 48px 40px 8px; max-width: 1500px; margin: auto; }
+  h1 { margin: 0; font-size: 36px; } h1 span { background: linear-gradient(135deg, #ff8a00, #ff3d7f); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  header p { color: var(--muted); max-width: 820px; }
+  section { max-width: 1500px; margin: 0 auto; padding: 24px 40px; }
+  h2 { font-size: 22px; margin: 0 0 4px; } .sub { color: var(--muted); margin: 0 0 20px; }
+  .phones { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 28px; }
+  .phone { background: #000; border-radius: 38px; padding: 30px 10px 22px; box-shadow: 0 20px 50px rgba(0,0,0,.5), inset 0 0 0 2px #2a2440; position: relative; }
+  .phone::before { content: ""; position: absolute; top: 11px; left: 50%; transform: translateX(-50%); width: 64px; height: 10px; border-radius: 12px; background: #1c1830; z-index: 2; }
+  .phone .screen { border-radius: 14px; overflow: hidden; aspect-ratio: 390 / 664; background: #120d24; }
+  .phone img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+  .desks { display: grid; grid-template-columns: repeat(auto-fill, minmax(560px, 1fr)); gap: 32px; }
+  .laptop .bar { background: #221c3a; border-radius: 12px 12px 0 0; padding: 9px 12px; display: flex; gap: 6px; align-items: center; border: 1px solid var(--line); border-bottom: none; }
+  .laptop .bar i { width: 10px; height: 10px; border-radius: 50%; background: #ff5f57; } .laptop .bar i:nth-child(2) { background: #febc2e; } .laptop .bar i:nth-child(3) { background: #28c840; }
+  .laptop .bar span { margin-left: 10px; font-size: 12px; color: var(--muted); background: #120d24; padding: 2px 12px; border-radius: 6px; flex: 1; }
+  .laptop img { width: 100%; display: block; border: 1px solid var(--line); border-radius: 0 0 12px 12px; }
+  figcaption { margin-top: 10px; font-weight: 700; } figcaption small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; }
+  .map { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+  .box { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+  .box b { color: var(--accent); }
+  footer { color: var(--muted); text-align: center; padding: 40px; font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1><span>Adda Club</span>: how it looks</h1>
+  <p>Real screenshots of the working build, on a phone (390 px wide, like most phones) and a desktop browser (1440 px).
+     Same site, same code: the layout adapts. On phones the side menu becomes a bottom tab bar, the chat and video panel
+     opens from the 💬 button, and the game board sits above the bet controls.</p>
+</header>
+
+<section>
+  <h2>📱 Phone</h2>
+  <p class="sub">Bottom tabs: Home · Feed · Games · Cups · Rooms. Chat slides over everything and stays one tap away.</p>
+  <div class="phones">
+    <figure><div class="phone"><div class="screen"><img src="img/m-home.jpg" alt="Home on phone"></div></div><figcaption>Home<small>Free token cups live now, popular games, daily chip bonus</small></figcaption></figure>
+    <figure><div class="phone"><div class="screen"><img src="img/m-tournaments.jpg" alt="Tournaments on phone"></div></div><figcaption>Cups<small>Free $ADDA cups · chip Sit &amp; Go · skill cups</small></figcaption></figure>
+    <figure><div class="phone"><div class="screen"><img src="img/m-cup.jpg" alt="Playing a cup on phone"></div></div><figcaption>Playing a free cup<small>Stack, rounds left, place, prize pool, timer</small></figcaption></figure>
+    <figure><div class="phone"><div class="screen"><img src="img/m-games.jpg" alt="Games on phone"></div></div><figcaption>Games<small>Live rounds, cards, dice &amp; numbers, arcade</small></figcaption></figure>
+    <figure><div class="phone"><div class="screen"><img src="img/m-teenpatti.jpg" alt="Teen Patti on phone"></div></div><figcaption>Teen Patti<small>Board on top, bet controls below</small></figcaption></figure>
+    <figure><div class="phone"><div class="screen"><img src="img/m-colors.jpg" alt="Color Rush on phone"></div></div><figcaption>Color Rush<small>Shared 30-second rounds</small></figcaption></figure>
+    <figure><div class="phone"><div class="screen"><img src="img/m-feed.jpg" alt="Feed on phone"></div></div><figcaption>Feed<small>Posts, photos, likes, comments, shared wins</small></figcaption></figure>
+    <figure><div class="phone"><div class="screen"><img src="img/m-chat.jpg" alt="Chat on phone"></div></div><figcaption>Chat<small>Lobby, game rooms, cup rooms, DMs, video room</small></figcaption></figure>
+  </div>
+</section>
+
+<section>
+  <h2>🖥️ Desktop</h2>
+  <p class="sub">Three columns: menu · page · chat and video dock. The dock stays open while you move between games.</p>
+  <div class="desks">
+    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>addaclub · Home</span></div><img src="img/d-home.jpg" alt="Desktop home"><figcaption>Home</figcaption></figure>
+    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>addaclub · Tournaments</span></div><img src="img/d-tournaments.jpg" alt="Desktop tournaments"><figcaption>Tournaments<small>Free cups pay the top 10 in $ADDA straight to their wallets</small></figcaption></figure>
+    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>addaclub · Free cup</span></div><img src="img/d-cup.jpg" alt="Desktop cup"><figcaption>Playing a free cup<small>Live leaderboard on the right, cup chat in the dock</small></figcaption></figure>
+    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>addaclub · Teen Patti + video room</span></div><img src="img/d-room-game.jpg" alt="Desktop video room"><figcaption>Video room while playing<small>Friends on camera, each playing a different game</small></figcaption></figure>
+    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>addaclub · Games</span></div><img src="img/d-games.jpg" alt="Desktop games"><figcaption>Games</figcaption></figure>
+    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>addaclub · Color Rush</span></div><img src="img/d-colors.jpg" alt="Desktop color rush"><figcaption>Color Rush<small>Every game page lists its own tournaments underneath</small></figcaption></figure>
+    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>addaclub · Jhandi Munda</span></div><img src="img/d-jhandimunda.jpg" alt="Desktop jhandi munda"><figcaption>Jhandi Munda</figcaption></figure>
+    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>addaclub · Lucky Racers</span></div><img src="img/d-racers.jpg" alt="Desktop racers"><figcaption>Lucky Racers</figcaption></figure>
+    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>addaclub · Keno</span></div><img src="img/d-keno.jpg" alt="Desktop keno"><figcaption>Keno</figcaption></figure>
+    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>addaclub · Hi-Lo</span></div><img src="img/d-hilo.jpg" alt="Desktop hilo"><figcaption>Hi-Lo</figcaption></figure>
+    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>addaclub · Feed</span></div><img src="img/d-feed.jpg" alt="Desktop feed"><figcaption>Feed</figcaption></figure>
+    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>addaclub · Rewards</span></div><img src="img/d-rewards.jpg" alt="Desktop rewards"><figcaption>My rewards<small>Every token prize with its status and on-chain link</small></figcaption></figure>
+    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>addaclub · Admin</span></div><img src="img/d-admin.jpg" alt="Desktop admin"><figcaption>Admin<small>Treasury balance, payout approvals, reports</small></figcaption></figure>
+  </div>
+</section>
+
+<section>
+  <h2>🗺️ Site map</h2>
+  <div class="map">
+    <div class="box"><b>Home</b><br>Hero · live free cups · popular games · skill cups · party rooms · daily bonus</div>
+    <div class="box"><b>Feed</b><br>For you / Following · post text and photos · like · comment · share a win · report</div>
+    <div class="box"><b>Games (20)</b><br>Live: Rocket, Color Rush · Cards: Teen Patti, Andar Bahar, Dragon Tiger, Blackjack, Hi-Lo · Dice &amp; numbers: Jhandi Munda, 7 Up 7 Down, Dice, Keno, Limbo, Coin Flip · Arcade: Mines, Plinko, Lucky Racers, Wheel, Roulette, Slots · Skill: 2048, Math Sprint</div>
+    <div class="box"><b>Tournaments</b><br>Free $ADDA cups (free entry, token prizes to wallet) · Chip Sit &amp; Go for every game · Skill cups</div>
+    <div class="box"><b>Rooms</b><br>Video + voice for up to 6 friends · invite link · see what each friend is playing</div>
+    <div class="box"><b>Profile</b><br>Avatar, bio, followers, cup wins · message · follow · rewards · admin</div>
+  </div>
+</section>
+<footer>Screenshots from the Adda Club build using demo accounts. Chips are free and have no cash value.</footer>
+</body>
+</html>
