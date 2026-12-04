@@ -9,6 +9,7 @@ const auth = require('./auth');
 const fair = require('./fair');
 const games = require('./games');
 const tourn = require('./tournaments');
+const hosted = require('./hosted');
 const { createCrash } = require('./crash');
 const { createColors } = require('./colors');
 const payouts = require('./payouts');
@@ -108,7 +109,7 @@ app.post('/api/auth/demo', wrap((req) => {
   if (!config.demoLogin) throw Object.assign(new Error('Demo login is off'), { status: 403 });
   const name = clean(req.body.name, 20).replace(/[^a-zA-Z0-9_]/g, '') || 'guest' + Math.floor(Math.random() * 1e4);
   const u = auth.userForWallet('DEMO' + name.padEnd(8, '0'));
-  if (!u.username && !db.prepare('SELECT 1 FROM users WHERE username=?').get(name)) db.prepare('UPDATE users SET username=? WHERE id=?').run(name, u.id);
+  if (!u.username) { try { claimUsername(u.id, name); } catch { /* taken: they pick one on first login */ } }
   return { token: auth.createSession(u.id), me: me(db.prepare('SELECT * FROM users WHERE id=?').get(u.id)) };
 }));
 app.post('/api/auth/logout', auth.requireUser, wrap(async (req) => {
@@ -119,16 +120,31 @@ app.post('/api/auth/logout', auth.requireUser, wrap(async (req) => {
   return { ok: true };
 }));
 
+// ---------- usernames: one per wallet, forever ----------
+const RESERVED_NAMES = /^(admin|administrator|mod|moderator|support|help|official|team|staff|system|root|playmate|mate|treasury|dev|developer|owner|null|undefined|me|you)$/i;
+function claimUsername(userId, name) {
+  const n = String(name || '').trim();
+  if (!/^[a-zA-Z0-9_]{3,20}$/.test(n)) throw Object.assign(new Error('Username: 3–20 letters, numbers or _'), { status: 400 });
+  if (RESERVED_NAMES.test(n) && !config.demoLogin) throw Object.assign(new Error('That username is reserved'), { status: 400 });
+  return tx(() => {
+    const u = db.prepare('SELECT username FROM users WHERE id=?').get(userId);
+    if (u.username) throw Object.assign(new Error('Your username is permanent and can\'t be changed'), { status: 400 });
+    if (db.prepare('SELECT 1 FROM usernames WHERE name_lower=?').get(n.toLowerCase())) throw Object.assign(new Error('That username is taken'), { status: 400 });
+    db.prepare('INSERT INTO usernames (name_lower, user_id, created_at) VALUES (?,?,?)').run(n.toLowerCase(), userId, Date.now());
+    db.prepare('UPDATE users SET username=? WHERE id=?').run(n, userId);
+    return n;
+  });
+}
+
 // ---------- profile ----------
 app.get('/api/me', auth.requireUser, wrap(async (req) => { await auth.refreshHolder(req.user); return me(db.prepare('SELECT * FROM users WHERE id=?').get(req.user.id)); }));
 app.patch('/api/me', auth.requireUser, wrap((req) => {
   const { username, avatar, bio } = req.body;
-  if (username != null) {
-    const n = String(username).trim();
-    if (!/^[a-zA-Z0-9_]{3,20}$/.test(n)) throw Object.assign(new Error('Username: 3–20 letters, numbers or _'), { status: 400 });
-    const taken = db.prepare('SELECT id FROM users WHERE username = ? COLLATE NOCASE').get(n);
-    if (taken && taken.id !== req.user.id) throw Object.assign(new Error('That username is taken'), { status: 400 });
-    db.prepare('UPDATE users SET username=? WHERE id=?').run(n, req.user.id);
+  if (username != null && String(username).trim() !== '') {
+    const current = db.prepare('SELECT username FROM users WHERE id=?').get(req.user.id).username;
+    if (current) {
+      if (String(username).trim().toLowerCase() !== current.toLowerCase()) throw Object.assign(new Error('Your username is permanent and can\'t be changed'), { status: 400 });
+    } else claimUsername(req.user.id, String(username).trim());
   }
   if (avatar != null) db.prepare('UPDATE users SET avatar=? WHERE id=?').run([...String(avatar)].slice(0, 2).join('') || '😎', req.user.id);
   if (bio != null) db.prepare('UPDATE users SET bio=? WHERE id=?').run(clean(bio, 160), req.user.id);
@@ -334,7 +350,18 @@ app.post('/api/crash/cashout', auth.requireUser, wrap((req) => crash.cashout(req
 app.get('/api/tournaments', auth.requireUser, wrap((req) => ({ list: tourn.list(req.user.id), games: tourn.GAMES,
   freeroll: { prize: config.freeroll.prize, minAccountAgeH: config.freeroll.minAccountAgeH, payoutsLive: payouts.enabled(), eligible: tourn.eligibleForToken(req.user.id) } })));
 app.get('/api/tournaments/:id', auth.requireUser, wrap((req) => tourn.get(Number(req.params.id), req.user.id)));
-app.post('/api/tournaments/:id/join', auth.requireUser, wrap((req) => { const r = tourn.join(req.user, Number(req.params.id), { country: countryOf(req), ip: clientIp(req) }); io.emit('tournaments:update'); return r; }));
+app.post('/api/tournaments/:id/join', auth.requireUser, wrap((req) => { const r = tourn.join(req.user, Number(req.params.id), { country: countryOf(req), ip: clientIp(req), code: req.body?.code }); io.emit('tournaments:update'); return r; }));
+// Cups that players host (free to enter, prize paid by the host in the token).
+app.get('/api/cups/options', auth.requireUser, wrap(() => hosted.options()));
+app.get('/api/cups/quote', auth.requireUser, wrap((req) => hosted.quote(req.query.prize)));
+app.post('/api/cups', auth.requireUser, wrap((req) => { const r = hosted.create(req.user, req.body); io.to('user:' + req.user.id).emit('tournaments:update'); return r; }));
+app.get('/api/cups/:id/pay', auth.requireUser, wrap((req) => hosted.pay(req.user, Number(req.params.id))));
+app.get('/api/cups/:id/qr', auth.requireUser, wrap(async (req) => ({ svg: await hosted.qrSvg(req.user, Number(req.params.id)) })));
+const cupDone = (r) => { if (r.status !== 'funding') io.emit('tournaments:update'); return r; };
+app.post('/api/cups/:id/verify', auth.requireUser, wrap(async (req) => cupDone(await hosted.verify(req.user, Number(req.params.id), { signature: req.body?.signature }))));
+app.post('/api/cups/:id/simulate', auth.requireUser, wrap((req) => cupDone(hosted.simulate(req.user, Number(req.params.id)))));
+app.post('/api/cups/:id/cancel', auth.requireUser, wrap((req) => { const r = hosted.cancel(req.user, Number(req.params.id)); io.emit('tournaments:update'); return r; }));
+app.get('/api/cups/:id/invite/:code', auth.requireUser, wrap((req) => hosted.byInvite(Number(req.params.id), req.params.code, req.user.id)));
 app.post('/api/tournaments/:id/leave', auth.requireUser, wrap((req) => { const r = tourn.leave(req.user, Number(req.params.id)); io.emit('tournaments:update'); return r; }));
 app.post('/api/tournaments/:id/start', auth.requireUser, wrap((req) => tourn.start(req.user, Number(req.params.id))));
 app.post('/api/tournaments/:id/submit', auth.requireUser, wrap((req) => { const r = tourn.submit(req.user, Number(req.params.id), req.body); io.emit('tournaments:update'); return r; }));
@@ -387,12 +414,14 @@ const crash = createCrash(io, { onBigWin: (b, g, payout, mult) => bigWin({ usern
 const colors = createColors(io, { onBigWin: (b, g, payout, mult) => bigWin({ username: b.username, wallet: '' }, g, payout, mult) });
 tourn.init((t, results) => {
   io.emit('tournaments:update', { settled: t.id });
-  const unit = t.kind === 'freeroll' ? '$' + config.tokenSymbol : t.currency === 'token' ? '$' + config.tokenSymbol : 'chips';
+  const unit = tourn.isCup(t) ? '$' + config.tokenSymbol : t.currency === 'token' ? '$' + config.tokenSymbol : 'chips';
   for (const r of results) io.to('user:' + r.userId).emit('tournament:result', { id: t.id, rank: r.rank, prize: r.prize, unit, game: t.game, kind: t.kind });
+  if (t.kind === 'hosted') io.to('user:' + t.host_id).emit('cup:ended', { id: t.id, title: t.title, players: results.length, paid: results.filter((r) => r.prize > 0).length });
   const top = results.find((r) => r.rank === 1 && r.prize > 0);
-  if (top && t.kind === 'freeroll') {
+  if (top && tourn.isCup(t) && !t.invite_code) {
     const u = db.prepare('SELECT * FROM users WHERE id=?').get(top.userId);
-    io.to('chat:lobby').emit('chat:system', { room: 'lobby', text: `🏆 ${displayName(u)} won ${top.prize.toLocaleString('en-US')} $${config.tokenSymbol} in the free ${t.game} cup!`, createdAt: Date.now() });
+    const cup = t.kind === 'hosted' ? `"${t.title}" cup` : `free ${t.game} cup`;
+    io.to('chat:lobby').emit('chat:system', { room: 'lobby', text: `🏆 ${displayName(u)} won ${top.prize.toLocaleString('en-US')} $${config.tokenSymbol} in the ${cup}!`, createdAt: Date.now() });
   }
 });
 payouts.start({ onSent: (p) => io.to('user:' + p.user_id).emit('payout:sent', { amount: p.amount, sig: p.tx_sig }) });

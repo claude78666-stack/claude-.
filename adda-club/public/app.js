@@ -138,7 +138,9 @@ function editProfileModal(first) {
   modal(`
     <h2>${first ? 'Pick your name' : 'Edit profile'}</h2>
     <div class="stack">
-      <div><label>Username</label><input id="pf-name" value="${me.hasUsername ? esc(me.username) : ''}" placeholder="3–20 letters, numbers or _" maxlength="20" style="width:100%"></div>
+      ${me.hasUsername ? `<div><label>Username</label><div class="name-locked">🔒 <b>${esc(me.username)}</b><span class="muted">Yours forever. Usernames can't be changed.</span></div></div>`
+        : `<div><label>Username</label><input id="pf-name" placeholder="3–20 letters, numbers or _" maxlength="20" style="width:100%" autocomplete="off">
+          <div class="muted" style="font-size:12px;margin-top:4px">⚠️ Choose carefully: your username is <b>permanent</b>. It stays linked to this wallet and no one else can ever take it.</div></div>`}
       <div><label>Avatar</label><div class="emoji-pick">${AVATARS.map((a) => `<button data-a="${a}" class="${a === me.avatar ? 'sel' : ''}">${a}</button>`).join('')}</div></div>
       <div><label>Bio</label><textarea id="pf-bio" maxlength="160">${esc(me.bio)}</textarea></div>
       <button class="btn primary big" id="pf-save">Save</button>
@@ -146,7 +148,9 @@ function editProfileModal(first) {
     let avatar = me.avatar;
     $$('[data-a]', el).forEach((b) => b.onclick = () => { avatar = b.dataset.a; $$('[data-a]', el).forEach((x) => x.classList.toggle('sel', x === b)); });
     $('#pf-save', el).onclick = async () => {
-      try { setMe(await api('/me', { method: 'PATCH', body: { username: $('#pf-name').value, avatar, bio: $('#pf-bio').value } })); closeModal(); toast('Saved', 'ok'); window.route(); }
+      const nameIn = $('#pf-name', el);
+      if (nameIn && !confirm(`Make "${nameIn.value.trim()}" your username forever? It can't be changed later.`)) return;
+      try { setMe(await api('/me', { method: 'PATCH', body: { ...(nameIn ? { username: nameIn.value } : {}), avatar, bio: $('#pf-bio').value } })); closeModal(); toast('Saved', 'ok'); window.route(); }
       catch (e) { toast(e.message, 'err'); }
     };
   });
@@ -173,6 +177,7 @@ function connectSocket() {
     const msg = r.prize ? `🏆 You finished #${r.rank} and won ${fmt(r.prize)} ${r.unit}!` : `Cup #${r.id} finished: you placed #${r.rank}`;
     toast(msg, r.prize ? 'ok' : ''); refreshMe(); window.onTournamentsUpdate && window.onTournamentsUpdate();
   });
+  s.on('cup:ended', (c) => { toast(`Your cup “${c.title}” has ended: ${c.players} played, ${c.paid} won prizes`, 'ok'); window.onTournamentsUpdate && window.onTournamentsUpdate(); });
   s.on('match:new', (m) => window.matchOverlay && window.matchOverlay(m));
   s.on('dating:superlike', () => toast('★ Someone super liked you! Open Discover to find them', 'ok'));
   s.on('streak:update', ({ userId, ...st }) => {

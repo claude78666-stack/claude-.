@@ -3,6 +3,8 @@
 //  skill    – 2048 / Math Sprint. Paid entry (chips, or token where legal). Server replays every run.
 //  sitgo    – any house game. 5 or 10 players pay a CHIP entry, each gets the same tournament stack
 //             and the same number of rounds; biggest stack at the end wins the chip pool.
+//  hosted   – a player-made cup: any house game, FREE to enter. The host pays the prize in the
+//             token (on-chain, verified before it goes live); winners are paid from the treasury.
 //  freeroll – any house game, FREE to enter. Prize pool is paid by the platform treasury in the
 //             token, straight to winners' wallets. No entry fee and no purchase needed: that is what
 //             keeps chance games out of gambling (no stake = no bet).
@@ -39,13 +41,26 @@ function prizeSplit(n) {
   return [0.4, 0.25, 0.15, 0.1, 0.1];
 }
 const FREEROLL_SPLIT = [0.3, 0.2, 0.12, 0.08, 0.06, 0.05, 0.05, 0.05, 0.05, 0.04];
-const splitFor = (t) => (t.kind === 'freeroll' ? FREEROLL_SPLIT : prizeSplit(t.max_players));
+// Free-to-enter cups with a token prize: the platform's own (freeroll) and player-hosted ones.
+const isCup = (t) => t.kind === 'freeroll' || t.kind === 'hosted';
+const splitFor = (t) => (t.kind === 'freeroll' || (t.kind === 'hosted' && t.max_players > 10) ? FREEROLL_SPLIT : prizeSplit(t.max_players));
+
+for (const sql of [
+  'ALTER TABLE tournaments ADD COLUMN host_id INTEGER', 'ALTER TABLE tournaments ADD COLUMN title TEXT',
+  'ALTER TABLE tournaments ADD COLUMN invite_code TEXT', 'ALTER TABLE tournaments ADD COLUMN funding_ref TEXT',
+  'ALTER TABLE tournaments ADD COLUMN deposit REAL NOT NULL DEFAULT 0', 'ALTER TABLE tournaments ADD COLUMN host_fee REAL NOT NULL DEFAULT 0',
+  'ALTER TABLE tournaments ADD COLUMN funded_sig TEXT',
+]) { try { db.exec(sql); } catch { /* already there */ } }
+// One on-chain payment can fund one cup, never two.
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_tournaments_funded_sig ON tournaments(funded_sig) WHERE funded_sig IS NOT NULL');
 
 function insertT(f) {
-  db.prepare(`INSERT INTO tournaments (kind, game, currency, entry_fee, max_players, seed, status, play_window_ms, fee_pct, created_at,
-      starts_at, ends_at, prize_amount, prize_currency, start_stack, rounds, min_bet, max_bet) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+  return Number(db.prepare(`INSERT INTO tournaments (kind, game, currency, entry_fee, max_players, seed, status, play_window_ms, fee_pct, created_at,
+      starts_at, ends_at, prize_amount, prize_currency, start_stack, rounds, min_bet, max_bet, host_id, title, invite_code, funding_ref, deposit, host_fee)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
     .run(f.kind, f.game, f.currency, f.fee, f.max, crypto.randomBytes(16).toString('hex'), f.status || 'open', f.window, f.feePct ?? config.platformFeePct, Date.now(),
-      f.startsAt ?? null, f.endsAt ?? null, f.prize || 0, f.prizeCurrency || f.currency, f.stack || 0, f.rounds || 0, f.minBet || 0, f.maxBet || 0);
+      f.startsAt ?? null, f.endsAt ?? null, f.prize || 0, f.prizeCurrency || f.currency, f.stack || 0, f.rounds || 0, f.minBet || 0, f.maxBet || 0,
+      f.hostId ?? null, f.title ?? null, f.inviteCode ?? null, f.fundingRef ?? null, f.deposit || 0, f.hostFee || 0).lastInsertRowid);
 }
 
 function ensureOpen() {
@@ -82,9 +97,9 @@ function ranked(t) {
 function summary(t, userId, { full } = {}) {
   const entries = ranked(t);
   const n = entries.length;
-  const pool = t.kind === 'freeroll' ? t.prize_amount : t.entry_fee * n;
-  const prizePool = t.kind === 'freeroll' ? t.prize_amount : pool * (1 - t.fee_pct / 100);
-  const fullPool = t.kind === 'freeroll' ? t.prize_amount : t.entry_fee * t.max_players * (1 - t.fee_pct / 100);
+  const pool = isCup(t) ? t.prize_amount : t.entry_fee * n;
+  const prizePool = isCup(t) ? t.prize_amount : pool * (1 - t.fee_pct / 100);
+  const fullPool = isCup(t) ? t.prize_amount : t.entry_fee * t.max_players * (1 - t.fee_pct / 100);
   const me = entries.find((e) => e.user_id === userId);
   const show = (e, i) => ({
     userId: e.user_id, username: e.username || e.wallet.slice(0, 4) + '…' + e.wallet.slice(-4), avatar: e.avatar, place: e.rank || i + 1,
@@ -96,7 +111,8 @@ function summary(t, userId, { full } = {}) {
     id: t.id, kind: t.kind, game: t.game, gameName: gameName(t.game), desc: SKILL_GAMES[t.game]?.desc || '',
     limitMs: SKILL_GAMES[t.game]?.limitMs, currency: t.currency, entryFee: t.entry_fee, maxPlayers: t.max_players, status: t.status,
     startsAt: t.starts_at, endsAt: t.ends_at, feePct: t.fee_pct, playerCount: n,
-    pool, prizePool, fullPool, prizeCurrency: t.kind === 'freeroll' ? 'token' : t.currency, split: splitFor(t),
+    pool, prizePool, fullPool, prizeCurrency: isCup(t) ? 'token' : t.currency, split: splitFor(t),
+    ...(t.kind === 'hosted' ? hostedInfo(t, userId) : {}),
     rules: t.kind === 'skill' ? null : { startStack: t.start_stack, rounds: t.rounds, minBet: t.min_bet, maxBet: t.max_bet },
     players: (full ? entries : entries.slice(0, 20)).map(show),
     joined: !!me, myPlace: me ? entries.indexOf(me) + 1 : null,
@@ -104,11 +120,24 @@ function summary(t, userId, { full } = {}) {
   };
 }
 
+function hostedInfo(t, userId) {
+  const host = db.prepare('SELECT id, username, avatar, wallet FROM users WHERE id=?').get(t.host_id) || {};
+  const mine = t.host_id === userId;
+  return {
+    title: t.title, inviteOnly: !!t.invite_code, host: { id: host.id, username: host.username || (host.wallet || '').slice(0, 4) + '…', avatar: host.avatar },
+    hostFee: t.host_fee, hostFeePct: t.fee_pct, mine,
+    ...(mine ? { inviteCode: t.invite_code, deposit: t.deposit, fundedSig: t.funded_sig } : {}),
+  };
+}
+// A hosted cup is listed for everyone only once it is paid for and live, and only if it isn't invite-only.
+const visibleTo = (t, userId) => t.kind !== 'hosted' || t.host_id === userId
+  || (t.status !== 'funding' && !t.invite_code) || !!db.prepare('SELECT 1 FROM entries WHERE tournament_id=? AND user_id=?').get(t.id, userId);
 function list(userId) {
   ensureOpen();
   const rows = db.prepare(`SELECT * FROM tournaments WHERE status IN ('open','live') OR (status='settled' AND settled_at > ?)
-    ORDER BY kind='freeroll' DESC, status='live' DESC, status='open' DESC, id DESC LIMIT 120`).all(Date.now() - 6 * 3600 * 1000);
-  return rows.map((t) => summary(t, userId));
+    OR (kind='hosted' AND host_id=? AND status='funding')
+    ORDER BY kind='freeroll' DESC, status='live' DESC, status='open' DESC, id DESC LIMIT 200`).all(Date.now() - 6 * 3600 * 1000, userId);
+  return rows.filter((t) => visibleTo(t, userId)).map((t) => summary(t, userId));
 }
 function get(id, userId) {
   const t = db.prepare('SELECT * FROM tournaments WHERE id = ?').get(id);
@@ -117,7 +146,7 @@ function get(id, userId) {
 }
 
 try { db.exec('ALTER TABLE entries ADD COLUMN ip TEXT'); } catch { /* already there */ }
-function join(user, id, { country, ip } = {}) {
+function join(user, id, { country, ip, code } = {}) {
   return tx(() => {
     const t = db.prepare('SELECT * FROM tournaments WHERE id = ?').get(id);
     if (!t) throw err('Tournament not found', 404);
@@ -125,7 +154,12 @@ function join(user, id, { country, ip } = {}) {
     const n = db.prepare('SELECT COUNT(*) AS n FROM entries WHERE tournament_id=?').get(id).n;
     if (n >= t.max_players) throw err('Tournament is full');
 
-    if (t.kind === 'freeroll') {
+    if (isCup(t)) {
+      if (t.kind === 'hosted') {
+        if (t.status === 'funding') throw err('This cup starts once the host has paid the prize');
+        if (t.host_id === user.id) throw err("You can't play in a cup you host");
+        if (t.invite_code && String(code || '') !== t.invite_code) throw err('This cup is invite-only: open it from the invite link', 403);
+      }
       if (t.status !== 'live' || Date.now() > t.ends_at - 2 * 60000) throw err('This free cup is closing, join the next one');
       if (t.entry_fee !== 0) throw err('Free cups cannot have an entry fee');
       // Only people who can actually win may take a seat, so throwaway accounts can't fill the cup.
@@ -144,7 +178,7 @@ function join(user, id, { country, ip } = {}) {
       if (t.entry_fee > 0) adjust(user.id, t.currency, -t.entry_fee, 'tournament_entry', id);
     }
     db.prepare('INSERT INTO entries (tournament_id, user_id, stack, rounds_left, ip) VALUES (?,?,?,?,?)').run(id, user.id, t.start_stack, t.rounds, ip || null);
-    if (t.kind !== 'freeroll' && n + 1 === t.max_players) {
+    if (!isCup(t) && n + 1 === t.max_players) {
       const now = Date.now();
       db.prepare("UPDATE tournaments SET status='live', starts_at=?, ends_at=? WHERE id=?").run(now, now + t.play_window_ms, id);
     }
@@ -249,13 +283,21 @@ function settle(t) {
     const entries = ranked(t).map((e) => ({ ...e, score: t.kind === 'skill' ? e.score || 0 : e.stack }));
     const split = splitFor(t);
     let winners = [];
-    if (t.kind === 'freeroll') {
+    if (isCup(t)) {
       // Only players who finished their rounds and pass the anti-bot checks can win tokens.
-      winners = entries.filter((e) => e.submitted_at && !eligibleForToken(e.user_id) && winsToday(e.user_id) < config.freeroll.maxWinsPerDay).slice(0, split.length);
+      const hosted = t.kind === 'hosted';
+      // (In a local demo with no real wallets, demo players can place in hosted cups; their payouts are skipped.)
+      const canWin = (e) => (hosted ? config.demoLogin || !eligibleForToken(e.user_id) : !eligibleForToken(e.user_id) && winsToday(e.user_id) < config.freeroll.maxWinsPerDay);
+      winners = entries.filter((e) => e.submitted_at && canWin(e)).slice(0, split.length);
       winners.forEach((e, i) => {
         e.prize = Math.floor(t.prize_amount * split[i] * 1e6) / 1e6;
-        if (e.prize > 0) payouts().queue(e.user_id, e.prize, 'freeroll_prize', t.id);
+        if (e.prize > 0) payouts().queue(e.user_id, e.prize, hosted ? 'cup_prize' : 'freeroll_prize', t.id);
       });
+      // A hosted cup's prize is the host's money: whatever no eligible player won goes back to the host.
+      if (hosted) {
+        const left = Math.floor((t.prize_amount - winners.reduce((a, e) => a + e.prize, 0)) * 1e6) / 1e6;
+        if (left > 0) payouts().queue(t.host_id, left, 'cup_refund', t.id);
+      }
       // Anyone who finished but can't receive tokens is still ranked, just without a prize.
     } else {
       const scorers = entries.filter((e) => (t.kind === 'skill' ? e.score > 0 : true));
@@ -291,7 +333,7 @@ function settleDue() {
     const now = Date.now();
     for (const t of db.prepare("SELECT * FROM tournaments WHERE status='live'").all()) {
       const left = db.prepare('SELECT COUNT(*) AS n FROM entries WHERE tournament_id=? AND submitted_at IS NULL').get(t.id).n;
-      const allDone = t.kind !== 'freeroll' && left === 0;
+      const allDone = !isCup(t) && left === 0;
       if (allDone || now > t.ends_at + 6000) { const r = settle(t); onSettled(t, r); }
     }
     for (const t of db.prepare("SELECT * FROM tournaments WHERE status='open' AND created_at < ?").all(now - OPEN_TTL)) {
@@ -300,10 +342,12 @@ function settleDue() {
         db.prepare("UPDATE tournaments SET status='cancelled' WHERE id=?").run(t.id);
       });
     }
+    // Hosted cups nobody paid for in time are dropped (a late payment is refunded in full, see hosted.js).
+    db.prepare("UPDATE tournaments SET status='cancelled' WHERE kind='hosted' AND status='funding' AND created_at < ?").run(now - config.hosted.fundMinutes * 60000);
     ensureOpen();
   } finally { settling = false; }
 }
 
 function init(cb) { onSettled = cb || onSettled; ensureOpen(); setInterval(settleDue, 5000); }
 
-module.exports = { SKILL_GAMES, GAMES: SKILL_GAMES, list, get, join, leave, start, submit, useRound, afterPlay, settleDue, settle, init, prizeSplit, eligibleForToken, FREEROLL_SPLIT };
+module.exports = { insertT, isCup, CHANCE_RULES, SKILL_GAMES, GAMES: SKILL_GAMES, list, get, join, leave, start, submit, useRound, afterPlay, settleDue, settle, init, prizeSplit, eligibleForToken, FREEROLL_SPLIT };

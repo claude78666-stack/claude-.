@@ -85,6 +85,12 @@ for (const sql of [
   'ALTER TABLE entries ADD COLUMN rounds_left INTEGER NOT NULL DEFAULT 0',
 ]) { try { db.exec(sql); } catch { /* already there */ } }
 
+// Usernames are permanent: one per wallet, chosen once, never changed and never given to anyone else
+// (case-insensitive). The registry keeps a name even if the account is banned or removed.
+db.exec(`CREATE TABLE IF NOT EXISTS usernames (name_lower TEXT PRIMARY KEY, user_id INTEGER NOT NULL UNIQUE, created_at INTEGER NOT NULL)`);
+db.exec(`INSERT OR IGNORE INTO usernames (name_lower, user_id, created_at)
+  SELECT lower(username), id, created_at FROM users WHERE username IS NOT NULL ORDER BY id`);
+
 function tx(fn) {
   db.exec('BEGIN IMMEDIATE');
   try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; }

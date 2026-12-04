@@ -23,6 +23,13 @@ function treasury() {
     return web3.Keypair.fromSecretKey(bytes);
   } catch { throw new Error('TREASURY_SECRET_KEY is not a valid key'); }
 }
+// The address players pay hosted-cup prizes into: TREASURY_ADDRESS, or the treasury key's own address.
+function treasuryAddress() {
+  if (config.payouts.treasuryAddress) return config.payouts.treasuryAddress;
+  try { return treasury()?.publicKey.toBase58() || null; } catch { return null; }
+}
+let conn;
+const connection = () => { const { web3 } = libs(); return (conn = conn || new web3.Connection(config.solanaRpc, 'confirmed')); };
 const enabled = () => !!(config.payouts.enabled && config.tokenMint && config.solanaRpc && config.payouts.treasurySecret);
 
 // Called inside the tournament settlement transaction: plain inserts only.
@@ -153,4 +160,4 @@ function setStatus(id, status, { checkedExplorer = false } = {}) {
   return db.prepare('SELECT * FROM payouts WHERE id=?').get(id);
 }
 
-module.exports = { queue, processQueue, start, sendToken, buildTransfer, toRaw, getMintInfo, treasuryStatus, setStatus, enabled };
+module.exports = { treasuryAddress, connection, libs, queue, processQueue, start, sendToken, buildTransfer, toRaw, getMintInfo, treasuryStatus, setStatus, enabled };

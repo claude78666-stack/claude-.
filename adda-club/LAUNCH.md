@@ -88,4 +88,4 @@ If a payout says "check explorer", **look on Solscan first** before approving it
 
 ## Fees
 
-`PLATFORM_FEE_PCT` (default 10%) is taken automatically from chip Sit & Go and skill pools. It's shown as "after 10% fee" on every lobby and explained in Terms. Free $MATE cups have **no fee**. Keep the fee disclosed: an undisclosed cut on prize pools is what regulators and app stores treat as deceptive.
+`PLATFORM_FEE_PCT` (default 10%) is taken automatically from chip Sit & Go and skill pools. It's shown as "after 10% fee" on every lobby and explained in Terms. Free $MATE cups have **no fee**. Player-hosted cups add `HOST_FEE_PCT` (default: same as `PLATFORM_FEE_PCT`) on top of the host's prize; the host sees prize, fee and total before paying. Set it to 0 if you don't want a fee. Keep the fee disclosed: an undisclosed cut on prize pools is what regulators and app stores treat as deceptive.

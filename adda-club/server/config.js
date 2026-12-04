@@ -41,8 +41,18 @@ module.exports = {
   payouts: {
     enabled: process.env.PAYOUTS_ENABLED === 'true',
     treasurySecret: process.env.TREASURY_SECRET_KEY || '',      // hot wallet; base58 or JSON array. Never commit it.
+    treasuryAddress: process.env.TREASURY_ADDRESS || '',     // public address only; defaults to the secret key's address
     autoApproveMax: Number(process.env.PAYOUT_AUTO_APPROVE_MAX || 2000),
     dailyCap: Number(process.env.PAYOUT_DAILY_CAP || 100000),
+  },
+
+  // Cups that players host: free for players to enter, the host pays the prize in the token.
+  hosted: {
+    feePct: Number(process.env.HOST_FEE_PCT ?? process.env.PLATFORM_FEE_PCT ?? 10), // shown to the host before they pay
+    minPrize: Number(process.env.HOST_MIN_PRIZE || 100),
+    maxPrize: Number(process.env.HOST_MAX_PRIZE || 100000000),
+    fundMinutes: Number(process.env.HOST_FUND_MINUTES || 60),  // an unpaid cup is cancelled after this
+    maxActivePerHost: Number(process.env.HOST_MAX_ACTIVE || 3),
   },
 
   startChips: 10000,

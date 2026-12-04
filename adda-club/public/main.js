@@ -4,7 +4,7 @@ const needLogin = () => `<div class="card" style="text-align:center;padding:40px
 const disclaimer = () => `<p class="footer-note">Chips are free and have no cash value: they can't be bought or cashed out. Token tournaments are skill-only and only where allowed. 18+.</p>`;
 
 const routes = {
-  '': home, feed, games: gamesPage, game: gamePage, tournaments, play: tournamentPlay, tplay: chanceTournament, practice, fun: funGame, rooms, leaderboard, rewards, admin,
+  '': home, feed, games: gamesPage, game: gamePage, tournaments, play: tournamentPlay, tplay: chanceTournament, cup: (id, code) => cupInvite(id, code), practice, fun: funGame, rooms, leaderboard, rewards, admin,
   me: () => profile(App.me?.id), u: (id) => profile(Number(id)), terms,
 };
 
@@ -82,6 +82,7 @@ function terms() {
     <h3>Age</h3><p>You must be 18 or older. Discover (matching) is 18+ and your birth date can't be changed after you set it.</p>
     <h3>Chips</h3><p>Chips are free play money. They can't be bought, sold, transferred out or exchanged for anything of value.</p>
     <h3>Free ${sym} cups</h3><p>Free to enter. Prizes come from the ${esc(App.cfg.appName)} treasury and are sent to the wallet you logged in with. There is no fee on free cups. We pay the Solana network fee. Accounts must be at least ${TINFO?.minAccountAgeH ?? 24} hours old to receive prizes, and one person may use one account.</p>
+    <h3>Player cups</h3><p>Anyone can host a cup. Players enter free. The host pays the whole prize up front in ${sym} only, plus a platform fee that is shown before paying. Winners are paid from the treasury when the cup ends; any part of the prize nobody won goes back to the host. A paid cup nobody has joined can be cancelled for a full refund.</p>
     <h3>Tournament fees</h3><p>Chip Sit &amp; Go and chip skill cups keep a platform fee of ${App.cfg.platformFeePct ?? 10}% of entries. The prize pool shown on every lobby is already after this fee. Paid ${sym} entries, if ever offered, are skill-only, where permitted by law, and show the same fee.</p>
     <h3>The token</h3><p>${sym} is a community token on Solana. Only the official contract (${App.cfg.tokenMint ? `<code>${esc(App.cfg.tokenMint)}</code>` : 'announced at launch'}) is used here. It is not an investment and can lose all value.</p>
     <h3>Safety</h3><p>Meet in public, never send money or seed phrases to anyone, and use Block and Report. We remove accounts that harass, scam or post explicit content.</p>
@@ -235,12 +236,16 @@ async function tournaments() {
   const data = await api('/tournaments');
   TINFO = data.freeroll;
   const list = data.list, sym = '$' + App.cfg.tokenSymbol;
-  const tabs = [['free', `🎁 Free ${sym} cups`], ['chips', '🪙 Chip cups'], ['token', `💠 ${sym} skill cups`]];
-  const shown = list.filter((t) => (tab === 'free' ? t.kind === 'freeroll' : tab === 'chips' ? t.kind !== 'freeroll' && t.currency === 'chips' : t.currency === 'token'));
+  const tabs = [['free', `🎁 Free ${sym} cups`], ['hosted', '🎉 Player cups'], ['chips', '🪙 Chip cups'], ['token', `💠 ${sym} skill cups`]];
+  const isChipCup = (t) => t.kind === 'sitgo' || (t.kind === 'skill' && t.currency === 'chips');
+  const shown = list.filter((t) => (tab === 'free' ? t.kind === 'freeroll' : tab === 'hosted' ? t.kind === 'hosted' : tab === 'chips' ? isChipCup(t) : t.kind === 'skill' && t.currency === 'token'))
+    .sort((a, b) => (tab === 'hosted' ? (b.mine - a.mine) || (b.status === 'live') - (a.status === 'live') : 0));
   const notes = {
     free: `<p class="note"><b>Free to enter, real ${sym} prizes.</b> Everyone gets ${fmt(10000)} cup chips and the same number of rounds. Biggest stack when the cup ends wins: top 10 share ${fmt(TINFO.prize)} ${sym}, sent straight to their wallet.
       ${TINFO.eligible ? `<br><span class="lose">You can play, but to receive ${sym} prizes you need ${TINFO.eligible === 'demo account' ? 'to log in with a real wallet' : `an account at least ${TINFO.minAccountAgeH}h old`}.</span>` : ''}
       ${TINFO.payoutsLive ? '' : '<br><i>Prize sending is switched off on this server, so wins are queued until the treasury is connected.</i>'}</p>`,
+    hosted: `<div class="note host-note"><div><b>Cups made by players.</b> Free to enter. The host puts up the prize in ${sym} (only ${sym}, no other coin), and the top finishers get it straight to their wallets.</div>
+      <button class="btn primary" id="host-cup">＋ Host a cup</button></div>`,
     chips: `<p class="note">Sit &amp; Go lobbies for every game, plus skill cups. Pay a chip entry, everyone gets the same stack and rounds, best finish takes the chip pool. Chips are free and have no cash value.</p>`,
     token: !App.cfg.paidMode ? `<p class="note">${sym} entry fees are only for <b>skill</b> games and only where allowed. Coming soon, once deposits are audited and the legal setup is done.</p>`
       : !App.cfg.paidAvailableHere ? `<p class="note">Token skill cups aren't available in your region.</p>` : `<p class="note">Skill only. Fixed entry fee; the platform keeps a fixed cut and the rest goes to winners.</p>`,
@@ -250,25 +255,37 @@ async function tournaments() {
     ${notes[tab]}
     <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">${shown.map(tCard).join('') || '<p class="muted">No tournaments right now.</p>'}</div>${disclaimer()}</div>`;
   $$('[data-t]').forEach((b) => b.onclick = () => { sessionStorage.setItem('t_tab', b.dataset.t); tournaments(); });
+  if ($('#host-cup')) $('#host-cup').onclick = guard(() => Cups.host());
   wireTCards(view);
   window.onTournamentsUpdate = () => { clearTimeout(window._tt); window._tt = setTimeout(() => location.hash.startsWith('#/tournaments') && tournaments(), 400); };
 }
 function wireTCards(root) {
   $$('[data-join]', root).forEach((b) => b.onclick = guard(async () => {
-    const t = await api(`/tournaments/${b.dataset.join}/join`, { method: 'POST' }); await refreshMe(); toast('You\'re in! 🎉', 'ok');
+    const t = await api(`/tournaments/${b.dataset.join}/join`, { method: 'POST', body: b.dataset.code ? { code: b.dataset.code } : undefined }); await refreshMe(); toast('You\'re in! 🎉', 'ok');
     if (t.status === 'live' && t.kind !== 'skill') location.hash = '#/tplay/' + t.id; else route();
   }));
   $$('[data-leave]', root).forEach((b) => b.onclick = guard(async () => { await api(`/tournaments/${b.dataset.leave}/leave`, { method: 'POST' }); await refreshMe(); route(); }));
+  $$('[data-pay]', root).forEach((b) => b.onclick = guard(() => Cups.pay(b.dataset.pay)));
+  $$('[data-cancel-cup]', root).forEach((b) => b.onclick = guard(() => Cups.cancelLive(b.dataset.cancelCup)));
+  $$('[data-invite]', root).forEach((b) => b.onclick = guard(async () => {
+    const link = b.dataset.invite;
+    try { await navigator.clipboard.writeText(link); toast('Invite link copied', 'ok'); } catch { prompt('Copy your invite link', link); }
+  }));
 }
 function timeLeft(ts) { const s = Math.max(0, Math.floor((ts - Date.now()) / 1000)); return s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`; }
-function tCard(t) {
+function tCard(t, inviteCode) {
   const sym = '$' + App.cfg.tokenSymbol;
+  const cup = t.kind === 'freeroll' || t.kind === 'hosted';
   const unit = t.prizeCurrency === 'chips' ? 'chips' : sym;
   const tokenLocked = t.kind === 'skill' && t.currency === 'token' && !App.cfg.paidAvailableHere;
   const playHref = t.kind === 'skill' ? `#/play/${t.id}` : `#/tplay/${t.id}`;
   let action = '';
-  if (t.kind === 'freeroll' && t.status === 'live') {
-    action = !t.joined ? `<button class="btn primary" data-join="${t.id}">Join free</button>`
+  if (t.kind === 'hosted' && t.mine) {
+    action = t.status === 'funding' ? `<button class="btn primary" data-pay="${t.id}">💳 Pay ${fmt(t.prizePool + t.hostFee)} ${sym} to start</button>`
+      : t.status === 'live' ? `<span class="muted">You're hosting · ends in ${timeLeft(t.endsAt)}</span>${t.inviteOnly ? `<button class="btn small" data-invite="${esc(Cups.inviteLink(t))}">🔗 Copy invite link</button>` : ''}${t.playerCount ? '' : `<button class="btn small" data-cancel-cup="${t.id}">Cancel (full refund)</button>`}`
+      : t.status === 'settled' ? '<span class="muted">Finished</span>' : `<span class="muted">${esc(t.status)}</span>`;
+  } else if (cup && t.status === 'live') {
+    action = !t.joined ? `<button class="btn primary" data-join="${t.id}"${inviteCode ? ` data-code="${esc(inviteCode)}"` : ''}>Join free</button>`
       : !t.myEntry.submitted ? `<a class="btn primary" href="${playHref}">▶ Play · ${t.myEntry.roundsLeft} rounds left</a>`
       : `<span class="muted">Finished with <b>${fmt(t.myEntry.stack)}</b> · place #${t.myPlace}</span>`;
   } else if (t.status === 'open') action = t.joined ? `<button class="btn small" data-leave="${t.id}">Leave (refund)</button><span class="muted">Waiting for players…</span>` : `<button class="btn primary" data-join="${t.id}" ${tokenLocked ? 'disabled' : ''}>Join · ${fmt(t.entryFee)} ${t.currency === 'chips' ? 'chips' : sym}</button>`;
@@ -277,14 +294,19 @@ function tCard(t) {
   const medals = ['🥇', '🥈', '🥉'];
   const prizes = t.split.slice(0, 3).map((x, i) => `${medals[i]} ${fmt(Math.floor(t.fullPool * x))}`).join(' · ') + (t.split.length > 3 ? ` · +${t.split.length - 3} more` : '');
   const sub = t.kind === 'skill' ? esc(t.desc) : `${fmt(t.rules.startStack)} cup chips · ${t.rules.rounds} rounds · bets ${t.rules.minBet}–${t.rules.maxBet}`;
-  const label = t.kind === 'freeroll' ? `<span class="badge hot">FREE · ${fmt(t.prizePool)} ${sym}</span>` : t.kind === 'skill' ? '<span class="badge skill">skill</span>' : '<span class="badge">sit &amp; go</span>';
-  const count = t.kind === 'freeroll' ? `${t.playerCount} playing · ends in ${timeLeft(t.endsAt)}` : `${t.playerCount}/${t.maxPlayers} players`;
-  return `<div class="card t-card ${t.kind === 'freeroll' ? 'free' : ''}"><div class="spread"><h3 style="margin:0">${GAME_ICONS[t.game] || '🎮'} ${esc(t.gameName)}</h3>${label}</div>
+  const label = t.kind === 'hosted' ? `<span class="badge hot">${t.inviteOnly ? '🔒 ' : ''}FREE · ${fmt(t.prizePool)} ${sym}</span>`
+    : t.kind === 'freeroll' ? `<span class="badge hot">FREE · ${fmt(t.prizePool)} ${sym}</span>` : t.kind === 'skill' ? '<span class="badge skill">skill</span>' : '<span class="badge">sit &amp; go</span>';
+  const count = t.kind === 'hosted' && t.status === 'funding' ? 'Waiting for the host to pay the prize'
+    : t.kind === 'hosted' && t.status === 'live' ? `${t.playerCount}/${t.maxPlayers} playing · ends in ${timeLeft(t.endsAt)}`
+    : cup && t.status === 'live' ? `${t.playerCount} playing · ends in ${timeLeft(t.endsAt)}` : `${t.playerCount}/${t.maxPlayers} players`;
+  const head = t.kind === 'hosted' ? `<div><h3 style="margin:0">${GAME_ICONS[t.game] || '🎮'} ${esc(t.title)}</h3><div class="muted host-by">${esc(t.gameName)} · hosted by <a href="#/u/${t.host.id}">${esc(t.host.avatar || '')} ${esc(t.host.username)}</a></div></div>`
+    : `<h3 style="margin:0">${GAME_ICONS[t.game] || '🎮'} ${esc(t.gameName)}</h3>`;
+  return `<div class="card t-card ${cup ? 'free' : ''} ${t.kind === 'hosted' ? 'hosted' : ''}"><div class="spread">${head}${label}</div>
     <div class="muted" style="font-size:13px;margin:4px 0">${sub}</div>
-    <div class="spread" style="font-size:13px"><span>${count}</span><span>Pool ${fmt(t.kind === 'freeroll' ? t.prizePool : t.prizePool)} ${unit}</span></div>
+    <div class="spread" style="font-size:13px"><span>${count}</span><span>Pool ${fmt(t.prizePool)} ${unit}</span></div>
     ${t.kind === 'freeroll' ? '' : `<div class="progress"><div style="width:${(t.playerCount / t.maxPlayers) * 100}%"></div></div>`}
     <div class="players">${t.players.slice(0, 12).map((p) => `<span title="${esc(p.username)}">${esc(p.avatar)}</span>`).join('')}</div>
-    <div class="muted" style="font-size:12px;margin-bottom:8px">${t.kind === 'freeroll' ? 'Prizes' : 'Full lobby pays'}: ${prizes} ${unit}${t.feePct ? ` <a class="fee-note" href="#/terms" title="The pool shown is after the platform fee">· after ${t.feePct}% fee</a>` : ''}</div>${results}<div class="row">${action}</div></div>`;
+    <div class="muted" style="font-size:12px;margin-bottom:8px">${cup ? 'Prizes' : 'Full lobby pays'}: ${prizes} ${unit}${t.feePct && !cup ? ` <a class="fee-note" href="#/terms" title="The pool shown is after the platform fee">· after ${t.feePct}% fee</a>` : ''}</div>${results}<div class="row">${action}</div></div>`;
 }
 async function tournamentPlay(id) {
   if (!App.me) { view.innerHTML = needLogin(); return; }
@@ -307,7 +329,7 @@ async function chanceTournament(id) {
     <div class="card"><h3>🏆 Leaderboard</h3><div class="mini-lb" id="lb"></div></div></div></div>`;
   const hud = () => {
     const me = t.myEntry, done = me.submitted || t.status === 'settled';
-    $('#hud').innerHTML = `<div class="stat"><small>${t.kind === 'freeroll' ? 'FREE CUP' : 'SIT & GO'}</small><b>${GAME_ICONS[t.game]} ${esc(t.gameName)}</b></div>
+    $('#hud').innerHTML = `<div class="stat"><small>${t.kind === 'freeroll' ? 'FREE CUP' : t.kind === 'hosted' ? 'PLAYER CUP · ' + esc(t.title) : 'SIT & GO'}</small><b>${GAME_ICONS[t.game]} ${esc(t.gameName)}</b></div>
       <div class="stat"><small>Your stack</small><b>${fmt(me.stack)}</b></div><div class="stat"><small>Rounds left</small><b>${me.roundsLeft}</b></div>
       <div class="stat"><small>Your place</small><b>#${t.myPlace}</b></div><div class="stat"><small>Prize pool</small><b>${fmt(t.prizePool)} ${unit}</b></div>
       <div class="stat"><small>${t.status === 'settled' ? 'Status' : 'Ends in'}</small><b>${t.status === 'settled' ? 'Finished' : t.status === 'open' ? 'Waiting' : timeLeft(t.endsAt)}</b></div>
@@ -341,7 +363,7 @@ async function rewards() {
     <p class="muted">Prizes from free cups are sent by the club treasury straight to <b>${esc(App.me.wallet)}</b>. Small prizes go out automatically; bigger ones are checked by a moderator first.</p>
     <div class="card"><div class="spread"><span>Total received</span><b class="win" style="font-size:24px">${fmt(total)} ${sym}</b></div></div>
     <div class="card" style="margin-top:14px"><table class="list"><tr><th>Date</th><th>Prize</th><th>Amount</th><th>Status</th></tr>
-    ${rows.map((r) => `<tr><td>${new Date(r.created_at).toLocaleString()}</td><td>${r.reason === 'freeroll_prize' ? 'Free cup #' + esc(r.ref) : esc(r.reason)}</td><td><b>${fmt(r.amount)}</b></td>
+    ${rows.map((r) => `<tr><td>${new Date(r.created_at).toLocaleString()}</td><td>${r.reason === 'freeroll_prize' ? 'Free cup #' + esc(r.ref) : r.reason === 'cup_prize' ? 'Player cup #' + esc(r.ref) : r.reason === 'cup_refund' ? 'Refund, your cup #' + esc(r.ref) : esc(r.reason)}</td><td><b>${fmt(r.amount)}</b></td>
       <td><span class="status-pill ${r.status}">${r.status}</span>${r.tx_sig ? ` <a href="${esc(App.cfg.explorer + r.tx_sig)}" target="_blank" rel="noopener">view ↗</a>` : ''}${r.error && r.status !== 'sent' ? `<div class="muted" style="font-size:11px">${esc(r.error)}</div>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No rewards yet. Join a free cup!</td></tr>'}</table></div></div>`;
 }
 
