@@ -4,6 +4,7 @@
 const { db, tx, adjust, balanceOf } = require('./db');
 const T = () => require('./tournaments'); // lazy: tournaments.js also requires this file
 const { nextRound, shuffle } = require('./fair');
+const G2 = require('./games2'); // more YONO-style games
 
 const MAX_BET = 1_000_000;
 const round2 = (x) => Math.floor(x * 100) / 100;
@@ -281,6 +282,8 @@ function stepGame(user, game, action, params = {}) {
         st.currency = cur; st.tid = tid;
         const p = bjTotal(st.player).total, d = bjTotal(st.dealer).total;
         if (p === 21 || d === 21) return finish(user, key, st, p === 21 && d === 21 ? 1 : p === 21 ? 2.5 : 0);
+      } else if (G2.STEP[game]) {
+        st = { game, bet, proof, ...G2.STEP[game].start(rng, params) };
       } else throw Object.assign(new Error('Unknown game'), { status: 404 });
       st.currency = cur; st.tid = tid;
       live.set(key, st);
@@ -340,6 +343,13 @@ function stepGame(user, game, action, params = {}) {
         return finish(user, key, st, d > 21 || p > d ? 2 : p === d ? 1 : 0);
       }
     }
+    if (G2.STEP[game]) {
+      const r = G2.STEP[game].act(st, action, params);
+      if (r.extraBet) { adjust(user.id, st.currency, -r.extraBet, 'bet:' + game + ':' + action); st.bet += r.extraBet; }
+      if (r.ret != null) return finish(user, key, st, st.bet ? r.ret / st.bet : 0);
+      if (r.mult != null) return finish(user, key, st, r.mult);
+      return view(st, user);
+    }
     throw Object.assign(new Error('Unknown action'), { status: 400 });
   });
 }
@@ -349,6 +359,7 @@ function hiloChance(r, dir) { return dir === 'higher' ? (15 - r) / 13 : (r - 1) 
 
 function view(st, user, done) {
   const balance = balanceOf(user.id, st.currency);
+  if (G2.STEP[st.game]) return { game: st.game, done: !!done, bet: st.bet, payout: st.payout, proof: st.proof, balance, tournament: st.tstate, ...G2.STEP[st.game].view(st, done) };
   if (st.game === 'hilo') {
     const c = st.cards[st.cards.length - 1];
     return { game: 'hilo', done: !!done, bet: st.bet, cards: st.cards.slice(-12), guesses: st.guesses.slice(-11), mult: st.mult,
@@ -370,7 +381,7 @@ function finish(user, key, st, mult) {
   live.delete(key);
   st.payout = Math.floor(st.bet * (st.currency === 'chips' ? mult : Math.min(mult, CUP_MAX_MULT)));
   if (st.payout > 0) adjust(user.id, st.currency, st.payout, 'win:' + st.game);
-  const detail = st.game === 'mines' ? { mines: st.mines, bombs: st.bombs, revealed: st.revealed }
+  const detail = G2.STEP[st.game] ? G2.STEP[st.game].detail(st) : st.game === 'mines' ? { mines: st.mines, bombs: st.bombs, revealed: st.revealed }
     : st.game === 'hilo' ? { cards: st.cards, guesses: st.guesses } : { player: st.player, dealer: st.dealer, doubled: st.doubled };
   if (st.currency === 'chips') record(user.id, st.game, st.bet, st.payout, detail, st.proof);
   else st.tstate = T().afterPlay(user.id, st.tid);
@@ -382,7 +393,7 @@ function current(user, tid) {
   for (const g of STEP_GAMES) { const st = live.get(`${user.id}:${g}:${tid || 'chips'}`); if (st) out[g] = view(st, user); }
   return out;
 }
-const STEP_GAMES = ['mines', 'blackjack', 'hilo'];
+const STEP_GAMES = ['mines', 'blackjack', 'hilo', ...Object.keys(G2.STEP)];
 const CUP_MAX_MULT = 1000; // in token cups no single round can pay more than 1000x its bet
 function hasLive(userId, tid) { return STEP_GAMES.some((g) => live.has(`${userId}:${g}:${tid}`)); }
 // Any open mines / hi-lo / blackjack round, solo or in a cup. Seeds must not be rotated (revealed) while one is open.
@@ -408,6 +419,8 @@ const CATALOG = [
   { id: 'hilo', name: 'Hi-Lo', rtp: 99, desc: 'Higher or lower? Build a streak, cash out any time.' },
   { id: 'keno', name: 'Keno', rtp: 97, desc: 'Pick up to 10 numbers; 10 of 40 are drawn.' },
   { id: 'racers', name: 'Lucky Racers', rtp: 97, desc: 'Back a racer. Long shots pay up to 97x.' },
+  ...G2.CATALOG2,
 ];
+Object.assign(INSTANT, G2.INSTANT2);
 
 module.exports = { playInstant, stepGame, current, hasLive, hasAnyLive, CATALOG, PLINKO, WHEEL, SLOTS, JHANDI, JHANDI_SYMBOLS, KENO, RACERS, teenPattiRank, INSTANT };

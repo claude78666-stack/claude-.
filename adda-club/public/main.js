@@ -4,7 +4,7 @@ const needLogin = () => `<div class="card" style="text-align:center;padding:40px
 const disclaimer = () => `<p class="footer-note">Chips are free and have no cash value: they can't be bought or cashed out. Token tournaments are skill-only and only where allowed. 18+.</p>`;
 
 const routes = {
-  '': home, feed, games: gamesPage, game: gamePage, tournaments, play: tournamentPlay, tplay: chanceTournament, practice, rooms, leaderboard, rewards, admin,
+  '': home, feed, games: gamesPage, game: gamePage, tournaments, play: tournamentPlay, tplay: chanceTournament, practice, fun: funGame, rooms, leaderboard, rewards, admin,
   me: () => profile(App.me?.id), u: (id) => profile(Number(id)), terms,
 };
 
@@ -95,9 +95,11 @@ function gameCard(g) {
 // ---------- Games ----------
 const GAME_GROUPS = [
   ['Live rounds', ['crash', 'colors']],
-  ['Cards', ['teenpatti', 'andarbahar', 'dragontiger', 'blackjack', 'hilo']],
-  ['Dice & numbers', ['jhandimunda', 'sevenup', 'dice', 'keno', 'limbo', 'coinflip']],
-  ['Arcade', ['mines', 'plinko', 'racers', 'wheel', 'roulette', 'slots']],
+  ['Cards', ['teenpatti', 'andarbahar', 'dragontiger', 'baccarat', 'blackjack', 'holdem', 'videopoker', 'hilo']],
+  ['Wheels', ['carroulette', 'zoo', 'roulette', 'wheel']],
+  ['Dice & numbers', ['jhandimunda', 'sevenup', 'sicbo', 'dice', 'keno', 'limbo', 'coinflip']],
+  ['Arcade & slots', ['mines', 'tower', 'plinko', 'fishing', 'scratch', 'gems', 'slots', 'lucky777', 'racers']],
+  ['Sports', ['penalty', 'cricket']],
 ];
 function gamesPage() {
   const by = (ids) => ids.map((id) => App.gameMeta.games.find((g) => g.id === id)).filter(Boolean).map(gameCard).join('');
@@ -107,7 +109,10 @@ function gamesPage() {
     <div class="section-title"><h2>Skill games</h2></div><div class="grid">
       <a class="card game-card" style="${gameColors('g2048')}" href="#/practice/g2048"><span class="badge skill">skill</span><div class="icon">🔢</div><h3>2048 Speed Run</h3><p>Practise free, then enter a tournament.</p></a>
       <a class="card game-card" style="${gameColors('math')}" href="#/practice/math"><span class="badge skill">skill</span><div class="icon">🧮</div><h3>Math Sprint</h3><p>Practise free, then enter a tournament.</p></a></div>
-    <p class="note" style="margin-top:20px">Coming next: multiplayer Rummy, Ludo, Carrom and Teen Patti tables.</p>
+    <div class="section-title"><h2>Board &amp; table games</h2><span class="muted" style="font-size:13px">vs the computer · just for fun, no chips</span></div><div class="grid">
+      <a class="card game-card" style="${gameColors('ludo')}" href="#/fun/ludo"><span class="badge">free play</span><div class="icon">🎲</div><h3>Ludo</h3><p>Race your 4 tokens home against 3 computer players.</p></a>
+      <a class="card game-card" style="${gameColors('rummy')}" href="#/fun/rummy"><span class="badge">free play</span><div class="icon">🃏</div><h3>Rummy</h3><p>13 cards. Make sequences and sets, then declare.</p></a></div>
+    <p class="note" style="margin-top:20px">Coming next: Ludo and Rummy tables with your friends, and Carrom.</p>
     ${disclaimer()}</div>`;
 }
 async function gamePage(id) {
@@ -141,6 +146,13 @@ function practice(game) {
   window.currentGameName = game === 'g2048' ? '2048 practice' : 'Math practice';
   view.innerHTML = '<div id="sk"></div>';
   App.cleanup = mountSkill($('#sk'), { game });
+}
+
+function funGame(game) {
+  if (!FunGames[game]) return gamesPage();
+  window.currentGameName = { ludo: 'Ludo', rummy: 'Rummy' }[game];
+  view.innerHTML = `<div><div class="spread"><h1>${GAME_ICONS[game]} ${window.currentGameName}</h1><span class="badge">vs computer · free play</span></div><div id="fun"></div></div>`;
+  App.cleanup = FunGames[game]($('#fun')) || null;
 }
 
 // ---------- Feed ----------

@@ -303,11 +303,11 @@ setInterval(() => { try { social.cleanup(); } catch (e) { console.error('stories
 
 // ---------- house games (free chips) ----------
 app.get('/api/games', (req, res) => res.json({ games: games.CATALOG, plinko: games.PLINKO, wheel: games.WHEEL, slots: games.SLOTS,
-  jhandi: { table: games.JHANDI, symbols: games.JHANDI_SYMBOLS }, keno: games.KENO, racers: games.RACERS }));
+  jhandi: { table: games.JHANDI, symbols: games.JHANDI_SYMBOLS }, keno: games.KENO, racers: games.RACERS, more: require('./games2').META }));
 app.get('/api/fair', auth.requireUser, wrap((req) => fair.publicSeeds(req.user.id)));
 app.post('/api/fair/rotate', auth.requireUser, wrap((req) => {
   // Revealing the server seed while a round is open would reveal that round's outcome (mines, cards).
-  if (games.hasAnyLive(req.user.id)) throw Object.assign(new Error('Finish your open Mines, Hi-Lo or Blackjack round before changing seeds'), { status: 400 });
+  if (games.hasAnyLive(req.user.id)) throw Object.assign(new Error('Finish your open round (Mines, Hi-Lo, Blackjack, Tower, Poker…) before changing seeds'), { status: 400 });
   return fair.rotate(req.user.id, req.body.clientSeed);
 }));
 app.get('/api/history', auth.requireUser, wrap((req) => db.prepare('SELECT id, game, bet, payout, server_seed_hash, client_seed, nonce, created_at FROM plays WHERE user_id=? ORDER BY id DESC LIMIT 50').all(req.user.id)));

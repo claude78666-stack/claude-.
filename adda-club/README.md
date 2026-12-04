@@ -1,11 +1,11 @@
 # Playmate ❤️
 
 A social games platform: Solana wallet login, Instagram-style feed, chat, video party rooms,
-19 free-chip house games (the YONO-style lineup), tournaments for every game, and **free $MATE cups** that send
+32 free-chip house games (the YONO-style lineup), Ludo and Rummy vs the computer, tournaments for every game, and **free $MATE cups** that send
 token prizes straight to winners' wallets.
 
 - **Launching? Follow [`LAUNCH.md`](LAUNCH.md)** (domain, hosting, wallets, first payout, safety).
-- New screens (landing, phone preview, video call, stories/streaks/Discover): [`docs/screens/`](docs/screens/)
+- New screens (landing, phone preview, video call, stories/streaks/Discover, all games, Ludo and Rummy): [`docs/screens/`](docs/screens/)
 - Phone and desktop screenshots: [`docs/layouts/index.html`](docs/layouts/index.html) (or `docs/layouts/board.png`)
 - How similar sites work (YONO, Stake.us, Shuffle, Rollbit) and India's 2025 law: [`docs/research.md`](docs/research.md)
 
@@ -32,7 +32,8 @@ npm test                         # payout (RTP) simulation + game logic tests
 | Feed | Posts with photos, likes, comments, follow, "For you" / "Following", share a win (with its fairness proof), report, delete. |
 | Chat | Global lobby, a room per game, tournament rooms, direct messages, big-win announcements, rate limit, word filter. |
 | Party rooms | Video + voice for up to 6 friends (WebRTC). The call stays docked while everyone moves between games, and shows what each person is playing. |
-| House games (free chips) | Live rounds: Rocket (crash), Color Rush (30 s color/number rounds). Cards: Teen Patti, Andar Bahar, Dragon Tiger, Blackjack, Hi-Lo. Dice & numbers: Jhandi Munda, 7 Up 7 Down, Dice, Keno, Limbo, Coin Flip. Arcade: Mines, Plinko, Lucky Racers, Lucky Wheel, Roulette, Slots. 94–99% RTP, all provably fair. |
+| House games (free chips) | 32 games. Live rounds: Rocket (crash), Color Rush. Cards: Teen Patti, Andar Bahar, Dragon Tiger, Baccarat, Blackjack, Casino Hold'em, Video Poker (Jacks or Better), Hi-Lo. Wheels: Car Roulette, Zoo Roulette, Roulette, Lucky Wheel. Dice & numbers: Jhandi Munda, 7 Up 7 Down, Sic Bo, Dice, Keno, Limbo, Coin Flip. Arcade & slots: Mines, Tower, Plinko, Lucky Fishing, Scratch Card, Gem Match, Slots, Lucky 777, Lucky Racers. Sports: Penalty Shootout, Super Over (cricket). 96–99.5% RTP, all provably fair, each with its own Sit & Go and cup. |
+| Board & table games | Ludo (you vs 3 computer players) and 13-card Rummy (you vs the computer). Free play in the browser: no chips, nothing to win or lose. |
 | Free $MATE cups | Free to enter. Always `FREEROLL_CONCURRENT` cups running, rotating through the games. Everyone gets the same chip stack and number of rounds; when the timer ends the top 10 stacks split `FREEROLL_PRIZE` tokens, paid on-chain from the treasury. |
 | Chip Sit & Go | Every game has 5- and 10-player chip cups (30 rounds, same stack, bet limits). Top places win chips. |
 | Skill tournaments | 2048 Speed Run and Math Sprint. Lobbies of 5 / 10 / 20, one timed attempt each, the server replays every run to check the score, top places split the pool, platform keeps `PLATFORM_FEE_PCT`. |
@@ -68,7 +69,7 @@ Before switching `PAID_MODE` on you need: a lawyer's sign-off on skill-gaming ru
 ## Not built yet (next milestones)
 
 - **On-chain deposits and withdrawals of the token.** `token_balance` is an internal ledger only. Plan: an Anchor vault program that accepts only `TOKEN_MINT`, Helius webhooks to credit deposits, withdrawals signed by a Squads multisig with daily limits, most funds in cold storage, audit before launch.
-- **Multiplayer card tables** (Teen Patti / Rummy / Poker between players, chips only), Ludo and Carrom.
+- **Multiplayer tables**: Ludo and Rummy with friends (today they are vs the computer), Teen Patti / Poker between players (chips only), and Carrom.
 - **TURN server** for video (`ICE_SERVERS`). Without one, roughly 10–20% of users on strict networks can't connect video. Use coturn, Twilio, or switch to LiveKit for larger rooms.
 - Server-authoritative 2048 moves and bot detection for high-stakes tournaments (today the client knows the tile seed).
 - Postgres + Redis instead of SQLite when you scale past one server.

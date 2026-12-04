@@ -12,7 +12,8 @@ const Skill = require('../shared/skill');
 const PICKS = { racers: 'red', coinflip: 'heads', sevenup: 'up', dragontiger: 'dragon', andarbahar: 'andar' };
 test('house games pay back about their advertised RTP', () => {
   const N = 200000;
-  for (const g of CATALOG.filter((x) => INSTANT[x.id] && x.id !== 'roulette')) {
+  const newer = require('../server/games2').INSTANT2; // tested in games2.test.js
+  for (const g of CATALOG.filter((x) => INSTANT[x.id] && x.id !== 'roulette' && !newer[x.id])) {
     let ret = 0;
     for (let i = 0; i < N; i++) {
       const rng = floatStream('seed' + g.id, 'client', i);
