@@ -1,0 +1,28 @@
+{
+  "id": "ep01",
+  "day": 1,
+  "totalDays": 30,
+  "title": "Gary slept through the apocalypse",
+  "hud": {"food": 0.5, "sanity": 0.8},
+  "question": "WHAT SHOULD GARY DO?",
+  "choices": [
+    {"key": "A", "text": "Open the door", "icon": "door"},
+    {"key": "B", "text": "Send in Kevin", "icon": "kevin"},
+    {"key": "C", "text": "Hide in the fridge", "icon": "fridge"}
+  ],
+  "lines": [
+    {"speaker": "narrator", "scene": "bed", "text": "This is Gary. Gary just slept through the end of the world."},
+    {"speaker": "narrator", "scene": "street", "text": "Three days ago, zombies took over. Gary didn't notice. He had his headphones on."},
+    {"speaker": "narrator", "scene": "inventory", "text": "The rescue helicopter comes in thirty days. Gary has half a pizza, zero skills, and a robot vacuum named Kevin."},
+    {"speaker": "narrator", "scene": "kevin", "text": "Kevin has a knife taped to him. Kevin is the brains of this operation."},
+    {"speaker": "gary", "scene": "room", "text": "Okay. Okay! We can totally do this, Kevin."},
+    {"speaker": "narrator", "scene": "room", "sfx": "knock", "text": "Then... a knock at the door."},
+    {"speaker": "narrator", "scene": "door", "text": "It's a zombie. And he's weirdly polite."},
+    {"speaker": "zombie", "scene": "door", "text": "Hellooo! Do you have a moment to talk about... braaains?"},
+    {"speaker": "narrator", "scene": "choice", "text": "Gary has ten seconds. What does he do?"},
+    {"speaker": "narrator", "scene": "choice", "show": "A", "text": "A. Open the door."},
+    {"speaker": "narrator", "scene": "choice", "show": "B", "text": "B. Send in Kevin."},
+    {"speaker": "narrator", "scene": "choice", "show": "C", "text": "C. Hide in the fridge."},
+    {"speaker": "narrator", "scene": "choice", "show": "cta", "text": "Comment A, B, or C. The most votes decides day two."}
+  ]
+}
