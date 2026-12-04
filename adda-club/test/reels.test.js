@@ -26,3 +26,24 @@ test('total reel storage is capped, and old unposted drafts are cleared', async 
   db.prepare('UPDATE post_videos SET created_at=?').run(Date.now() - 2 * 3600e3);
   assert.equal((await upload(token, webm(600))).status, 200);
 });
+
+test('save toggles, saved list is private, Friends shows only people you follow', async () => {
+  const demo = async (name) => (await (await fetch(base + '/api/auth/demo', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) })).json()).token;
+  const call = (path, token, method = 'GET', body) => fetch(base + '/api' + path, { method, headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: body && JSON.stringify(body) }).then((r) => r.json());
+  const maker = await demo('maker'), viewer = await demo('viewer');
+  db.prepare('UPDATE post_videos SET created_at=?').run(Date.now() - 2 * 3600e3); // clear earlier drafts to make room
+  const { key } = (await upload(maker, webm(10))).json;
+  const post = await call('/posts', maker, 'POST', { text: 'hi', video: key });
+  assert.deepEqual(await call(`/posts/${post.id}/save`, viewer, 'POST'), { saved: true });
+  assert.equal((await call('/saved', viewer))[0].id, post.id);
+  assert.equal((await call('/saved', maker)).length, 0);
+  assert.equal((await call('/reels', viewer)).find((p) => p.id === post.id).saved, true);
+  assert.equal((await call('/reels?scope=friends', viewer)).length, 0);
+  const makerId = (await call('/me', maker)).id;
+  await call(`/users/${makerId}/follow`, viewer, 'POST');
+  const friends = await call('/reels?scope=friends', viewer);
+  assert.equal(friends.length, 1); assert.equal(friends[0].following, true);
+  assert.equal((await call('/reels/friends', viewer))[0].id, makerId);
+  assert.deepEqual(await call(`/posts/${post.id}/save`, viewer, 'POST'), { saved: false });
+  assert.equal((await call('/saved', viewer)).length, 0);
+});

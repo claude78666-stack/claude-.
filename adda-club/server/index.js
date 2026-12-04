@@ -236,24 +236,43 @@ app.get('/api/search', auth.requireUser, wrap((req) => db.prepare("SELECT * FROM
   .map((u) => ({ ...publicUser(u), following: !!db.prepare('SELECT 1 FROM follows WHERE follower=? AND followee=?').get(req.user.id, u.id) }))));
 
 // ---------- feed ----------
-function feed(viewerId, { userId, following, before, reels } = {}) {
+db.exec('CREATE TABLE IF NOT EXISTS saves (post_id INTEGER NOT NULL, user_id INTEGER NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (post_id, user_id))');
+function feed(viewerId, { userId, following, friends, saved, before, reels } = {}) {
   const where = ['p.hidden = 0', 'u.banned = 0'], args = [];
   if (userId) { where.push('p.user_id = ?'); args.push(userId); }
   if (following) { where.push('(p.user_id IN (SELECT followee FROM follows WHERE follower = ?) OR p.user_id = ?)'); args.push(viewerId, viewerId); }
+  if (friends) { where.push('p.user_id IN (SELECT followee FROM follows WHERE follower = ?)'); args.push(viewerId); }
+  if (saved) { where.push('p.id IN (SELECT post_id FROM saves WHERE user_id = ?)'); args.push(viewerId); }
   if (before) { where.push('p.id < ?'); args.push(Number(before)); }
   if (reels) where.push('p.video IS NOT NULL');
   return db.prepare(`SELECT p.*, u.username, u.wallet, u.avatar, u.is_holder,
       (SELECT key FROM profile_photos pp WHERE pp.user_id=p.user_id ORDER BY idx LIMIT 1) AS photo,
       (SELECT COUNT(*) FROM likes l WHERE l.post_id=p.id) AS likes,
       (SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id) AS comments,
-      EXISTS(SELECT 1 FROM likes l WHERE l.post_id=p.id AND l.user_id=?) AS liked
-    FROM posts p JOIN users u ON u.id = p.user_id WHERE ${where.join(' AND ')} ORDER BY p.id DESC LIMIT 20`).all(viewerId, ...args)
+      EXISTS(SELECT 1 FROM likes l WHERE l.post_id=p.id AND l.user_id=?) AS liked,
+      EXISTS(SELECT 1 FROM saves s WHERE s.post_id=p.id AND s.user_id=?) AS saved,
+      EXISTS(SELECT 1 FROM follows f WHERE f.follower=? AND f.followee=p.user_id) AS following
+    FROM posts p JOIN users u ON u.id = p.user_id WHERE ${where.join(' AND ')} ORDER BY p.id DESC LIMIT 20`).all(viewerId, viewerId, viewerId, ...args)
+    .filter((p) => p.user_id === viewerId || !dating.isBlocked(viewerId, p.user_id))
     .map((p) => ({ id: p.id, text: p.text, image: p.image, video: p.video ? '/api/reels/media/' + p.video : null, kind: p.kind, createdAt: p.created_at,
-      likes: p.likes, comments: p.comments, liked: !!p.liked,
+      likes: p.likes, comments: p.comments, liked: !!p.liked, saved: !!p.saved, following: !!p.following,
       user: { id: p.user_id, username: p.username || shortWallet(p.wallet), avatar: p.avatar, holder: !!p.is_holder, photo: p.photo ? '/api/photos/' + p.photo : null } }));
 }
 app.get('/api/feed', auth.requireUser, wrap((req) => feed(req.user.id, { following: req.query.scope === 'following', before: req.query.before })));
-app.get('/api/reels', auth.requireUser, wrap((req) => feed(req.user.id, { reels: true, before: req.query.before })));
+app.get('/api/reels', auth.requireUser, wrap((req) => feed(req.user.id, { reels: true, friends: req.query.scope === 'friends', before: req.query.before })));
+// The faces next to the Friends tab: people you follow with the newest reels.
+app.get('/api/reels/friends', auth.requireUser, wrap((req) => db.prepare(`SELECT u.*, MAX(p.id) AS last FROM posts p JOIN users u ON u.id=p.user_id
+    WHERE p.video IS NOT NULL AND p.hidden=0 AND u.banned=0 AND p.user_id IN (SELECT followee FROM follows WHERE follower=?) GROUP BY u.id ORDER BY last DESC LIMIT 6`).all(req.user.id)
+  .filter((u) => !dating.isBlocked(req.user.id, u.id)).slice(0, 3).map(publicUser)));
+// Saved posts and reels: private to you.
+app.post('/api/posts/:id/save', auth.requireUser, wrap((req) => {
+  const id = Number(req.params.id);
+  if (!db.prepare('SELECT 1 FROM posts WHERE id=? AND hidden=0').get(id)) throw Object.assign(new Error('Post not found'), { status: 404 });
+  const r = db.prepare('DELETE FROM saves WHERE post_id=? AND user_id=?').run(id, req.user.id);
+  if (!r.changes) db.prepare('INSERT INTO saves (post_id, user_id, created_at) VALUES (?,?,?)').run(id, req.user.id, Date.now());
+  return { saved: !r.changes };
+}));
+app.get('/api/saved', auth.requireUser, wrap((req) => feed(req.user.id, { saved: true, before: req.query.before })));
 
 // ---------- reels: short videos (MP4 / WebM / MOV, up to 20 MB, 60 s) ----------
 // The video is uploaded first as raw bytes, then shared as a post with { video: key }.

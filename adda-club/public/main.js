@@ -171,7 +171,21 @@ const ICON = {
   heart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.3 4.5 6.9 4.5c2 0 3.5 1.1 5.1 3 1.6-1.9 3.1-3 5.1-3 3.6 0 5.5 3.5 4.2 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg>',
   comment: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.7 16.6A9 9 0 1 0 17 20.3L21.5 21.5z"/></svg>',
   share: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 3 9.2 10.1M22 3l-6.6 18-4.2-8.1L2.5 8.6z"/></svg>',
+  save: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21l-7-5.2L5 21V4.5A1.5 1.5 0 0 1 6.5 3h11A1.5 1.5 0 0 1 19 4.5z"/></svg>',
 };
+// Save / unsave a post or reel (bookmark). Saved items are private.
+async function toggleSave(id, btn) {
+  const r = await api(`/posts/${id}/save`, { method: 'POST' });
+  if (btn) btn.classList.toggle('saved', r.saved);
+  toast(r.saved ? 'Saved' : 'Removed from saved', 'ok');
+  return r.saved;
+}
+// One square in a profile / saved grid.
+function pgTile(p) {
+  return `<button class="pg-tile" data-open-post="${p.id}">${p.video ? `<video src="${esc(p.video)}#t=0.5" muted playsinline preload="metadata"></video><span class="pg-badge">▶</span>`
+    : p.image ? `<img src="${esc(p.image)}" loading="lazy" alt="">` : `<span class="pg-text ${p.kind === 'win' ? 'win' : ''}">${esc(p.text.slice(0, 90))}</span>`}
+    <span class="pg-hover">♥ ${fmt(p.likes)} · 💬 ${fmt(p.comments)}</span></button>`;
+}
 async function feed() {
   if (!App.me) { view.innerHTML = needLogin(); return; }
   let scope = sessionStorage.getItem('feed_scope') || 'all';
@@ -205,7 +219,7 @@ function postHtml(p) {
         <small class="muted">${p.kind === 'win' ? '🏆 Big win · ' : ''}${ago(p.createdAt)}</small></div>
       <button class="ig-more" data-more aria-label="More">⋯</button></header>
     ${media}
-    <div class="ig-actions"><button data-like class="${p.liked ? 'liked' : ''}" aria-label="Like">${ICON.heart}</button><button data-comments aria-label="Comments">${ICON.comment}</button><button data-share aria-label="Share">${ICON.share}</button></div>
+    <div class="ig-actions"><button data-like class="${p.liked ? 'liked' : ''}" aria-label="Like">${ICON.heart}</button><button data-comments aria-label="Comments">${ICON.comment}</button><button data-share aria-label="Share">${ICON.share}</button><button data-save class="ig-save ${p.saved ? 'saved' : ''}" aria-label="Save">${ICON.save}</button></div>
     <div class="ig-likes"><b><span data-n>${fmt(p.likes)}</span> ${p.likes === 1 ? 'like' : 'likes'}</b></div>
     ${caption}
     ${p.comments ? `<button class="ig-view" data-comments>View ${p.comments === 1 ? '1 comment' : `all ${fmt(p.comments)} comments`}</button>` : ''}
@@ -235,6 +249,8 @@ function wirePosts(root) {
       const url = `${location.origin}/#/u/${el.dataset.user}`;
       try { if (navigator.share) await navigator.share({ title: 'Playmate', url }); else { await navigator.clipboard.writeText(url); toast('Link copied', 'ok'); } } catch {}
     };
+    const saveBtn = $('[data-save]', el);
+    if (saveBtn) saveBtn.onclick = guard(() => toggleSave(id, saveBtn));
     $('[data-more]', el).onclick = () => {
       const mine = Number(el.dataset.user) === App.me.id || App.me.admin;
       closeSheet();
@@ -511,9 +527,7 @@ async function profile(id) {
   const tab = sessionStorage.getItem('pf_tab') || 'posts';
   const story = (Stories.people || []).find((p) => p.user.id === u.id);
   const reels = u.posts.filter((p) => p.video);
-  const tile = (p) => `<button class="pg-tile" data-open-post="${p.id}">${p.video ? `<video src="${esc(p.video)}#t=0.5" muted playsinline preload="metadata"></video><span class="pg-badge">▶</span>`
-    : p.image ? `<img src="${esc(p.image)}" loading="lazy" alt="">` : `<span class="pg-text ${p.kind === 'win' ? 'win' : ''}">${esc(p.text.slice(0, 90))}</span>`}
-    <span class="pg-hover">♥ ${fmt(p.likes)} · 💬 ${fmt(p.comments)}</span></button>`;
+  const tile = pgTile;
   const empty = (icon, title, text, btn) => `<div class="pf-empty"><div class="pf-empty-ic">${icon}</div><h2>${title}</h2><p>${text}</p>${btn || ''}</div>`;
 
   // 🔥 streaks: your play streak, plus Snapchat-style streaks with friends.
@@ -590,7 +604,7 @@ async function profile(id) {
     $('#pf-people').onclick = () => Create.people();
     $('#share').onclick = async () => { const url = `${location.origin}/#/u/${u.id}`; try { if (navigator.share) await navigator.share({ title: u.username, url }); else { await navigator.clipboard.writeText(url); toast('Profile link copied', 'ok'); } } catch {} };
     $('#pf-menu').onclick = () => menuSheet([
-      ['✏️', 'Edit profile', () => editProfileModal()], ['💭', u.note ? 'Change note' : 'Add a note', () => noteModal(u.note, () => profile(id))],
+      ['✏️', 'Edit profile', () => editProfileModal()], ['🔖', 'Saved', () => { location.hash = '#/saved'; }], ['💭', u.note ? 'Change note' : 'Add a note', () => noteModal(u.note, () => profile(id))],
       ['🏆', 'Tournaments', () => { location.hash = '#/tournaments'; }], ['💸', 'My rewards', () => { location.hash = '#/rewards'; }],
       ['💘', 'Discover profile', () => { location.hash = '#/discover/edit'; }], ['📊', 'Leaderboard', () => { location.hash = '#/leaderboard'; }],
       ...(App.me.admin ? [['🛠️', 'Admin', () => { location.hash = '#/admin'; }]] : []), ['📜', 'Rules & terms', () => { location.hash = '#/terms'; }],

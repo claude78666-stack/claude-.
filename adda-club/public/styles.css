@@ -1432,3 +1432,52 @@ div.pf-note, .pf-note:not([data-note]) { cursor: default; }
 @keyframes rdHop { from { transform: translateY(14px) scale(.9); } }
 .rd-lane.done .rd-car, .rd-lane.curb .rd-car { opacity: .35; }
 @media (prefers-reduced-motion: reduce) { .rd-car { animation: none; left: 70%; } }
+
+/* ---------- Reels v2: Instagram layout ---------- */
+.ig-actions .ig-save { margin-left: auto; }
+.ig-actions .ig-save.saved svg, .reel-side button.saved svg { fill: currentColor; }
+.reels-top { position: sticky; top: 0; height: 0; z-index: 4; display: flex; justify-content: space-between; align-items: flex-start; padding: 0 10px; }
+.rt-btn { margin-top: 10px; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; background: none; border: 0; color: #fff; cursor: pointer; filter: drop-shadow(0 1px 4px rgba(0,0,0,.6)); }
+.rt-btn.ghost { pointer-events: none; }
+.rt-btn svg { width: 28px; height: 28px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; }
+.rt-tabs { display: flex; gap: 22px; margin-top: 14px; }
+.rt-tabs button { background: none; border: 0; padding: 2px 0; color: rgba(255,255,255,.62); font: inherit; font-size: 17px; font-weight: 800; cursor: pointer; display: flex; align-items: center; gap: 6px; text-shadow: 0 1px 6px rgba(0,0,0,.55); }
+.rt-tabs button.sel { color: #fff; }
+.rt-faces { display: inline-flex; }
+.rt-faces .pf-av.xs { width: 20px; height: 20px; font-size: 11px; box-shadow: 0 0 0 1.5px #000; }
+.rt-faces .pf-av.xs + .pf-av.xs { margin-left: -7px; }
+.reel-side { right: 6px; bottom: 76px; gap: 18px; }
+.reel-side button { min-width: 40px; }
+.reel-side svg { width: 28px; height: 28px; stroke-linecap: round; }
+.reel-side small { min-height: 0; font-size: 12.5px; }
+.reel-side small:empty { display: none; }
+.reel-info { right: 0; padding: 40px 64px 16px 12px; background: linear-gradient(transparent, rgba(0,0,0,.55)); }
+.reel-who { display: flex; align-items: center; gap: 10px; }
+.reel-user { display: flex; align-items: center; gap: 9px; color: #fff; min-width: 0; }
+.reel-user b { font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf-av.ring { width: 38px; height: 38px; padding: 2px; background: linear-gradient(45deg, #feda75, #fa7e1e, #d62976, #962fbf, #4f5bd5); }
+.pf-av.ring > img, .pf-av.ring > span { width: 100%; height: 100%; border-radius: 50%; border: 2px solid #000; background: #3d2a7a; display: flex; align-items: center; justify-content: center; font-size: 17px; object-fit: cover; }
+.reel-follow { background: none; border: 1.5px solid rgba(255,255,255,.85); color: #fff; border-radius: 9px; padding: 4px 12px; font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; flex: none; }
+.reel-follow.on { border-color: rgba(255,255,255,.4); color: rgba(255,255,255,.8); }
+.reel-cap { margin: 10px 0 0; font-size: 14px; line-height: 1.4; cursor: pointer; display: flex; gap: 4px; align-items: baseline; max-height: none; }
+.reel-cap span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.reel-more { flex: none; color: rgba(255,255,255,.75); font-weight: 700; }
+.rl-item.open .reel-cap { display: block; max-height: 40vh; overflow-y: auto; }
+.rl-item.open .reel-cap span { white-space: pre-wrap; }
+.rl-item.open .reel-more { display: none; }
+.rl-item.open .reel-info { background: linear-gradient(transparent, rgba(0,0,0,.8) 30%); }
+.reel-progress { height: 2px; background: rgba(255,255,255,.25); }
+#rl-list { display: contents; }
+.saved-page .pf-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.saved-page .pf-bar-btn { font-size: 22px; }
+@media (max-width: 760px) {
+  /* Reels go full screen like Instagram: no app bar, just the bottom tabs. */
+  body[data-route="reels"] .topbar { display: none; }
+  body[data-route="reels"] .layout { top: 0; }
+  body[data-route="reels"] .reels { height: calc(100dvh - 58px); margin: 0 -14px; }
+  body[data-route="reels"].reels-mode .view { padding: 0 14px; }
+}
+@media (min-width: 761px) {
+  /* Desktop: a phone-shaped 9:16 column in the middle, like Instagram on the web. */
+  .view > .reels { max-width: none; width: min(440px, calc((100dvh - var(--top) - 44px) * 9 / 16)); margin: 0 auto; }
+}
