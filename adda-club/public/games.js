@@ -1,5 +1,12 @@
 /* House games: free chips only. Each UI mounts into an element and returns a cleanup function. */
 const GameUIs = {};
+// Brand colour pair for each game's tile (Playmate palette).
+const GAME_COLORS = { crash: ['#ff3d8b', '#ff6a4d'], colors: ['#8b5cf6', '#ff3d8b'], teenpatti: ['#ff6a4d', '#ffb43d'], andarbahar: ['#f43f5e', '#fb923c'],
+  dragontiger: ['#ef4444', '#f59e0b'], blackjack: ['#6366f1', '#38bdf8'], hilo: ['#10b981', '#38bdf8'], jhandimunda: ['#f59e0b', '#facc15'],
+  sevenup: ['#ec4899', '#8b5cf6'], dice: ['#06b6d4', '#3b82f6'], keno: ['#8b5cf6', '#6366f1'], limbo: ['#14b8a6', '#22c55e'],
+  coinflip: ['#eab308', '#f97316'], mines: ['#475569', '#8b5cf6'], plinko: ['#d946ef', '#ec4899'], racers: ['#22c55e', '#06b6d4'],
+  wheel: ['#f97316', '#ec4899'], roulette: ['#dc2626', '#16a34a'], slots: ['#e11d48', '#f59e0b'], g2048: ['#38bdf8', '#8b5cf6'], math: ['#22c55e', '#38bdf8'], rooms: ['#ff3d8b', '#8b5cf6'] };
+const gameColors = (id) => { const [a, b] = GAME_COLORS[id] || ['#ff3d8b', '#ffb43d']; return `--c1:${a};--c2:${b}`; };
 const GAME_ICONS = { colors: '🎨', jhandimunda: '👑', hilo: '🔼', keno: '🔢', racers: '🏎️', crash: '🚀', teenpatti: '🃏', andarbahar: '🎴', dragontiger: '🐉', sevenup: '🎲', mines: '💣', blackjack: '♠️', roulette: '🎡', plinko: '🔻', dice: '🎯', limbo: '📈', coinflip: '🪙', wheel: '🎰', slots: '🍒', g2048: '🔢', math: '🧮' };
 
 function layout(controls, stage) {

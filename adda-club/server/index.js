@@ -11,6 +11,7 @@ const tourn = require('./tournaments');
 const { createCrash } = require('./crash');
 const { createColors } = require('./colors');
 const payouts = require('./payouts');
+const dating = require('./dating');
 
 const app = express();
 const server = http.createServer(app);
@@ -33,6 +34,7 @@ app.use(express.json({ limit: '2mb' }));
 // Simple per-IP rate limit for the API.
 const hits = new Map();
 app.use('/api', (req, res, next) => {
+  if (req.path.startsWith('/photos/')) return next(); // cached images
   const k = req.ip, now = Date.now();
   const h = hits.get(k) || { n: 0, t: now };
   if (now - h.t > 10000) { h.n = 0; h.t = now; }
@@ -207,6 +209,35 @@ app.post('/api/report', auth.requireUser, wrap((req) => {
   return { ok: true };
 }));
 
+// ---------- discover: swipe to find playmates / dates (18+) ----------
+const GAME_IDS = () => [...games.CATALOG.map((g) => g.id), 'g2048', 'math'];
+app.get('/api/dating/profile', auth.requireUser, wrap((req) => dating.myProfile(req.user.id)));
+app.put('/api/dating/profile', auth.requireUser, wrap((req) => dating.saveProfile(req.user, req.body || {}, GAME_IDS())));
+app.post('/api/dating/photos', auth.requireUser, wrap((req) => ({ photos: dating.addPhoto(req.user.id, req.body.image) })));
+app.delete('/api/dating/photos/:key', auth.requireUser, wrap((req) => ({ photos: dating.removePhoto(req.user.id, req.params.key) })));
+app.post('/api/dating/photos/:key/main', auth.requireUser, wrap((req) => ({ photos: dating.makeMain(req.user.id, req.params.key) })));
+app.get('/api/dating/deck', auth.requireUser, wrap((req) => dating.deck(req.user.id, String(req.query.mode || 'friends'), { online: new Set(online.keys()) })));
+app.post('/api/dating/swipe', auth.requireUser, wrap((req) => {
+  const { targetId, dir, mode } = req.body || {};
+  const r = dating.swipe(req.user.id, targetId, dir, mode);
+  if (dir === 'super') io.to('user:' + Number(targetId)).emit('dating:superlike');
+  if (r.match) {
+    const me = db.prepare('SELECT * FROM users WHERE id=?').get(req.user.id), other = db.prepare('SELECT * FROM users WHERE id=?').get(Number(targetId));
+    io.to('user:' + other.id).emit('match:new', { ...r.match, user: dating.card(me, dating.getProfile(me.id), other.id) });
+    r.match.user = dating.card(other, dating.getProfile(other.id), me.id);
+  }
+  return r;
+}));
+app.get('/api/dating/matches', auth.requireUser, wrap((req) => dating.matchesOf(req.user.id)));
+app.post('/api/dating/unmatch/:id', auth.requireUser, wrap((req) => dating.unmatch(req.user.id, req.params.id)));
+app.post('/api/block/:id', auth.requireUser, wrap((req) => dating.block(req.user.id, req.params.id)));
+// Profile photos are served by an unguessable key so <img> tags can load them.
+app.get('/api/photos/:key', (req, res) => {
+  const p = dating.photo(req.params.key);
+  if (!p) return res.status(404).end();
+  res.set({ 'Content-Type': p.mime, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' }).send(Buffer.from(p.data));
+});
+
 // ---------- house games (free chips) ----------
 app.get('/api/games', (req, res) => res.json({ games: games.CATALOG, plinko: games.PLINKO, wheel: games.WHEEL, slots: games.SLOTS,
   jhandi: { table: games.JHANDI, symbols: games.JHANDI_SYMBOLS }, keno: games.KENO, racers: games.RACERS }));
@@ -289,7 +320,7 @@ function canJoinChat(user, room) {
   if (/^game:[a-z0-9]+$/.test(room)) return true;
   if (/^party:[A-Z0-9]{6}$/.test(room)) return parties.has(room.slice(6)) && [...parties.get(room.slice(6)).values()].some((m) => m.userId === user.id);
   const dm = /^dm:(\d+)-(\d+)$/.exec(room);
-  if (dm) return Number(dm[1]) < Number(dm[2]) && (Number(dm[1]) === user.id || Number(dm[2]) === user.id);
+  if (dm) return Number(dm[1]) < Number(dm[2]) && (Number(dm[1]) === user.id || Number(dm[2]) === user.id) && !dating.isBlocked(Number(dm[1]), Number(dm[2]));
   if (/^tourn:\d+$/.test(room)) return !!db.prepare('SELECT 1 FROM entries WHERE tournament_id=? AND user_id=?').get(Number(room.slice(6)), user.id);
   return false;
 }
@@ -346,6 +377,8 @@ io.on('connection', (socket) => {
     lastMsg.set(userId, now);
     const t = clean(text, 500);
     if (!t) return ack(cb, { error: 'Empty' });
+    const dmPair = /^dm:(\d+)-(\d+)$/.exec(room);
+    if (dmPair && dating.isBlocked(Number(dmPair[1]), Number(dmPair[2]))) return ack(cb, { error: "You can't message this person" });
     const r = db.prepare('INSERT INTO messages (room, user_id, text, created_at) VALUES (?,?,?,?)').run(room, userId, t, now);
     const msg = msgOut({ id: Number(r.lastInsertRowid), room, text: t, created_at: now, user_id: userId, username: u.username, wallet: u.wallet, avatar: u.avatar, is_holder: u.is_holder });
     io.to('chat:' + room).emit('chat:message', msg);

@@ -1,4 +1,4 @@
-# Research: how similar sites work, and what Adda Club takes from them
+# Research: how similar sites work, and what Playmate takes from them
 
 Notes from looking at YONO-style apps, Stake.us, and the crypto casinos that have their own token
 (Shuffle and Rollbit). Also covers India's 2025 online gaming law, because most YONO players are in India.
@@ -11,9 +11,9 @@ YONO Slots, YONO Arcade and many more). They are mostly shared as APK downloads 
 than through app stores. Players deposit rupees, play, and withdraw. The apps grow through referral commissions and
 "invite and earn" bonuses.
 
-**Games they offer** (taken from public game lists), and what Adda Club has today:
+**Games they offer** (taken from public game lists), and what Playmate has today:
 
-| YONO game | In Adda Club |
+| YONO game | In Playmate |
 |---|---|
 | Teen Patti | ✅ Teen Patti (vs dealer) |
 | Andar Bahar | ✅ |
@@ -48,7 +48,7 @@ Sources: [zigya: all YONO games list](https://www.zigya.com/blog/all-yono-games-
   Stake.us has left some states.
 
 **Lesson for us:** a "free" currency that ends up in a paid bundle is the part regulators attack.
-Adda Club chips can never be bought, and there is no paid bundle.
+Playmate chips can never be bought, and there is no paid bundle.
 
 Sources: [Action Network: how Stake.us works](https://www.actionnetwork.com/sweepstakes-casinos/stake-us/how-it-works),
 [Action Network: legal states and regulation](https://www.actionnetwork.com/news/is-stake-us-casino-legit-safe-stake-us-legal-states-sweepstakes-casino-regulation-in-2026),
@@ -80,7 +80,7 @@ Sources: [CoinDesk](https://coindesk.com/markets/2023/08/09/rollbits-rlb-token-r
 - **E-sports and social games are allowed and promoted.** A social game must not involve a stake of any kind.
 - **Crypto counts.** Paying in a token you can sell is still a stake, and a token prize can still count as winnings.
 
-**What this means for Adda Club:**
+**What this means for Playmate:**
 
 - India is on the paid-tournament block list (`PAID_BLOCKED_COUNTRIES`).
 - Free cups take no entry fee in any form, so they stay outside the "stake" definition.
@@ -91,15 +91,15 @@ Sources: [India Code: the Act](https://www.indiacode.nic.in/bitstream/123456789/
 [Legal500: social gaming after the ban](https://www.legal500.com/developments/thought-leadership/indias-online-money-gaming-ban-how-social-gaming-gains-traction-but-doesnt-escape-regulation/),
 [Drishti IAS summary](https://www.drishtiias.com/daily-updates/daily-news-analysis/promotion-and-regulation-of-online-gaming-act)
 
-## 6. The model Adda Club uses
+## 6. The model Playmate uses
 
 Players get token prizes without anyone betting the token:
 
 | | Entry | Prize | Games |
 |---|---|---|---|
-| **Free $ADDA cups** (freerolls) | Free | $ADDA from the treasury, sent to the top 10 wallets | Any game, rotating |
+| **Free $MATE cups** (freerolls) | Free | $MATE from the treasury, sent to the top 10 wallets | Any game, rotating |
 | **Chip Sit & Go** | Free chips | Chips | Any game, 5 or 10 players |
-| **Skill cups** | Chips, or $ADDA where `PAID_MODE` is on and the region is allowed | Chips / $ADDA | 2048, Math Sprint (skill only) |
+| **Skill cups** | Chips, or $MATE where `PAID_MODE` is on and the region is allowed | Chips / $MATE | 2048, Math Sprint (skill only) |
 | **Solo play** | Free chips | Chips | All 19 house games |
 
 **Where the prize money comes from.** Fund the treasury from the pump.fun creator fees and a share of the token

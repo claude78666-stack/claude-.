@@ -3,15 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Adda Club</title>
-  <meta name="description" content="Hang out with friends: chat, video rooms, free games and skill tournaments.">
-  <meta name="theme-color" content="#120d24">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%B2%3C/text%3E%3C/svg%3E">
+  <title>Playmate</title>
+  <meta name="description" content="Playmate: play games with friends on video, chat, share your best moments and join free tournaments.">
+  <meta name="theme-color" content="#0e0a1f">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/plus-jakarta-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
   <header class="topbar">
-    <a class="logo" href="#/"><span class="logo-mark">🎲</span><span class="logo-text" id="app-name">Adda Club</span></a>
+    <a class="logo" href="#/"><img class="logo-mark" src="/logo.svg" alt="" width="34" height="34"><span class="logo-text" id="app-name">Playmate</span></a>
     <div class="top-right">
       <span class="online" id="online" title="People online">● 0 online</span>
       <div class="wallet-info hidden" id="wallet-info">
@@ -26,6 +27,8 @@
   <div class="layout">
     <nav class="sidenav" id="sidenav">
       <a href="#/" data-nav="home"><span>🏠</span><b>Home</b></a>
+      <a href="#/discover" data-nav="discover" class="nav-discover"><span>💘</span><b>Discover</b></a>
+      <a href="#/matches" data-nav="matches"><span>💬</span><b>Matches</b></a>
       <a href="#/feed" data-nav="feed"><span>📰</span><b>Feed</b></a>
       <a href="#/games" data-nav="games"><span>🎮</span><b>Games</b></a>
       <a href="#/tournaments" data-nav="tournaments"><span>🏆</span><b>Tournaments</b></a>
@@ -66,9 +69,9 @@
   <nav class="bottomnav">
     <a href="#/" data-nav="home">🏠<small>Home</small></a>
     <a href="#/feed" data-nav="feed">📰<small>Feed</small></a>
+    <a href="#/discover" data-nav="discover" class="bn-discover"><img src="/logo.svg" alt=""><small>Discover</small></a>
     <a href="#/games" data-nav="games">🎮<small>Games</small></a>
-    <a href="#/tournaments" data-nav="tournaments">🏆<small>Cups</small></a>
-    <a href="#/rooms" data-nav="rooms">📹<small>Rooms</small></a>
+    <a href="#/matches" data-nav="matches">💬<small>Matches</small></a>
   </nav>
 
   <div class="modal hidden" id="modal"><div class="modal-card" id="modal-card"></div></div>
@@ -80,5 +83,6 @@
   <script src="/games.js"></script>
   <script src="/skillgames.js"></script>
   <script src="/main.js"></script>
+  <script src="/discover.js"></script>
 </body>
 </html>

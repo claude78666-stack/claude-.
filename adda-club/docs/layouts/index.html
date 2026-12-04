@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Adda Club: phone and desktop layouts</title>
+<title>Playmate: phone and desktop layouts</title>
 <style>
-  :root { --bg: #0c0919; --card: #1a1433; --line: #33295c; --muted: #a99fcc; --accent: #ff8a00; }
+  :root { --bg: #0c0919; --card: #1a1433; --line: #33295c; --muted: #a99fcc; --accent: #ffb43d; }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: #f3efff; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   header { padding: 48px 40px 8px; max-width: 1500px; margin: auto; }
-  h1 { margin: 0; font-size: 36px; } h1 span { background: linear-gradient(135deg, #ff8a00, #ff3d7f); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  h1 { margin: 0; font-size: 36px; } h1 span { background: linear-gradient(135deg, #ff3d8b, #ff6a4d 55%, #ffb43d); -webkit-background-clip: text; background-clip: text; color: transparent; }
   header p { color: var(--muted); max-width: 820px; }
   section { max-width: 1500px; margin: 0 auto; padding: 24px 40px; }
   h2 { font-size: 22px; margin: 0 0 4px; } .sub { color: var(--muted); margin: 0 0 20px; }
@@ -32,18 +32,37 @@
 </head>
 <body>
 <header>
-  <h1><span>Adda Club</span>: how it looks</h1>
+  <h1><img src="../../public/logo.svg" alt="" style="width:40px;vertical-align:-6px;margin-right:8px"><span>Playmate</span>: how it looks</h1>
   <p>Real screenshots of the working build, on a phone (390 px wide, like most phones) and a desktop browser (1440 px).
      Same site, same code: the layout adapts. On phones the side menu becomes a bottom tab bar, the chat and video panel
      opens from the 💬 button, and the game board sits above the bet controls.</p>
 </header>
 
 <section>
+  <h2>💘 Discover: swipe, match, play together</h2>
+  <p class="sub">Tinder-style swiping to find playmates (friends to play with) or dates. 18+ only. Match → chat → jump on video and play.</p>
+  <div class="phones">
+    <figure><div class="phone"><div class="screen"><img src="img/m-discover.jpg" alt="Swipe"></div></div><figcaption>Swipe<small>Photos, age, city, shared games and interests</small></figcaption></figure>
+    <figure><div class="phone"><div class="screen"><img src="img/m-discover-nope.jpg" alt="Swipe left = pass"></div></div><figcaption>Swipe left = pass<small>LIKE / NOPE / SUPER stamps follow your finger</small></figcaption></figure>
+    <figure><div class="phone"><div class="screen"><img src="img/m-match.jpg" alt="It's a match!"></div></div><figcaption>It's a match!<small>Play together on video, or say hi</small></figcaption></figure>
+    <figure><div class="phone"><div class="screen"><img src="img/m-matches.jpg" alt="Matches"></div></div><figcaption>Matches<small>New matches, chats, who likes you, safety tips</small></figcaption></figure>
+    <figure><div class="phone"><div class="screen"><img src="img/m-discover-edit.jpg" alt="Dating profile"></div></div><figcaption>Dating profile<small>Up to 6 photos, looking for, favourite games</small></figcaption></figure>
+  </div>
+  <div class="desks" style="margin-top:32px">
+    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>playmate · Discover</span></div><img src="img/d-discover.jpg" alt="Discover (desktop)"><figcaption>Discover (desktop)<small>Keyboard: ← pass · → like · ↑ super like</small></figcaption></figure>
+    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>playmate · Discover</span></div><img src="img/d-discover-like.jpg" alt="Dragging right"><figcaption>Dragging right<small>The LIKE stamp fades in as you drag</small></figcaption></figure>
+    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>playmate · Match</span></div><img src="img/d-match.jpg" alt="It's a match!"><figcaption>It's a match!<small>Floating hearts, both photos, one tap to a video room</small></figcaption></figure>
+    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>playmate · Matches</span></div><img src="img/d-matches.jpg" alt="Matches"><figcaption>Matches<small>Chat opens in the side dock; 🎮 sends a room invite</small></figcaption></figure>
+    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>playmate · Discover profile</span></div><img src="img/d-discover-edit.jpg" alt="Profile editor"><figcaption>Profile editor<small>Playmates, Dating or Both · show me · age range</small></figcaption></figure>
+  </div>
+</section>
+
+<section>
   <h2>📱 Phone</h2>
-  <p class="sub">Bottom tabs: Home · Feed · Games · Cups · Rooms. Chat slides over everything and stays one tap away.</p>
+  <p class="sub">Bottom tabs: Home · Feed · Discover · Games · Matches. Chat slides over everything and stays one tap away.</p>
   <div class="phones">
     <figure><div class="phone"><div class="screen"><img src="img/m-home.jpg" alt="Home on phone"></div></div><figcaption>Home<small>Free token cups live now, popular games, daily chip bonus</small></figcaption></figure>
-    <figure><div class="phone"><div class="screen"><img src="img/m-tournaments.jpg" alt="Tournaments on phone"></div></div><figcaption>Cups<small>Free $ADDA cups · chip Sit &amp; Go · skill cups</small></figcaption></figure>
+    <figure><div class="phone"><div class="screen"><img src="img/m-tournaments.jpg" alt="Tournaments on phone"></div></div><figcaption>Cups<small>Free $MATE cups · chip Sit &amp; Go · skill cups</small></figcaption></figure>
     <figure><div class="phone"><div class="screen"><img src="img/m-cup.jpg" alt="Playing a cup on phone"></div></div><figcaption>Playing a free cup<small>Stack, rounds left, place, prize pool, timer</small></figcaption></figure>
     <figure><div class="phone"><div class="screen"><img src="img/m-games.jpg" alt="Games on phone"></div></div><figcaption>Games<small>Live rounds, cards, dice &amp; numbers, arcade</small></figcaption></figure>
     <figure><div class="phone"><div class="screen"><img src="img/m-teenpatti.jpg" alt="Teen Patti on phone"></div></div><figcaption>Teen Patti<small>Board on top, bet controls below</small></figcaption></figure>
@@ -57,19 +76,19 @@
   <h2>🖥️ Desktop</h2>
   <p class="sub">Three columns: menu · page · chat and video dock. The dock stays open while you move between games.</p>
   <div class="desks">
-    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>addaclub · Home</span></div><img src="img/d-home.jpg" alt="Desktop home"><figcaption>Home</figcaption></figure>
-    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>addaclub · Tournaments</span></div><img src="img/d-tournaments.jpg" alt="Desktop tournaments"><figcaption>Tournaments<small>Free cups pay the top 10 in $ADDA straight to their wallets</small></figcaption></figure>
-    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>addaclub · Free cup</span></div><img src="img/d-cup.jpg" alt="Desktop cup"><figcaption>Playing a free cup<small>Live leaderboard on the right, cup chat in the dock</small></figcaption></figure>
-    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>addaclub · Teen Patti + video room</span></div><img src="img/d-room-game.jpg" alt="Desktop video room"><figcaption>Video room while playing<small>Friends on camera, each playing a different game</small></figcaption></figure>
-    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>addaclub · Games</span></div><img src="img/d-games.jpg" alt="Desktop games"><figcaption>Games</figcaption></figure>
-    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>addaclub · Color Rush</span></div><img src="img/d-colors.jpg" alt="Desktop color rush"><figcaption>Color Rush<small>Every game page lists its own tournaments underneath</small></figcaption></figure>
-    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>addaclub · Jhandi Munda</span></div><img src="img/d-jhandimunda.jpg" alt="Desktop jhandi munda"><figcaption>Jhandi Munda</figcaption></figure>
-    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>addaclub · Lucky Racers</span></div><img src="img/d-racers.jpg" alt="Desktop racers"><figcaption>Lucky Racers</figcaption></figure>
-    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>addaclub · Keno</span></div><img src="img/d-keno.jpg" alt="Desktop keno"><figcaption>Keno</figcaption></figure>
-    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>addaclub · Hi-Lo</span></div><img src="img/d-hilo.jpg" alt="Desktop hilo"><figcaption>Hi-Lo</figcaption></figure>
-    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>addaclub · Feed</span></div><img src="img/d-feed.jpg" alt="Desktop feed"><figcaption>Feed</figcaption></figure>
-    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>addaclub · Rewards</span></div><img src="img/d-rewards.jpg" alt="Desktop rewards"><figcaption>My rewards<small>Every token prize with its status and on-chain link</small></figcaption></figure>
-    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>addaclub · Admin</span></div><img src="img/d-admin.jpg" alt="Desktop admin"><figcaption>Admin<small>Treasury balance, payout approvals, reports</small></figcaption></figure>
+    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>playmate · Home</span></div><img src="img/d-home.jpg" alt="Desktop home"><figcaption>Home</figcaption></figure>
+    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>playmate · Tournaments</span></div><img src="img/d-tournaments.jpg" alt="Desktop tournaments"><figcaption>Tournaments<small>Free cups pay the top 10 in $MATE straight to their wallets</small></figcaption></figure>
+    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>playmate · Free cup</span></div><img src="img/d-cup.jpg" alt="Desktop cup"><figcaption>Playing a free cup<small>Live leaderboard on the right, cup chat in the dock</small></figcaption></figure>
+    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>playmate · Teen Patti + video room</span></div><img src="img/d-room-game.jpg" alt="Desktop video room"><figcaption>Video room while playing<small>Friends on camera, each playing a different game</small></figcaption></figure>
+    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>playmate · Games</span></div><img src="img/d-games.jpg" alt="Desktop games"><figcaption>Games</figcaption></figure>
+    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>playmate · Color Rush</span></div><img src="img/d-colors.jpg" alt="Desktop color rush"><figcaption>Color Rush<small>Every game page lists its own tournaments underneath</small></figcaption></figure>
+    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>playmate · Jhandi Munda</span></div><img src="img/d-jhandimunda.jpg" alt="Desktop jhandi munda"><figcaption>Jhandi Munda</figcaption></figure>
+    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>playmate · Lucky Racers</span></div><img src="img/d-racers.jpg" alt="Desktop racers"><figcaption>Lucky Racers</figcaption></figure>
+    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>playmate · Keno</span></div><img src="img/d-keno.jpg" alt="Desktop keno"><figcaption>Keno</figcaption></figure>
+    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>playmate · Hi-Lo</span></div><img src="img/d-hilo.jpg" alt="Desktop hilo"><figcaption>Hi-Lo</figcaption></figure>
+    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>playmate · Feed</span></div><img src="img/d-feed.jpg" alt="Desktop feed"><figcaption>Feed</figcaption></figure>
+    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>playmate · Rewards</span></div><img src="img/d-rewards.jpg" alt="Desktop rewards"><figcaption>My rewards<small>Every token prize with its status and on-chain link</small></figcaption></figure>
+    <figure class="laptop"><div class="bar"><i></i><i></i><i></i><span>playmate · Admin</span></div><img src="img/d-admin.jpg" alt="Desktop admin"><figcaption>Admin<small>Treasury balance, payout approvals, reports</small></figcaption></figure>
   </div>
 </section>
 
@@ -77,13 +96,14 @@
   <h2>🗺️ Site map</h2>
   <div class="map">
     <div class="box"><b>Home</b><br>Hero · live free cups · popular games · skill cups · party rooms · daily bonus</div>
+    <div class="box"><b>Discover (18+)</b><br>Swipe cards · like / pass / super like · matches · chat · invite to a video room · block / report · Playmates or Dating</div>
     <div class="box"><b>Feed</b><br>For you / Following · post text and photos · like · comment · share a win · report</div>
     <div class="box"><b>Games (20)</b><br>Live: Rocket, Color Rush · Cards: Teen Patti, Andar Bahar, Dragon Tiger, Blackjack, Hi-Lo · Dice &amp; numbers: Jhandi Munda, 7 Up 7 Down, Dice, Keno, Limbo, Coin Flip · Arcade: Mines, Plinko, Lucky Racers, Wheel, Roulette, Slots · Skill: 2048, Math Sprint</div>
-    <div class="box"><b>Tournaments</b><br>Free $ADDA cups (free entry, token prizes to wallet) · Chip Sit &amp; Go for every game · Skill cups</div>
+    <div class="box"><b>Tournaments</b><br>Free $MATE cups (free entry, token prizes to wallet) · Chip Sit &amp; Go for every game · Skill cups</div>
     <div class="box"><b>Rooms</b><br>Video + voice for up to 6 friends · invite link · see what each friend is playing</div>
     <div class="box"><b>Profile</b><br>Avatar, bio, followers, cup wins · message · follow · rewards · admin</div>
   </div>
 </section>
-<footer>Screenshots from the Adda Club build using demo accounts. Chips are free and have no cash value.</footer>
+<footer>Screenshots from the Playmate build using demo accounts. Profile pictures are illustrations, not real people. Chips are free and have no cash value.</footer>
 </body>
 </html>

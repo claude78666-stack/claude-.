@@ -17,7 +17,7 @@ function cardHtml(c, mini) {
 
 const App = {
   cfg: null, me: null, socket: null, gameMeta: null,
-  token: localStorage.getItem('adda_token'),
+  token: localStorage.getItem('pm_token'),
   cleanup: null,
 };
 
@@ -89,7 +89,7 @@ async function loginWith(provider) {
   afterLogin(out);
 }
 function afterLogin({ token, me }) {
-  App.token = token; localStorage.setItem('adda_token', token);
+  App.token = token; localStorage.setItem('pm_token', token);
   setMe(me); closeModal(); connectSocket(); toast(`Welcome, ${me.username}!`, 'ok');
   if (!me.hasUsername) editProfileModal(true);
   window.route && window.route();
@@ -116,7 +116,7 @@ function connectModal() {
 async function logout(silent) {
   if (!silent) await api('/auth/logout', { method: 'POST' }).catch(() => {});
   Party.leave();
-  App.token = null; localStorage.removeItem('adda_token');
+  App.token = null; localStorage.removeItem('pm_token');
   App.socket?.disconnect(); App.socket = null;
   setMe(null); Chat.reset();
   window.route && window.route();
@@ -164,6 +164,8 @@ function connectSocket() {
     const msg = r.prize ? `🏆 You finished #${r.rank} and won ${fmt(r.prize)} ${r.unit}!` : `Cup #${r.id} finished: you placed #${r.rank}`;
     toast(msg, r.prize ? 'ok' : ''); refreshMe(); window.onTournamentsUpdate && window.onTournamentsUpdate();
   });
+  s.on('match:new', (m) => window.matchOverlay && window.matchOverlay(m));
+  s.on('dating:superlike', () => toast('★ Someone super liked you! Open Discover to find them', 'ok'));
   s.on('payout:sent', ({ amount }) => toast(`💸 ${fmt(amount)} $${App.cfg.tokenSymbol} sent to your wallet`, 'ok'));
   Party.bind(s);
 }
@@ -232,7 +234,7 @@ $('#chat-form').onsubmit = (e) => {
 function setDock(open) {
   $('.layout').classList.toggle('dock-closed', !open);
   $('#chat-fab').classList.toggle('hidden', open);
-  localStorage.setItem('adda_dock', open ? '1' : '0');
+  localStorage.setItem('pm_dock', open ? '1' : '0');
 }
 $('#dock-toggle').onclick = () => setDock(false);
 $('#chat-fab').onclick = () => setDock(true);
@@ -274,9 +276,9 @@ const Party = {
       } catch (e) { console.warn('rtc', e); }
     });
   },
-  async create() { this.emitJoin('party:create'); },
+  async create(done) { this.emitJoin('party:create', undefined, done); },
   async join(code) { this.emitJoin('party:join', code); },
-  async emitJoin(ev, code) {
+  async emitJoin(ev, code, done) {
     if (!App.socket) return toast('Connect your wallet first', 'err');
     if (!this.stream) {
       try { this.stream = await navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240, facingMode: 'user' }, audio: { echoCancellation: true, noiseSuppression: true } }); }
@@ -297,6 +299,7 @@ const Party = {
       for (const p of r.peers) this.makePeer(p.socketId, true);
       this.status(window.currentGameName || '');
       window.route && window.route();
+      done && done(r.code);
     });
   },
   makePeer(id, initiator) {

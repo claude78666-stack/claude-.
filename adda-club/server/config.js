@@ -3,8 +3,8 @@ const list = (v, d) => (v || d).split(',').map((s) => s.trim().toUpperCase()).fi
 
 module.exports = {
   port: Number(process.env.PORT || 3000),
-  appName: process.env.APP_NAME || 'Adda Club',
-  tokenSymbol: process.env.TOKEN_SYMBOL || 'ADDA',
+  appName: process.env.APP_NAME || 'Playmate',
+  tokenSymbol: process.env.TOKEN_SYMBOL || 'MATE',
   tokenMint: process.env.TOKEN_MINT || '',            // your pump.fun token's mint address
   solanaRpc: process.env.SOLANA_RPC_URL || '',        // e.g. a Helius RPC URL; used for the holder badge
   holderMin: Number(process.env.HOLDER_MIN || 1),     // tokens needed for the holder badge

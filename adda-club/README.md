@@ -1,7 +1,7 @@
-# Adda Club
+# Playmate ❤️
 
 A social games platform: Solana wallet login, Instagram-style feed, chat, video party rooms,
-19 free-chip house games (the YONO-style lineup), tournaments for every game, and **free $ADDA cups** that send
+19 free-chip house games (the YONO-style lineup), tournaments for every game, and **free $MATE cups** that send
 token prizes straight to winners' wallets.
 
 - Phone and desktop screenshots: [`docs/layouts/index.html`](docs/layouts/index.html) (or `docs/layouts/board.png`)
@@ -24,11 +24,12 @@ npm test                         # payout (RTP) simulation + game logic tests
 |---|---|
 | Login | Phantom / Solflare / Backpack. User signs a free message; server verifies the signature. No keys or funds touch the server. |
 | Holder badge | If `TOKEN_MINT` + `SOLANA_RPC_URL` are set, wallets holding ≥ `HOLDER_MIN` tokens get a "holder" badge. |
+| Discover (18+) | Tinder-style swiping to find **Playmates** (friends to play with) or **Dating**. Up to 6 photos, favourite games, interests, a one-line prompt. Drag or use ✕ ★ ❤ (keys ← ↑ →). Mutual like = "It's a match!" with one tap to chat or open a video room together. Shared games ranked first, "likes you" counter, 100 likes / 3 super likes a day, block (both ways), report, hide from Discover. Birth date checked on the server and locked once set; only age is shown. |
 | Feed | Posts with photos, likes, comments, follow, "For you" / "Following", share a win (with its fairness proof), report, delete. |
 | Chat | Global lobby, a room per game, tournament rooms, direct messages, big-win announcements, rate limit, word filter. |
 | Party rooms | Video + voice for up to 6 friends (WebRTC). The call stays docked while everyone moves between games, and shows what each person is playing. |
 | House games (free chips) | Live rounds: Rocket (crash), Color Rush (30 s color/number rounds). Cards: Teen Patti, Andar Bahar, Dragon Tiger, Blackjack, Hi-Lo. Dice & numbers: Jhandi Munda, 7 Up 7 Down, Dice, Keno, Limbo, Coin Flip. Arcade: Mines, Plinko, Lucky Racers, Lucky Wheel, Roulette, Slots. 94–99% RTP, all provably fair. |
-| Free $ADDA cups | Free to enter. Always `FREEROLL_CONCURRENT` cups running, rotating through the games. Everyone gets the same chip stack and number of rounds; when the timer ends the top 10 stacks split `FREEROLL_PRIZE` tokens, paid on-chain from the treasury. |
+| Free $MATE cups | Free to enter. Always `FREEROLL_CONCURRENT` cups running, rotating through the games. Everyone gets the same chip stack and number of rounds; when the timer ends the top 10 stacks split `FREEROLL_PRIZE` tokens, paid on-chain from the treasury. |
 | Chip Sit & Go | Every game has 5- and 10-player chip cups (30 rounds, same stack, bet limits). Top places win chips. |
 | Skill tournaments | 2048 Speed Run and Math Sprint. Lobbies of 5 / 10 / 20, one timed attempt each, the server replays every run to check the score, top places split the pool, platform keeps `PLATFORM_FEE_PCT`. |
 | Rewards & admin | "My rewards" lists every token prize with status and explorer link. Admin page: treasury balance, approve/reject payouts, reports, bans. |
@@ -66,6 +67,7 @@ Before switching `PAID_MODE` on you need: a lawyer's sign-off on skill-gaming ru
 - **TURN server** for video (`ICE_SERVERS`). Without one, roughly 10–20% of users on strict networks can't connect video. Use coturn, Twilio, or switch to LiveKit for larger rooms.
 - Server-authoritative 2048 moves and bot detection for high-stakes tournaments (today the client knows the tile seed).
 - Postgres + Redis instead of SQLite when you scale past one server.
+- Discover before launch: photo moderation (e.g. an image-safety API), ID/selfie verification badge, location by distance instead of free-text city.
 - Push notifications, stories, image hosting on R2/S3 instead of data URLs.
 
 ## Configuration
@@ -73,7 +75,7 @@ Before switching `PAID_MODE` on you need: a lawyer's sign-off on skill-gaming ru
 | Variable | Default | Meaning |
 |---|---|---|
 | `PORT` | 3000 | |
-| `APP_NAME` / `TOKEN_SYMBOL` | Adda Club / ADDA | Branding |
+| `APP_NAME` / `TOKEN_SYMBOL` | Playmate / MATE | Branding: change these to rename the site and token |
 | `TOKEN_MINT` | – | Your pump.fun token's mint address |
 | `SOLANA_RPC_URL` | – | RPC used for the holder badge (e.g. Helius) |
 | `HOLDER_MIN` | 1 | Tokens needed for the badge |
@@ -81,7 +83,7 @@ Before switching `PAID_MODE` on you need: a lawyer's sign-off on skill-gaming ru
 | `PAID_MODE` | false | Enables token tournaments (see above) |
 | `PAID_BLOCKED_COUNTRIES` | IN, some US states, … | Regions where token tournaments are refused |
 | `PLATFORM_FEE_PCT` | 10 | Cut of each tournament pool |
-| `FREEROLL_CONCURRENT` | 3 | Free $ADDA cups running at once |
+| `FREEROLL_CONCURRENT` | 3 | Free $MATE cups running at once |
 | `FREEROLL_MINUTES` / `FREEROLL_ROUNDS` | 60 / 50 | Length of a free cup / rounds per player |
 | `FREEROLL_PRIZE` | 10000 | Tokens per free cup, split 30/20/12/8/6/5/5/5/5/4 % |
 | `FREEROLL_MAX_PLAYERS` | 1000 | |
@@ -94,7 +96,7 @@ Before switching `PAID_MODE` on you need: a lawyer's sign-off on skill-gaming ru
 | `EXPLORER_TX_URL` | https://solscan.io/tx/ | Link prefix for transactions |
 | `ICE_SERVERS` | Google STUN | JSON array of WebRTC ICE servers (add TURN) |
 | `BLOCKED_WORDS` | – | Comma-separated words masked in chat/posts |
-| `DB_FILE` | data/adda.db | SQLite file |
+| `DB_FILE` | data/playmate.db | SQLite file |
 | `DEMO_LOGIN` | false | Wallet-free test login |
 
 ## Provably fair
@@ -107,9 +109,9 @@ Rocket and Color Rush publish each round's hash before betting and reveals the s
 ## Layout
 
 ```
-server/   index.js (API + realtime), auth.js, games.js, crash.js, colors.js, tournaments.js, payouts.js, fair.js, db.js, config.js
+server/   index.js (API + realtime), auth.js, dating.js, games.js, crash.js, colors.js, tournaments.js, payouts.js, fair.js, db.js, config.js
 shared/   skill.js: 2048 + Math Sprint engines, used by browser and server
-public/   index.html, styles.css, app.js (login, chat, video), games.js, skillgames.js, main.js (pages)
-test/     games.test.js (RTP + game logic), tournaments.test.js (free cups, payouts eligibility)
-docs/     layouts/ (phone + desktop screenshots), research.md
+public/   index.html, styles.css, logo.svg, fonts/, app.js (login, chat, video), games.js, skillgames.js, main.js (pages), discover.js (swipe & match)
+test/     games.test.js (RTP + game logic), tournaments.test.js (free cups, payouts eligibility), dating.test.js (18+, matching, blocks)
+docs/     layouts/ (phone + desktop screenshots), brand/ (logo + colours), research.md
 ```

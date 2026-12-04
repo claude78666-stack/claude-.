@@ -15,6 +15,7 @@ async function route() {
   window.currentGameName = '';
   for (const room of [...Chat.rooms.keys()]) if (room.startsWith('game:') || room.startsWith('tourn:')) Chat.close(room);
   const [name, ...args] = location.hash.replace(/^#\/?/, '').split('/');
+  document.body.dataset.route = name || 'home';
   $$('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === (name || 'home') || (name === 'game' && a.dataset.nav === 'games') || (name === 'u' && a.dataset.nav === 'me')));
   view.scrollTop = 0;
   try { await (routes[name] || home)(...args); } catch (e) { view.innerHTML = `<div class="card">${esc(e.message)}</div>`; }
@@ -34,18 +35,19 @@ async function home() {
   }
   view.innerHTML = `<div>
     <section class="hero">
-      <h1>Hang out. Play. Win bragging rights.</h1>
-      <p>Video-call your friends while you play, chat with everyone, post your best moments, and climb skill tournaments.</p>
-      <div class="row">${App.me ? `<a class="btn primary" href="#/rooms">📹 Start a room</a>${bonus}` : `<button class="btn primary" data-action="connect">Connect wallet</button><a class="btn" href="#/games">Browse games</a>`}</div>
+      <span class="eyebrow">❤️ Games are better together</span>
+      <h1>Play with your people.</h1>
+      <p>Jump on video with friends, play 20+ games together, chat with everyone and win free $${esc(App.cfg.tokenSymbol)} tournaments.</p>
+      <div class="row">${App.me ? `<a class="btn primary" href="#/discover">💘 Find a playmate</a><a class="btn" href="#/rooms">📹 Start a room</a>${bonus}` : `<button class="btn primary" data-action="connect">Connect wallet</button><a class="btn" href="#/games">Browse games</a>`}</div>
     </section>
     <div id="free-cups"></div>
     <div class="section-title"><h2>🔥 Popular games</h2><a class="muted" href="#/games">All games →</a></div>
     <div class="grid">${meta.games.filter((g) => hot.includes(g.id)).map(gameCard).join('')}</div>
     <div class="section-title"><h2>🏆 Skill tournaments</h2><a class="muted" href="#/tournaments">See all →</a></div>
     <div class="grid">
-      <a class="card game-card" href="#/tournaments"><span class="badge skill">skill</span><div class="icon">🔢</div><h3>2048 Speed Run</h3><p>5, 10 or 20 players. Same tiles for everyone. Best score takes the pool.</p></a>
-      <a class="card game-card" href="#/tournaments"><span class="badge skill">skill</span><div class="icon">🧮</div><h3>Math Sprint</h3><p>60 seconds of mental maths. Fastest brain wins.</p></a>
-      <a class="card game-card" href="#/rooms"><span class="badge hot">new</span><div class="icon">📹</div><h3>Party rooms</h3><p>Up to 6 friends on video. Your call stays open while you move between games.</p></a>
+      <a class="card game-card" style="${gameColors('g2048')}" href="#/tournaments"><span class="badge skill">skill</span><div class="icon">🔢</div><h3>2048 Speed Run</h3><p>5, 10 or 20 players. Same tiles for everyone. Best score takes the pool.</p></a>
+      <a class="card game-card" style="${gameColors('math')}" href="#/tournaments"><span class="badge skill">skill</span><div class="icon">🧮</div><h3>Math Sprint</h3><p>60 seconds of mental maths. Fastest brain wins.</p></a>
+      <a class="card game-card" style="${gameColors('rooms')}" href="#/rooms"><span class="badge hot">new</span><div class="icon">📹</div><h3>Party rooms</h3><p>Up to 6 friends on video. Your call stays open while you move between games.</p></a>
     </div>
     ${disclaimer()}</div>`;
   if (App.me) api('/tournaments').then(({ list }) => {
@@ -58,7 +60,7 @@ async function home() {
   const b = $('#bonus'); if (b) b.onclick = guard(async () => { setMe(await api('/bonus', { method: 'POST' })); toast('+5,000 chips 🎁', 'ok'); home(); });
 }
 function gameCard(g) {
-  return `<a class="card game-card" href="#/game/${g.id}">${g.type === 'live' ? '<span class="badge hot">live</span>' : `<span class="badge">${g.rtp}% RTP</span>`}
+  return `<a class="card game-card" style="${gameColors(g.id)}" href="#/game/${g.id}">${g.type === 'live' ? '<span class="badge hot live">live</span>' : `<span class="badge">${g.rtp}% RTP</span>`}
     <div class="icon">${GAME_ICONS[g.id]}</div><h3>${esc(g.name)}</h3><p>${esc(g.desc)}</p></a>`;
 }
 
@@ -75,8 +77,8 @@ function gamesPage() {
     <p class="note">Play any game solo with <b>free chips</b>, or enter it as a <a href="#/tournaments"><b>tournament</b></a>: free $${esc(App.cfg.tokenSymbol)} cups and chip Sit &amp; Go lobbies run for every game. RTP = how much of every bet comes back on average. Every result is provably fair.</p>
     ${GAME_GROUPS.map(([title, ids]) => `<div class="section-title"><h2>${title}</h2></div><div class="grid">${by(ids)}</div>`).join('')}
     <div class="section-title"><h2>Skill games</h2></div><div class="grid">
-      <a class="card game-card" href="#/practice/g2048"><span class="badge skill">skill</span><div class="icon">🔢</div><h3>2048 Speed Run</h3><p>Practise free, then enter a tournament.</p></a>
-      <a class="card game-card" href="#/practice/math"><span class="badge skill">skill</span><div class="icon">🧮</div><h3>Math Sprint</h3><p>Practise free, then enter a tournament.</p></a></div>
+      <a class="card game-card" style="${gameColors('g2048')}" href="#/practice/g2048"><span class="badge skill">skill</span><div class="icon">🔢</div><h3>2048 Speed Run</h3><p>Practise free, then enter a tournament.</p></a>
+      <a class="card game-card" style="${gameColors('math')}" href="#/practice/math"><span class="badge skill">skill</span><div class="icon">🧮</div><h3>Math Sprint</h3><p>Practise free, then enter a tournament.</p></a></div>
     <p class="note" style="margin-top:20px">Coming next: multiplayer Rummy, Ludo, Carrom and Teen Patti tables.</p>
     ${disclaimer()}</div>`;
 }
@@ -357,7 +359,7 @@ async function profile(id) {
       <div style="flex:1"><h1 style="margin-bottom:2px">${esc(u.username)} ${u.holder ? '<span class="badge holder">holder</span>' : ''}</h1><div class="muted" style="font-size:13px">${esc(u.wallet)}</div>
       <p>${esc(u.bio) || '<span class="muted">No bio yet</span>'}</p>
       <div class="row" style="font-size:14px"><span><b>${u.followers}</b> followers</span><span><b>${u.following}</b> following</span><span><b>${u.stats.tournamentWins}</b> cup wins</span><span><b>${fmt(u.stats.plays)}</b> games</span></div></div></div>
-      <div class="row" style="margin-top:12px">${mine ? `<button class="btn" id="edit">Edit profile</button><a class="btn" href="#/rewards">💸 Rewards</a>${App.me.admin ? '<a class="btn" href="#/admin">🛠️ Admin</a>' : ''}<button class="btn ghost" data-action="logout">Log out</button>` : `<button class="btn ${u.isFollowing ? '' : 'primary'}" id="follow">${u.isFollowing ? 'Following ✓' : 'Follow'}</button><button class="btn" id="dm">💬 Message</button><button class="btn ghost" id="rep">⚑ Report</button>`}</div></div>
+      <div class="row" style="margin-top:12px">${mine ? `<button class="btn" id="edit">Edit profile</button><a class="btn" href="#/rewards">💸 Rewards</a>${App.me.admin ? '<a class="btn" href="#/admin">🛠️ Admin</a>' : ''}<button class="btn ghost" data-action="logout">Log out</button>` : `<button class="btn ${u.isFollowing ? '' : 'primary'}" id="follow">${u.isFollowing ? 'Following ✓' : 'Follow'}</button><button class="btn" id="dm">💬 Message</button><button class="btn ghost" id="rep">⚑ Report</button><button class="btn ghost" id="blk">🚫 Block</button>`}</div></div>
     <h2 style="margin-top:20px">Posts</h2><div id="posts" class="stack">${u.posts.map(postHtml).join('') || '<p class="muted">No posts yet.</p>'}</div></div>`;
   wirePosts($('#posts'));
   if (mine) $('#edit').onclick = () => editProfileModal();
@@ -365,6 +367,7 @@ async function profile(id) {
     $('#follow').onclick = guard(async () => { await api(`/users/${u.id}/follow`, { method: 'POST' }); profile(id); });
     $('#dm').onclick = () => openDM(u);
     $('#rep').onclick = () => reportModal('user', u.id);
+    $('#blk').onclick = guard(async () => { if (!confirm(`Block ${u.username}? You won't see or message each other.`)) return; await api('/block/' + u.id, { method: 'POST' }); toast('Blocked', 'ok'); location.hash = '#/'; });
   }
 }
 
@@ -372,7 +375,7 @@ async function profile(id) {
 (async function boot() {
   [App.cfg, App.gameMeta] = await Promise.all([api('/config'), api('/games')]);
   document.title = App.cfg.appName; $('#app-name').textContent = App.cfg.appName;
-  setDock(localStorage.getItem('adda_dock') !== '0' && innerWidth > 760);
+  setDock(localStorage.getItem('pm_dock') !== '0' && innerWidth > 760);
   if (App.token) { try { setMe(await api('/me')); connectSocket(); } catch { /* token expired */ } }
   Chat.render();
   route();
