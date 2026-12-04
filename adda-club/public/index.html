@@ -7,12 +7,27 @@
   <meta name="description" content="Playmate: play games with friends on video, chat, share your best moments and join free tournaments.">
   <meta name="theme-color" content="#0e0a1f">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-title" content="Playmate">
+  <meta property="og:title" content="Playmate: play with your people">
+  <meta property="og:description" content="Video party rooms, 25 games, free tournaments and swipe-to-match. Log in with your Solana wallet.">
+  <meta property="og:image" content="/icons/og.png">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="preload" href="/fonts/plus-jakarta-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/styles.css">
 </head>
-<body>
+<body class="guest">
   <header class="topbar">
     <a class="logo" href="#/"><img class="logo-mark" src="/logo.svg" alt="" width="34" height="34"><span class="logo-text" id="app-name">Playmate</span></a>
+    <nav class="topnav" id="topnav">
+      <a href="#/discover" data-nav="discover">💘 Discover</a>
+      <a href="#/games" data-nav="games">Games</a>
+      <a href="#/tournaments" data-nav="tournaments">Tournaments</a>
+      <a href="#/rooms" data-nav="rooms">Rooms</a>
+      <a href="#/feed" data-nav="feed">Feed</a>
+      <a href="#/matches" data-nav="matches">Matches</a>
+      <a href="#/leaderboard" data-nav="leaderboard">Leaders</a>
+    </nav>
     <div class="top-right">
       <span class="online" id="online" title="People online">● 0 online</span>
       <div class="wallet-info hidden" id="wallet-info">
@@ -84,5 +99,6 @@
   <script src="/skillgames.js"></script>
   <script src="/main.js"></script>
   <script src="/discover.js"></script>
+  <script src="/stories.js"></script>
 </body>
 </html>

@@ -20,8 +20,15 @@ test('free cup pays tokens to eligible finishers only', () => {
   tourn.list(0);
   const t = db.prepare("SELECT * FROM tournaments WHERE kind='freeroll' AND status='live'").get();
   assert.equal(t.entry_fee, 0);
-  const players = [user('old1'), user('old2'), user('newbie', { ageH: 1 }), user('demo', { demo: true }), user('quitter')];
-  for (const u of players) tourn.join(u, t.id, {});
+  // Throwaway accounts can't even take a seat (so they can't fill the cup).
+  assert.throws(() => tourn.join(user('newbie', { ageH: 1 }), t.id, {}), /at least 24h old/);
+  assert.throws(() => tourn.join(user('demo', { demo: true }), t.id, {}), /real wallet/);
+  const players = [user('old1'), user('old2'), user('old3'), user('old4'), user('quitter')];
+  for (const u of players) tourn.join(u, t.id, { ip: '203.0.113.' + u.id });
+  // old3 gets banned and old4 already won 3 cups today: both still rank but are not paid
+  db.prepare('UPDATE users SET banned=1 WHERE id=?').run(players[2].id);
+  for (let i = 0; i < 3; i++) db.prepare("INSERT INTO payouts (user_id, wallet, amount, reason, ref, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)")
+    .run(players[3].id, players[3].wallet, 1, 'freeroll_prize', 'x', 'sent', Date.now(), Date.now());
   // everyone except "quitter" plays all rounds
   for (const u of players.slice(0, 4)) {
     for (let i = 0; i < t.rounds; i++) {
@@ -34,7 +41,7 @@ test('free cup pays tokens to eligible finishers only', () => {
   tourn.settleDue();
   const pays = db.prepare('SELECT p.*, u.username FROM payouts p JOIN users u ON u.id=p.user_id WHERE ref=?').all(String(t.id));
   const names = pays.map((p) => p.username).sort();
-  assert.deepEqual(names, ['old1', 'old2'], 'only old real-wallet finishers are paid');
+  assert.deepEqual(names, ['old1', 'old2'], 'banned and over-the-daily-cap players are not paid');
   assert.ok(pays.every((p) => p.status === 'approved' || p.status === 'pending'));
   const total = pays.reduce((a, p) => a + p.amount, 0);
   assert.ok(total <= t.prize_amount);

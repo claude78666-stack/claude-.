@@ -9,7 +9,10 @@ module.exports = {
   solanaRpc: process.env.SOLANA_RPC_URL || '',        // e.g. a Helius RPC URL; used for the holder badge
   holderMin: Number(process.env.HOLDER_MIN || 1),     // tokens needed for the holder badge
   demoLogin: process.env.DEMO_LOGIN === 'true',       // lets you log in without a wallet (dev only)
-  admins: list(process.env.ADMIN_WALLETS, '').map((s) => s), // comma-separated wallet addresses
+  admins: (process.env.ADMIN_WALLETS || '').split(',').map((s) => s.trim()).filter(Boolean), // comma-separated wallet addresses (exact, case-sensitive)
+  publicUrl: (process.env.PUBLIC_URL || '').replace(/\/+$/, ''), // e.g. https://playmate.fun. Locks the login message to your domain.
+  trustProxy: process.env.TRUST_PROXY || 'loopback, linklocal, uniquelocal', // which proxies may set X-Forwarded-For
+  cloudflare: process.env.CLOUDFLARE === 'true', // use CF-Connecting-IP (only if the server is reachable ONLY through Cloudflare)
 
   // Paid (token-entry) tournaments stay OFF until a lawyer has signed off and
   // on-chain deposits/withdrawals have been built and audited. See README.md.
@@ -29,6 +32,10 @@ module.exports = {
     maxPlayers: Number(process.env.FREEROLL_MAX_PLAYERS || 1000),
     minAccountAgeH: Number(process.env.FREEROLL_MIN_ACCOUNT_AGE_H || 24), // simple anti-bot rule
     games: (process.env.FREEROLL_GAMES || '').split(',').map((s) => s.trim()).filter(Boolean),
+    // Anti-farming. A wallet is free to create, so free prizes need limits:
+    requireHolder: process.env.FREEROLL_REQUIRE_HOLDER !== 'false', // must hold HOLDER_MIN of the token (when TOKEN_MINT + RPC are set)
+    maxPerIp: Number(process.env.FREEROLL_MAX_PER_IP || 3),          // accounts from one IP address per cup
+    maxWinsPerDay: Number(process.env.FREEROLL_MAX_WINS_PER_DAY || 3), // paid places one wallet can take per 24h
   },
   payouts: {
     enabled: process.env.PAYOUTS_ENABLED === 'true',

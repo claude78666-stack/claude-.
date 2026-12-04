@@ -241,7 +241,8 @@ function playInstant(user, game, params = {}) {
     adjust(user.id, cur, -bet, 'bet:' + game);
     const { rng, proof } = nextRound(user.id);
     const out = fn(rng, params);
-    const payout = out.ret != null ? out.ret : Math.floor(bet * out.mult);
+    let payout = out.ret != null ? out.ret : Math.floor(bet * out.mult);
+    if (cur !== 'chips') payout = Math.min(payout, bet * CUP_MAX_MULT); // cups: backstop against any freak or exploited round
     const balance = payout > 0 ? adjust(user.id, cur, payout, 'win:' + game) : balanceOf(user.id, cur);
     if (cur === 'chips') record(user.id, game, bet, payout, out.detail, proof);
     const tournament = cur !== 'chips' ? T().afterPlay(user.id, Number(params.tournamentId)) : undefined;
@@ -367,7 +368,7 @@ function view(st, user, done) {
 
 function finish(user, key, st, mult) {
   live.delete(key);
-  st.payout = Math.floor(st.bet * mult);
+  st.payout = Math.floor(st.bet * (st.currency === 'chips' ? mult : Math.min(mult, CUP_MAX_MULT)));
   if (st.payout > 0) adjust(user.id, st.currency, st.payout, 'win:' + st.game);
   const detail = st.game === 'mines' ? { mines: st.mines, bombs: st.bombs, revealed: st.revealed }
     : st.game === 'hilo' ? { cards: st.cards, guesses: st.guesses } : { player: st.player, dealer: st.dealer, doubled: st.doubled };
@@ -382,7 +383,10 @@ function current(user, tid) {
   return out;
 }
 const STEP_GAMES = ['mines', 'blackjack', 'hilo'];
+const CUP_MAX_MULT = 1000; // in token cups no single round can pay more than 1000x its bet
 function hasLive(userId, tid) { return STEP_GAMES.some((g) => live.has(`${userId}:${g}:${tid}`)); }
+// Any open mines / hi-lo / blackjack round, solo or in a cup. Seeds must not be rotated (revealed) while one is open.
+function hasAnyLive(userId) { const p = userId + ':'; for (const k of live.keys()) if (k.startsWith(p)) return true; return false; }
 
 const CATALOG = [
   { id: 'crash', name: 'Rocket', rtp: 99, type: 'live', desc: 'Cash out before the rocket blows up. Everyone plays the same round.' },
@@ -406,4 +410,4 @@ const CATALOG = [
   { id: 'racers', name: 'Lucky Racers', rtp: 97, desc: 'Back a racer. Long shots pay up to 97x.' },
 ];
 
-module.exports = { playInstant, stepGame, current, hasLive, CATALOG, PLINKO, WHEEL, SLOTS, JHANDI, JHANDI_SYMBOLS, KENO, RACERS, teenPattiRank, INSTANT };
+module.exports = { playInstant, stepGame, current, hasLive, hasAnyLive, CATALOG, PLINKO, WHEEL, SLOTS, JHANDI, JHANDI_SYMBOLS, KENO, RACERS, teenPattiRank, INSTANT };

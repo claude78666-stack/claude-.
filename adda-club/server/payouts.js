@@ -54,20 +54,34 @@ async function getMintInfo(conn) {
   return mintInfo;
 }
 
-async function sendToken(toWallet, amount) {
+// Whole tokens -> base units, without floating-point drift (keeps up to 6 decimal places).
+function toRaw(amount, decimals) {
+  if (!(amount > 0)) throw new Error('Bad amount');
+  return BigInt(Math.round(amount * 10 ** Math.min(decimals, 6))) * 10n ** BigInt(Math.max(0, decimals - 6));
+}
+
+// Builds the payout transaction. It can only ever move TOKEN_MINT: the mint is fixed by config, never by the caller.
+function buildTransfer({ payer, mint, programId, decimals, toWallet, amount }) {
   const { web3, spl } = libs();
+  const owner = new web3.PublicKey(toWallet);
+  if (!web3.PublicKey.isOnCurve(owner.toBytes())) throw new Error('Winner wallet is not a normal wallet address');
+  const from = spl.getAssociatedTokenAddressSync(mint, payer, false, programId);
+  const to = spl.getAssociatedTokenAddressSync(mint, owner, false, programId);
+  return new web3.Transaction().add(
+    // Creates the winner's token account if they don't have one yet (treasury pays the small rent, ~0.002 SOL).
+    spl.createAssociatedTokenAccountIdempotentInstruction(payer, to, owner, mint, programId),
+    // transferChecked fails on-chain if the mint or decimals don't match, so a wrong token can't be sent by mistake.
+    spl.createTransferCheckedInstruction(from, mint, to, payer, toRaw(amount, decimals), decimals, [], programId),
+  );
+}
+
+async function sendToken(toWallet, amount, onSending) {
+  const { web3 } = libs();
   const conn = new web3.Connection(config.solanaRpc, 'confirmed');
   const payer = treasury();
   const { mint, programId, decimals } = await getMintInfo(conn);
-  const owner = new web3.PublicKey(toWallet);
-  const from = spl.getAssociatedTokenAddressSync(mint, payer.publicKey, false, programId);
-  const to = spl.getAssociatedTokenAddressSync(mint, owner, false, programId);
-  const raw = BigInt(Math.round(amount * 10 ** Math.min(decimals, 6))) * 10n ** BigInt(Math.max(0, decimals - 6));
-  const txn = new web3.Transaction().add(
-    // Creates the winner's token account if they don't have one yet (treasury pays the small rent).
-    spl.createAssociatedTokenAccountIdempotentInstruction(payer.publicKey, to, owner, mint, programId),
-    spl.createTransferCheckedInstruction(from, mint, to, payer.publicKey, raw, decimals, [], programId),
-  );
+  const txn = buildTransfer({ payer: payer.publicKey, mint, programId, decimals, toWallet, amount });
+  onSending && onSending(); // from here on the transfer may land on-chain even if we get an error back
   return web3.sendAndConfirmTransaction(conn, txn, [payer], { commitment: 'confirmed' });
 }
 
@@ -83,12 +97,23 @@ async function treasuryStatus() {
     program: programId.equals(spl.TOKEN_2022_PROGRAM_ID) ? 'Token-2022' : 'Token', sentToday: sentToday(), dailyCap: config.payouts.dailyCap };
 }
 
-let running = false;
+try { db.exec('ALTER TABLE payouts ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0'); } catch { /* already there */ }
+let running = false, lowGasWarned = 0;
+const MIN_SOL = Number(process.env.PAYOUT_MIN_SOL || 0.01);
 async function processQueue({ onSent } = {}) {
   if (running || !enabled()) return;
   running = true;
   try {
     const rows = db.prepare("SELECT * FROM payouts WHERE status='approved' ORDER BY id LIMIT 10").all();
+    if (!rows.length) return;
+    // Gas check: every payout costs the treasury ~0.000005 SOL, plus ~0.002 SOL the first time a winner
+    // receives the token. If SOL runs low, wait (payouts stay 'approved') instead of failing them.
+    const { web3 } = libs();
+    const lamports = await new web3.Connection(config.solanaRpc, 'confirmed').getBalance(treasury().publicKey);
+    if (lamports < MIN_SOL * 1e9) {
+      if (Date.now() - lowGasWarned > 3600e3) { lowGasWarned = Date.now(); console.warn(`payouts paused: treasury has ${lamports / 1e9} SOL, needs at least ${MIN_SOL} SOL for network fees`); }
+      return;
+    }
     for (const p of rows) {
       if (sentToday() + p.amount > config.payouts.dailyCap) {
         db.prepare("UPDATE payouts SET status='pending', error=?, updated_at=? WHERE id=?").run('daily cap reached: approve again tomorrow', Date.now(), p.id);
@@ -97,13 +122,19 @@ async function processQueue({ onSent } = {}) {
       // Claim the row first so it can never be sent twice.
       const claimed = db.prepare("UPDATE payouts SET status='sending', updated_at=? WHERE id=? AND status='approved'").run(Date.now(), p.id);
       if (!claimed.changes) continue;
+      let sending = false;
       try {
-        const sig = await sendToken(p.wallet, p.amount);
+        const sig = await sendToken(p.wallet, p.amount, () => { sending = true; });
         db.prepare("UPDATE payouts SET status='sent', tx_sig=?, error=NULL, updated_at=? WHERE id=?").run(sig, Date.now(), p.id);
         onSent && onSent({ ...p, tx_sig: sig });
       } catch (e) {
-        // Leave it in 'failed' for an admin: the transfer may or may not have landed.
-        db.prepare("UPDATE payouts SET status='failed', error=?, updated_at=? WHERE id=?").run(String(e.message || e).slice(0, 300), Date.now(), p.id);
+        const msg = String(e.message || e).slice(0, 300);
+        if (!sending) { // nothing was sent: retry automatically a few times (RPC hiccups), then leave it for an admin
+          const tries = (p.attempts || 0) + 1;
+          db.prepare('UPDATE payouts SET status=?, attempts=?, error=?, updated_at=? WHERE id=?').run(tries < 5 ? 'approved' : 'pending', tries, 'not sent: ' + msg, Date.now(), p.id);
+        }
+        else // may or may not have landed: an admin must check the explorer before doing anything
+          db.prepare("UPDATE payouts SET status='failed', error=?, updated_at=? WHERE id=?").run('check explorer: ' + msg, Date.now(), p.id);
       }
     }
   } finally { running = false; }
@@ -111,13 +142,15 @@ async function processQueue({ onSent } = {}) {
 
 function start(opts) { setInterval(() => processQueue(opts).catch((e) => console.error('payouts', e.message)), 20000).unref(); }
 
-function setStatus(id, status) {
+function setStatus(id, status, { checkedExplorer = false } = {}) {
   const p = db.prepare('SELECT * FROM payouts WHERE id=?').get(id);
   if (!p) throw Object.assign(new Error('Payout not found'), { status: 404 });
+  if (p.status === 'failed' && status === 'approved' && !checkedExplorer)
+    throw Object.assign(new Error('This one may already have been sent. Check the treasury on the explorer first, then confirm.'), { status: 409 });
   const allowed = { pending: ['approved', 'rejected'], failed: ['approved', 'rejected', 'sent'], sending: ['sent', 'failed'] };
   if (!(allowed[p.status] || []).includes(status)) throw Object.assign(new Error(`Can't change ${p.status} to ${status}`), { status: 400 });
   db.prepare('UPDATE payouts SET status=?, updated_at=? WHERE id=?').run(status, Date.now(), id);
   return db.prepare('SELECT * FROM payouts WHERE id=?').get(id);
 }
 
-module.exports = { queue, processQueue, start, sendToken, treasuryStatus, setStatus, enabled };
+module.exports = { queue, processQueue, start, sendToken, buildTransfer, toRaw, getMintInfo, treasuryStatus, setStatus, enabled };

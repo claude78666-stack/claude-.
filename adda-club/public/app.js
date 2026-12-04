@@ -53,6 +53,7 @@ function userLink(u, withAvatar = true) {
 // ---------- balances ----------
 function setMe(me) {
   App.me = me;
+  document.body.classList.toggle('guest', !me);
   $('#wallet-info').classList.toggle('hidden', !me);
   $('#connect-btn').textContent = me ? 'Log out' : 'Connect wallet';
   $('#connect-btn').classList.toggle('primary', !me);
@@ -82,7 +83,7 @@ const b64 = (u8) => btoa(String.fromCharCode(...u8));
 async function loginWith(provider) {
   const r = await provider.connect();
   const pk = (r?.publicKey || provider.publicKey).toString();
-  const { nonce, message } = await api('/auth/nonce');
+  const { nonce, message } = await api('/auth/nonce?wallet=' + encodeURIComponent(pk));
   const signed = await provider.signMessage(new TextEncoder().encode(message), 'utf8');
   const sig = signed?.signature || signed;
   const out = await api('/auth/verify', { method: 'POST', body: { wallet: pk, nonce, signature: b64(new Uint8Array(sig)) } });
@@ -96,13 +97,21 @@ function afterLogin({ token, me }) {
 }
 function connectModal() {
   const ws = walletProviders();
-  const mobileLink = `https://phantom.app/ul/browse/${encodeURIComponent(location.href)}?ref=${encodeURIComponent(location.origin)}`;
+  // Deep links open this site inside the wallet app's own browser, where the wallet is built in.
+  const here = encodeURIComponent(`${location.origin}${location.pathname}?connect=1${location.hash}`), ref = encodeURIComponent(location.origin);
+  const phantomLink = `https://phantom.app/ul/browse/${here}?ref=${ref}`;
+  const solflareLink = `https://solflare.com/ul/v1/browse/${here}?ref=${ref}`;
+  const phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   modal(`
     <h2>Connect your wallet</h2>
     <p class="muted">Sign a free message to prove the wallet is yours. No transaction, no fees, and we never see your keys.</p>
     <div class="stack">
       ${ws.map((w, i) => `<button class="btn big" data-w="${i}">${w.icon} ${w.name}</button>`).join('')}
-      ${ws.length ? '' : `<p class="note">No Solana wallet found in this browser. On desktop install <b>Phantom</b> or <b>Solflare</b>. On mobile, <a href="${esc(mobileLink)}"><b>open this site inside Phantom</b></a>.</p>`}
+      ${ws.length ? '' : phone
+        ? `<p class="muted" style="margin:0">On a phone, ${esc(App.cfg.appName)} opens inside your wallet app and connects in one tap:</p>
+           <a class="btn big wallet-link phantom" href="${esc(phantomLink)}">👻 Open in Phantom</a><a class="btn big wallet-link solflare" href="${esc(solflareLink)}">🔆 Open in Solflare</a>
+           <button class="btn ghost" data-action="copy-link">🔗 Using another wallet? Copy the link and paste it in its browser</button>`
+        : `<p class="note">No Solana wallet found in this browser. Install <a href="https://phantom.com/download" target="_blank" rel="noopener"><b>Phantom</b></a> or <a href="https://solflare.com/download" target="_blank" rel="noopener"><b>Solflare</b></a>, then reload this page.</p>`}
       ${App.cfg.demoLogin ? `<div class="row"><input id="demo-name" placeholder="demo name" maxlength="20" style="flex:1"><button class="btn" id="demo-go">Demo login</button></div><p class="muted" style="font-size:12px">Demo login is for testing only and is switched off in production.</p>` : ''}
     </div>`, (el) => {
     $$('[data-w]', el).forEach((b) => b.onclick = async () => {
@@ -166,6 +175,13 @@ function connectSocket() {
   });
   s.on('match:new', (m) => window.matchOverlay && window.matchOverlay(m));
   s.on('dating:superlike', () => toast('★ Someone super liked you! Open Discover to find them', 'ok'));
+  s.on('streak:update', ({ userId, ...st }) => {
+    Streaks.set(userId, st);
+    if (st.count > 1 && st.doneToday) toast(`🔥 ${st.count}-day streak! Keep it going tomorrow`, 'ok');
+    else if (st.count === 1) toast('🔥 New streak started! Talk again tomorrow to grow it', 'ok');
+  });
+  s.on('stories:new', () => { clearTimeout(window._st); window._st = setTimeout(() => Stories.refreshBar && Stories.refreshBar(), 800); });
+  Streaks.load();
   s.on('payout:sent', ({ amount }) => toast(`💸 ${fmt(amount)} $${App.cfg.tokenSymbol} sent to your wallet`, 'ok'));
   Party.bind(s);
 }
@@ -208,7 +224,7 @@ const Chat = {
     const tabs = $('#chat-tabs');
     if (!App.me) { tabs.innerHTML = '<span class="tab active">💬 Chat</span>'; $('#chat-log').innerHTML = '<p class="muted" style="text-align:center;margin-top:40px">Connect your wallet to chat with everyone.</p>'; return; }
     tabs.innerHTML = [...this.rooms.entries()].map(([room, c]) =>
-      `<button class="tab ${room === this.active ? 'active' : ''}" data-room="${esc(room)}">${esc(c.title)}${c.unread ? '<i class="dot"></i>' : ''}</button>`).join('');
+      `<button class="tab ${room === this.active ? 'active' : ''}" data-room="${esc(room)}">${esc(c.title)}${window.Streaks && Streaks.roomUser(room) ? Streaks.badge(Streaks.roomUser(room)) : ''}${c.unread ? '<i class="dot"></i>' : ''}</button>`).join('');
     $$('.tab', tabs).forEach((b) => {
       b.onclick = () => { this.active = b.dataset.room; this.rooms.get(this.active).unread = false; this.render(); };
       b.ondblclick = () => this.rooms.get(b.dataset.room)?.closable && this.close(b.dataset.room);
@@ -370,4 +386,6 @@ document.addEventListener('click', (e) => {
   else if (a === 'leave-party') Party.leave();
   else if (a === 'logout') logout();
   else if (a === 'share') { b.disabled = true; shareWin(b.dataset.play); }
+  else if (a === 'copy-link') { navigator.clipboard?.writeText(location.origin); toast('Link copied: paste it in your wallet app\'s browser', 'ok'); }
+  else if (a === 'copy-ca') { navigator.clipboard?.writeText(App.cfg.tokenMint); toast('Contract address copied', 'ok'); }
 });

@@ -190,19 +190,22 @@ function inviteToPlay(u) {
 // ---------- route: #/matches ----------
 async function matchesPage() {
   if (!App.me) { view.innerHTML = needLogin(); return; }
-  const [list, prof] = await Promise.all([api('/dating/matches'), api('/dating/profile')]);
+  const [list, prof] = await Promise.all([api('/dating/matches'), api('/dating/profile'), Streaks.load()]);
+  const streaks = [...Streaks.map.values()].filter((s) => s.count > 0 && s.user).sort((a, b) => b.atRisk - a.atRisk || b.count - a.count);
   D.profile = prof;
   const fresh = list.filter((m) => !m.last), talking = list.filter((m) => m.last);
   const avatar = (u) => u.photos.length ? `<img src="${photoUrl(u.photos[0])}" alt="">` : `<span style="background:linear-gradient(150deg,${hueOf(u.id)[0]},${hueOf(u.id)[1]})">${esc(u.avatar)}</span>`;
   view.innerHTML = `<div style="max-width:760px">
     <div class="spread"><h1>💬 Matches</h1><a class="btn primary" href="#/discover">❤️ Discover</a></div>
     ${prof.likedMe ? `<div class="card likes-card"><div class="likes-blur">${'<i></i>'.repeat(Math.min(prof.likedMe, 5))}</div><div><b>${prof.likedMe} ${prof.likedMe > 1 ? 'people like' : 'person likes'} you</b><p class="muted" style="margin:2px 0 0">Keep swiping to find them.</p></div></div>` : ''}
+    ${streaks.length ? `<h3 style="margin-top:18px">🔥 Streaks</h3><div class="streak-row">${streaks.map((s) => `<button class="streak-chip ${s.atRisk ? 'risk' : ''}" data-streak="${s.user.id}"><span class="face">${esc(s.user.avatar)}</span><b>${esc(s.user.username)}</b><span>🔥${s.count}${s.atRisk ? ' ⏳' : ''}</span>${s.doneToday ? '<small>✓ today</small>' : s.youSentToday ? '<small>waiting on them</small>' : '<small>your turn</small>'}</button>`).join('')}</div>
+    <p class="muted" style="font-size:12px;margin:6px 0 0">Message each other every day to grow your streak. Miss a day and it resets. ⏳ means it ends tonight.</p>` : ''}
     <h3 style="margin-top:18px">New matches</h3>
     <div class="new-matches">${fresh.map((m) => `<button class="nm" data-open="${m.user.id}"><div class="nm-pic ${m.mode}">${avatar(m.user)}</div><small>${esc(m.user.username)}</small></button>`).join('') || '<p class="muted">No new matches yet. Go swipe!</p>'}</div>
     <h3 style="margin-top:18px">Messages</h3>
     <div class="card" style="padding:6px">${talking.map((m) => `<div class="conv">
         <div class="nm-pic small ${m.mode}">${avatar(m.user)}</div>
-        <div class="conv-body" data-open="${m.user.id}"><b>${esc(m.user.username)}</b> <span class="muted" style="font-size:12px">${m.mode === 'dating' ? '💘' : '🎮'} ${ago(m.last.createdAt)}</span>
+        <div class="conv-body" data-open="${m.user.id}"><b>${esc(m.user.username)}</b>${Streaks.badge(m.user.id)} <span class="muted" style="font-size:12px">${m.mode === 'dating' ? '💘' : '🎮'} ${ago(m.last.createdAt)}</span>
           <div class="muted conv-last">${m.last.mine ? 'You: ' : ''}${esc(m.last.text)}</div></div>
         <div class="row conv-actions"><button class="btn small" data-play="${m.user.id}" title="Video room">🎮</button><button class="btn small ghost" data-more="${m.user.id}" title="More">⋯</button></div>
       </div>`).join('') || '<p class="muted" style="padding:12px">Say hi to a match and your chats will show up here.</p>'}</div>
@@ -211,6 +214,7 @@ async function matchesPage() {
   const byId = new Map(list.map((m) => [m.user.id, m]));
   $$('[data-open]').forEach((b) => b.onclick = () => openDM(byId.get(Number(b.dataset.open)).user));
   $$('[data-play]').forEach((b) => b.onclick = () => inviteToPlay(byId.get(Number(b.dataset.play)).user));
+  $$('[data-streak]').forEach((b) => b.onclick = () => openDM(Streaks.map.get(Number(b.dataset.streak)).user));
   $$('[data-more]').forEach((b) => b.onclick = () => {
     const u = byId.get(Number(b.dataset.more)).user;
     modal(`<h2>${esc(u.username)}</h2><div class="stack">

@@ -116,7 +116,8 @@ function get(id, userId) {
   return summary(t, userId, { full: true });
 }
 
-function join(user, id, { country } = {}) {
+try { db.exec('ALTER TABLE entries ADD COLUMN ip TEXT'); } catch { /* already there */ }
+function join(user, id, { country, ip } = {}) {
   return tx(() => {
     const t = db.prepare('SELECT * FROM tournaments WHERE id = ?').get(id);
     if (!t) throw err('Tournament not found', 404);
@@ -127,6 +128,11 @@ function join(user, id, { country } = {}) {
     if (t.kind === 'freeroll') {
       if (t.status !== 'live' || Date.now() > t.ends_at - 2 * 60000) throw err('This free cup is closing, join the next one');
       if (t.entry_fee !== 0) throw err('Free cups cannot have an entry fee');
+      // Only people who can actually win may take a seat, so throwaway accounts can't fill the cup.
+      const why = config.demoLogin ? null : eligibleForToken(user.id);
+      if (why) throw err(`To join free cups you need to ${why.startsWith('hold') ? why : `use a real wallet account at least ${config.freeroll.minAccountAgeH}h old`}`, 403);
+      if (ip && !config.demoLogin && db.prepare('SELECT COUNT(*) AS n FROM entries WHERE tournament_id=? AND ip=?').get(id, ip).n >= config.freeroll.maxPerIp)
+        throw err('Too many accounts from your network in this cup', 429);
     } else {
       if (t.status !== 'open') throw err('This tournament is not open');
       if (t.kind === 'sitgo' && t.currency !== 'chips') throw err('Chance-game tournaments only take free chips');
@@ -137,7 +143,7 @@ function join(user, id, { country } = {}) {
       }
       if (t.entry_fee > 0) adjust(user.id, t.currency, -t.entry_fee, 'tournament_entry', id);
     }
-    db.prepare('INSERT INTO entries (tournament_id, user_id, stack, rounds_left) VALUES (?,?,?,?)').run(id, user.id, t.start_stack, t.rounds);
+    db.prepare('INSERT INTO entries (tournament_id, user_id, stack, rounds_left, ip) VALUES (?,?,?,?,?)').run(id, user.id, t.start_stack, t.rounds, ip || null);
     if (t.kind !== 'freeroll' && n + 1 === t.max_players) {
       const now = Date.now();
       db.prepare("UPDATE tournaments SET status='live', starts_at=?, ends_at=? WHERE id=?").run(now, now + t.play_window_ms, id);
@@ -231,8 +237,11 @@ function eligibleForToken(userId) {
   if (!u || u.banned) return 'banned';
   if (u.wallet.startsWith('DEMO')) return 'demo account';
   if (Date.now() - u.created_at < config.freeroll.minAccountAgeH * 3600e3) return `account younger than ${config.freeroll.minAccountAgeH}h`;
+  if (holderRequired() && !u.is_holder) return `hold at least ${config.holderMin} $${config.tokenSymbol}`;
   return null;
 }
+const holderRequired = () => config.freeroll.requireHolder && !!config.tokenMint && !!config.solanaRpc;
+const winsToday = (userId) => db.prepare("SELECT COUNT(*) AS n FROM payouts WHERE user_id=? AND reason='freeroll_prize' AND created_at>?").get(userId, Date.now() - 864e5).n;
 
 function settle(t) {
   const results = [];
@@ -242,7 +251,7 @@ function settle(t) {
     let winners = [];
     if (t.kind === 'freeroll') {
       // Only players who finished their rounds and pass the anti-bot checks can win tokens.
-      winners = entries.filter((e) => e.submitted_at && !eligibleForToken(e.user_id)).slice(0, split.length);
+      winners = entries.filter((e) => e.submitted_at && !eligibleForToken(e.user_id) && winsToday(e.user_id) < config.freeroll.maxWinsPerDay).slice(0, split.length);
       winners.forEach((e, i) => {
         e.prize = Math.floor(t.prize_amount * split[i] * 1e6) / 1e6;
         if (e.prize > 0) payouts().queue(e.user_id, e.prize, 'freeroll_prize', t.id);

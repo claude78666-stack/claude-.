@@ -5,7 +5,7 @@ const disclaimer = () => `<p class="footer-note">Chips are free and have no cash
 
 const routes = {
   '': home, feed, games: gamesPage, game: gamePage, tournaments, play: tournamentPlay, tplay: chanceTournament, practice, rooms, leaderboard, rewards, admin,
-  me: () => profile(App.me?.id), u: (id) => profile(Number(id)),
+  me: () => profile(App.me?.id), u: (id) => profile(Number(id)), terms,
 };
 
 async function route() {
@@ -26,6 +26,7 @@ window.addEventListener('hashchange', route);
 
 // ---------- Home ----------
 async function home() {
+  if (!App.me) return landing();
   const meta = App.gameMeta;
   const hot = ['crash', 'colors', 'teenpatti', 'andarbahar', 'jhandimunda', 'dragontiger'];
   let bonus = '';
@@ -33,7 +34,7 @@ async function home() {
     const ready = Date.now() >= App.me.nextBonusAt;
     bonus = `<button class="btn ${ready ? 'primary' : ''}" id="bonus" ${ready ? '' : 'disabled'}>${ready ? '🎁 Claim 5,000 free chips' : '🎁 Next bonus ' + new Date(App.me.nextBonusAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</button>`;
   }
-  view.innerHTML = `<div>
+  view.innerHTML = `<div><div id="stories-bar"></div>
     <section class="hero">
       <span class="eyebrow">❤️ Games are better together</span>
       <h1>Play with your people.</h1>
@@ -50,6 +51,7 @@ async function home() {
       <a class="card game-card" style="${gameColors('rooms')}" href="#/rooms"><span class="badge hot">new</span><div class="icon">📹</div><h3>Party rooms</h3><p>Up to 6 friends on video. Your call stays open while you move between games.</p></a>
     </div>
     ${disclaimer()}</div>`;
+  Stories.bar($('#stories-bar'));
   if (App.me) api('/tournaments').then(({ list }) => {
     const free = list.filter((t) => t.kind === 'freeroll' && t.status === 'live');
     if (!free.length || !$('#free-cups')) return;
@@ -58,6 +60,76 @@ async function home() {
     wireTCards($('#free-cups'));
   }).catch(() => {});
   const b = $('#bonus'); if (b) b.onclick = guard(async () => { setMe(await api('/bonus', { method: 'POST' })); toast('+5,000 chips 🎁', 'ok'); home(); });
+}
+// ---------- Landing (logged out): a proper website front page ----------
+function tokenBlock() {
+  const sym = '$' + esc(App.cfg.tokenSymbol), mint = App.cfg.tokenMint;
+  return `<div class="ca-box">${mint ? `<span class="muted">Official ${sym} contract</span><code id="ca">${esc(mint)}</code>
+      <div class="row"><button class="btn small" data-action="copy-ca">📋 Copy</button><a class="btn small" href="https://pump.fun/coin/${encodeURIComponent(mint)}" target="_blank" rel="noopener">Buy on pump.fun ↗</a><a class="btn small ghost" href="https://solscan.io/token/${encodeURIComponent(mint)}" target="_blank" rel="noopener">Solscan ↗</a></div>`
+    : `<span class="muted">Contract address</span><code>Announced at launch</code>`}
+    <p class="muted" style="font-size:12px;margin:8px 0 0">Only this exact contract is used anywhere on ${esc(App.cfg.appName)}. Any other token with the same name is fake.</p></div>`;
+}
+function landing() {
+  const sym = '$' + esc(App.cfg.tokenSymbol), name = esc(App.cfg.appName);
+  const nGames = App.gameMeta.games.length + 2;
+  const feat = [
+    ['📹', 'Party rooms on video', 'Up to 6 friends face to face. Your call stays open while everyone hops between games.', 'rooms'],
+    ['💘', 'Discover & match', 'Swipe on people who play what you play. Match for friends, dates or both. 18+ only.', 'discover'],
+    ['🎮', `${nGames} games`, 'Teen Patti, Crash, Color Rush, Mines, Plinko, 2048 and more. Every result is provably fair.', 'games'],
+    ['🏆', `Free ${sym} cups`, `Free to enter, every hour. Top 10 share real ${sym}, sent straight to their wallet.`, 'tournaments'],
+    ['📰', 'Feed', 'Share big wins and moments, follow friends, like and comment.', 'feed'],
+    ['💬', 'Chat everywhere', 'Lobby chat, game tables, room chat and private messages with your matches.', 'matches'],
+  ];
+  const faq = [
+    ['Is it free?', `Yes. Logging in, playing with chips, video rooms, Discover and the free ${sym} cups cost nothing. Chips are free, can't be bought and have no cash value.`],
+    ['Do I need SOL?', `No. Logging in is a free signature, not a transaction. Prizes are sent by us and we pay the network fee, even the one-off fee to open your ${sym} account. You only need SOL if you want to buy or trade ${sym} yourself.`],
+    ['Which wallets work?', 'Phantom, Solflare and Backpack. On a phone, open this site inside your wallet app (we give you the link), or install the app and connect from there.'],
+    [`How do I know it's the real ${sym}?`, `Check the contract above. ${name} only ever sends and reads that one contract. Ignore any DM offering "${sym}" from another address.`],
+    ['Is it gambling?', `No money goes in. Chance games use free chips only. ${sym} prizes come from free-to-enter cups. Paid entries, if ever offered, are for skill games only and only where the law allows.`],
+    ['Who can use Discover?', 'Adults 18+ only. You choose friends, dating or both, who you want to see, and you can block or report anyone in one tap.'],
+  ];
+  view.innerHTML = `<div class="landing">
+    <section class="l-hero">
+      <div class="l-hero-text">
+        <span class="eyebrow">❤️ Games are better together</span>
+        <h1>Play. Match.<br><span class="grad-text">Win together.</span></h1>
+        <p>${name} is where you jump on video with friends, play ${nGames} games, meet new people who love the same games, and win free ${sym} in hourly cups.</p>
+        <div class="row"><button class="btn primary big" data-action="connect">Connect wallet. It's free</button><a class="btn big" href="#/games">Browse games</a></div>
+        <div class="l-stats"><div><b>Hourly</b><small>free ${sym} cups</small></div><div><b>${nGames}</b><small>games</small></div><div><b>0 SOL</b><small>needed to join</small></div><div><b>18+</b><small>only</small></div></div>
+      </div>
+      <div class="l-hero-art"><img src="/logo.svg" alt="" class="l-logo"><span class="float f1">🃏</span><span class="float f2">🚀</span><span class="float f3">💋</span><span class="float f4">🎲</span></div>
+    </section>
+    <section class="l-section"><h2 class="l-h">Everything you need for game night</h2>
+      <div class="l-features">${feat.map(([i, t, d, r]) => `<a class="card l-feature" href="#/${r}"><div class="l-ico">${i}</div><h3>${t}</h3><p class="muted">${d}</p></a>`).join('')}</div></section>
+    <section class="l-section"><h2 class="l-h">Start in a minute</h2>
+      <div class="l-steps">
+        <div class="card"><span class="l-num">1</span><h3>Connect your wallet</h3><p class="muted">Phantom, Solflare or Backpack. You sign one free message. No transaction, no SOL, and we never see your keys.</p></div>
+        <div class="card"><span class="l-num">2</span><h3>Pick a name & profile</h3><p class="muted">Choose an avatar, add your favourite games, and turn on Discover if you want to meet people.</p></div>
+        <div class="card"><span class="l-num">3</span><h3>Play & win</h3><p class="muted">Start a video room, swipe for a playmate, or join a free cup. Prizes land in your wallet automatically.</p></div>
+      </div></section>
+    <section class="l-section l-token card"><div><h2 class="l-h" style="text-align:left">${sym}: the only token here</h2>
+      <p class="muted">Prizes are paid in ${sym} and the holder badge reads ${sym}. No other token can be used, sent or received on ${name}.</p>
+      <ul class="l-list"><li>✅ Free to log in: a signature, not a transaction</li><li>✅ We pay the network fee on every prize</li><li>✅ Need SOL only to buy or trade ${sym}</li></ul></div>${tokenBlock()}</section>
+    <section class="l-section l-app card"><div><h2 class="l-h" style="text-align:left">📲 Get the app</h2><p class="muted">Install ${name} on your phone's home screen: full screen, opens instantly, no app store needed. Works on iPhone and Android.</p></div>
+      <a class="btn primary big" href="#/app">How to install</a></section>
+    <section class="l-section"><h2 class="l-h">Questions</h2><div class="l-faq">${faq.map(([q, a]) => `<details class="card"><summary>${q}</summary><p class="muted">${a}</p></details>`).join('')}</div></section>
+    ${siteFooter()}</div>`;
+}
+function siteFooter() {
+  return `<footer class="l-footer"><div class="l-foot-brand"><img src="/logo.svg" alt="" width="28" height="28"><b>${esc(App.cfg.appName)}</b><span class="muted">Play with your people.</span></div>
+    <nav><a href="#/games">Games</a><a href="#/tournaments">Tournaments</a><a href="#/discover">Discover</a><a href="#/terms">Terms & fees</a></nav>
+    <p class="muted">18+ only. Chips are free and have no cash value. ${'$' + esc(App.cfg.tokenSymbol)} is a community token, not an investment, and its price can go to zero. Nothing here is financial advice.</p></footer>`;
+}
+function terms() {
+  const sym = '$' + esc(App.cfg.tokenSymbol);
+  view.innerHTML = `<div class="card prose"><h1>Terms, fees & safety</h1>
+    <h3>Age</h3><p>You must be 18 or older. Discover (matching) is 18+ and your birth date can't be changed after you set it.</p>
+    <h3>Chips</h3><p>Chips are free play money. They can't be bought, sold, transferred out or exchanged for anything of value.</p>
+    <h3>Free ${sym} cups</h3><p>Free to enter. Prizes come from the ${esc(App.cfg.appName)} treasury and are sent to the wallet you logged in with. There is no fee on free cups. We pay the Solana network fee. Accounts must be at least ${TINFO?.minAccountAgeH ?? 24} hours old to receive prizes, and one person may use one account.</p>
+    <h3>Tournament fees</h3><p>Chip Sit &amp; Go and chip skill cups keep a platform fee of ${App.cfg.platformFeePct ?? 10}% of entries. The prize pool shown on every lobby is already after this fee. Paid ${sym} entries, if ever offered, are skill-only, where permitted by law, and show the same fee.</p>
+    <h3>The token</h3><p>${sym} is a community token on Solana. Only the official contract (${App.cfg.tokenMint ? `<code>${esc(App.cfg.tokenMint)}</code>` : 'announced at launch'}) is used here. It is not an investment and can lose all value.</p>
+    <h3>Safety</h3><p>Meet in public, never send money or seed phrases to anyone, and use Block and Report. We remove accounts that harass, scam or post explicit content.</p>
+    ${siteFooter()}</div>`;
 }
 function gameCard(g) {
   return `<a class="card game-card" style="${gameColors(g.id)}" href="#/game/${g.id}">${g.type === 'live' ? '<span class="badge hot live">live</span>' : `<span class="badge">${g.rtp}% RTP</span>`}
@@ -119,12 +191,13 @@ function practice(game) {
 async function feed() {
   if (!App.me) { view.innerHTML = needLogin(); return; }
   let scope = sessionStorage.getItem('feed_scope') || 'all', image = null;
-  view.innerHTML = `<div style="max-width:620px">
+  view.innerHTML = `<div style="max-width:620px"><div id="stories-bar"></div>
     <div class="card composer"><div class="row" style="align-items:flex-start"><span style="font-size:30px">${esc(App.me.avatar)}</span>
       <div style="flex:1"><textarea id="post-text" maxlength="1000" placeholder="What's happening, ${esc(App.me.username)}?"></textarea><img id="post-prev" class="preview-img hidden">
       <div class="spread" style="margin-top:8px"><label class="btn small" style="margin:0;color:var(--text)">📷 Photo<input type="file" id="post-file" accept="image/*" hidden></label><button class="btn primary" id="post-go">Post</button></div></div></div></div>
     <div class="row" style="margin:16px 0"><button class="btn small ${scope === 'all' ? 'sel' : ''}" data-s="all">For you</button><button class="btn small ${scope === 'following' ? 'sel' : ''}" data-s="following">Following</button><span id="new-posts"></span></div>
     <div id="posts" class="stack"></div><div style="text-align:center;margin:16px"><button class="btn hidden" id="more">Load more</button></div></div>`;
+  Stories.bar($('#stories-bar'));
   $('#post-file').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; image = await shrinkImage(f); $('#post-prev').src = image; $('#post-prev').classList.remove('hidden'); };
   $('#post-go').onclick = guard(async () => {
     await api('/posts', { method: 'POST', body: { text: $('#post-text').value, image } });
@@ -243,7 +316,7 @@ function tCard(t) {
     <div class="spread" style="font-size:13px"><span>${count}</span><span>Pool ${fmt(t.kind === 'freeroll' ? t.prizePool : t.prizePool)} ${unit}</span></div>
     ${t.kind === 'freeroll' ? '' : `<div class="progress"><div style="width:${(t.playerCount / t.maxPlayers) * 100}%"></div></div>`}
     <div class="players">${t.players.slice(0, 12).map((p) => `<span title="${esc(p.username)}">${esc(p.avatar)}</span>`).join('')}</div>
-    <div class="muted" style="font-size:12px;margin-bottom:8px">${t.kind === 'freeroll' ? 'Prizes' : 'Full lobby pays'}: ${prizes} ${unit}</div>${results}<div class="row">${action}</div></div>`;
+    <div class="muted" style="font-size:12px;margin-bottom:8px">${t.kind === 'freeroll' ? 'Prizes' : 'Full lobby pays'}: ${prizes} ${unit}${t.feePct ? ` <a class="fee-note" href="#/terms" title="The pool shown is after the platform fee">· after ${t.feePct}% fee</a>` : ''}</div>${results}<div class="row">${action}</div></div>`;
 }
 async function tournamentPlay(id) {
   if (!App.me) { view.innerHTML = needLogin(); return; }
@@ -307,9 +380,10 @@ async function rewards() {
 // ---------- Admin ----------
 async function admin() {
   if (!App.me?.admin) { view.innerHTML = '<div class="card">Admins only.</div>'; return; }
-  const [tre, pays, stats, reports] = await Promise.all([api('/admin/treasury').catch((e) => ({ error: e.message })), api('/admin/payouts'), api('/admin/stats'), api('/admin/reports')]);
+  const [tre, pays, stats, reports, pre] = await Promise.all([api('/admin/treasury').catch((e) => ({ error: e.message })), api('/admin/payouts'), api('/admin/stats'), api('/admin/reports'), api('/admin/preflight').catch(() => ({ ok: [], warn: [] }))]);
   const sym = '$' + App.cfg.tokenSymbol;
   view.innerHTML = `<div><h1>🛠️ Admin</h1>
+    <div class="card" style="margin-bottom:16px"><h3>🚀 Launch checklist</h3>${pre.ok.map((m) => `<p class="win" style="margin:4px 0">✓ ${esc(m)}</p>`).join('')}${pre.warn.map((m) => `<p class="lose" style="margin:4px 0">! ${esc(m)}</p>`).join('') || '<p class="win">Everything is set. Ready for launch.</p>'}</div>
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">
       <div class="card"><h3>Treasury</h3>${tre.error ? `<p class="lose">${esc(tre.error)}</p>` : !tre.configured ? '<p class="muted">Not configured. Set TOKEN_MINT, SOLANA_RPC_URL, TREASURY_SECRET_KEY and PAYOUTS_ENABLED=true.</p>'
         : `<div class="fairbox">${esc(tre.address)}</div><p>${fmt(tre.tokens)} ${sym} · ${tre.sol.toFixed(3)} SOL (${esc(tre.program)})</p><p class="muted">Sent today ${fmt(tre.sentToday)} / cap ${fmt(tre.dailyCap)} · sending ${tre.enabled ? '<b class="win">ON</b>' : '<b class="lose">OFF</b>'}</p>`}</div>
@@ -320,7 +394,15 @@ async function admin() {
       <td>${['pending', 'failed'].includes(p.status) ? `<button class="btn small win" data-pay="${p.id}" data-s="approved">Approve</button> <button class="btn small" data-pay="${p.id}" data-s="rejected">Reject</button>` : ''}
       ${p.status === 'sending' || p.status === 'failed' ? `<button class="btn small" data-pay="${p.id}" data-s="sent" title="Only after checking the explorer">Mark sent</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No payouts</td></tr>'}</table></div>
     <h2 style="margin-top:20px">Reports</h2><div class="card"><table class="list">${reports.map((r) => `<tr><td>${esc(r.target_type)} #${r.target_id}</td><td>${esc(r.reason || '')}</td><td>${new Date(r.created_at).toLocaleString()}</td></tr>`).join('') || '<tr><td class="muted">No reports</td></tr>'}</table></div></div>`;
-  $$('[data-pay]').forEach((b) => b.onclick = guard(async () => { await api('/admin/payouts/' + b.dataset.pay, { method: 'POST', body: { status: b.dataset.s } }); admin(); }));
+  $$('[data-pay]').forEach((b) => b.onclick = guard(async () => {
+    const p = pays.find((x) => String(x.id) === b.dataset.pay);
+    let checkedExplorer = false;
+    if (p.status === 'failed' && b.dataset.s === 'approved') {
+      if (!confirm('This payout failed AFTER it was sent, so it may already have landed. Open the treasury wallet on Solscan and make sure the winner did NOT receive it. Send again?')) return;
+      checkedExplorer = true;
+    }
+    await api('/admin/payouts/' + b.dataset.pay, { method: 'POST', body: { status: b.dataset.s, checkedExplorer } }); admin();
+  }));
 }
 
 // ---------- Rooms ----------
@@ -334,7 +416,7 @@ function rooms(code) {
       <div class="row"><input readonly value="${esc(location.origin + '/#/rooms/' + Party.code)}" style="flex:1"><button class="btn" id="cp">Copy</button></div>
       <div class="row" style="margin-top:12px"><a class="btn primary" href="#/games">Pick a game →</a><button class="btn" data-action="leave-party">Leave room</button></div></div>`
     : `<div class="card stack"><button class="btn primary big" id="create">Start a new room</button>
-      <div class="row"><input id="code" placeholder="Room code" maxlength="6" style="flex:1;text-transform:uppercase"><button class="btn" id="join">Join</button></div></div>`}
+      <div class="row"><input id="code" placeholder="Room code" maxlength="12" style="flex:1;text-transform:uppercase"><button class="btn" id="join">Join</button></div></div>`}
     <p class="note" style="margin-top:16px">Video goes directly between you and your friends (WebRTC). Only people in the room can join the call. Be kind: use ⚑ to report anyone breaking the rules.</p></div>`;
   $('#create') && ($('#create').onclick = () => Party.create());
   $('#join') && ($('#join').onclick = () => Party.join($('#code').value.trim().toUpperCase()));
@@ -358,7 +440,7 @@ async function profile(id) {
     <div class="card"><div class="row" style="align-items:flex-start"><span style="font-size:64px;line-height:1">${esc(u.avatar)}</span>
       <div style="flex:1"><h1 style="margin-bottom:2px">${esc(u.username)} ${u.holder ? '<span class="badge holder">holder</span>' : ''}</h1><div class="muted" style="font-size:13px">${esc(u.wallet)}</div>
       <p>${esc(u.bio) || '<span class="muted">No bio yet</span>'}</p>
-      <div class="row" style="font-size:14px"><span><b>${u.followers}</b> followers</span><span><b>${u.following}</b> following</span><span><b>${u.stats.tournamentWins}</b> cup wins</span><span><b>${fmt(u.stats.plays)}</b> games</span></div></div></div>
+      <div class="row" style="font-size:14px"><span><b>${u.followers}</b> followers</span><span><b>${u.following}</b> following</span><span><b>${u.stats.tournamentWins}</b> cup wins</span><span><b>${fmt(u.stats.plays)}</b> games</span>${!mine && Streaks.map.get(u.id)?.count ? `<span class="streak big ${Streaks.map.get(u.id).atRisk ? 'risk' : ''}">🔥 ${Streaks.map.get(u.id).count}-day streak${Streaks.map.get(u.id).atRisk ? ' ⏳' : ''}</span>` : ''}</div></div></div>
       <div class="row" style="margin-top:12px">${mine ? `<button class="btn" id="edit">Edit profile</button><a class="btn" href="#/rewards">💸 Rewards</a>${App.me.admin ? '<a class="btn" href="#/admin">🛠️ Admin</a>' : ''}<button class="btn ghost" data-action="logout">Log out</button>` : `<button class="btn ${u.isFollowing ? '' : 'primary'}" id="follow">${u.isFollowing ? 'Following ✓' : 'Follow'}</button><button class="btn" id="dm">💬 Message</button><button class="btn ghost" id="rep">⚑ Report</button><button class="btn ghost" id="blk">🚫 Block</button>`}</div></div>
     <h2 style="margin-top:20px">Posts</h2><div id="posts" class="stack">${u.posts.map(postHtml).join('') || '<p class="muted">No posts yet.</p>'}</div></div>`;
   wirePosts($('#posts'));
@@ -379,4 +461,10 @@ async function profile(id) {
   if (App.token) { try { setMe(await api('/me')); connectSocket(); } catch { /* token expired */ } }
   Chat.render();
   route();
+  // Arrived from an "Open in Phantom/Solflare" link: the wallet is built into this browser, so offer it straight away.
+  const params = new URLSearchParams(location.search);
+  if (params.has('connect')) {
+    history.replaceState(null, '', location.pathname + location.hash);
+    if (!App.me) setTimeout(() => (walletProviders().length ? connectModal() : null), 300);
+  }
 })();

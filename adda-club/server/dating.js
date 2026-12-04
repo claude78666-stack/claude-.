@@ -116,14 +116,11 @@ function saveProfile(user, body, gameIds = []) {
 }
 
 function addPhoto(userId, dataUrl) {
-  const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ''));
-  if (!m) throw err('Photo must be a JPG, PNG or WEBP');
-  const buf = Buffer.from(m[2], 'base64');
-  if (buf.length > 1_000_000) throw err('Photo must be under 1 MB');
+  const { mime, buf } = require('./media').decodeImage(dataUrl, 1_000_000);
   const n = db.prepare('SELECT COUNT(*) AS n FROM profile_photos WHERE user_id=?').get(userId).n;
   if (n >= LIMITS.photos) throw err(`Up to ${LIMITS.photos} photos`);
   const key = crypto.randomBytes(12).toString('hex');
-  db.prepare('INSERT INTO profile_photos (key, user_id, idx, mime, data, created_at) VALUES (?,?,?,?,?,?)').run(key, userId, n, m[1], buf, Date.now());
+  db.prepare('INSERT INTO profile_photos (key, user_id, idx, mime, data, created_at) VALUES (?,?,?,?,?,?)').run(key, userId, n, mime, buf, Date.now());
   return photoKeys(userId);
 }
 function removePhoto(userId, key) {
@@ -198,20 +195,20 @@ function swipe(userId, targetId, dir, mode) {
   if (targetId === userId) throw err("That's you");
   const me = getProfile(userId), them = getProfile(targetId);
   if (!me) throw err('Create your profile first');
-  if (!them || isBlocked(userId, targetId)) throw err('Profile not available', 404);
+  if (!them || !them.visible || isBlocked(userId, targetId)) throw err('Profile not available', 404);
   if (!compatible(me, them, mode)) throw err('Profile not available', 404);
   const u = usage(userId);
   if (dir === 'like' && u.likes >= LIMITS.likesPerDay) throw err('Out of likes for today. Come back tomorrow ❤️');
   if (dir === 'super' && u.supers >= LIMITS.supersPerDay) throw err('Out of super likes for today');
   return tx(() => {
     const r = db.prepare('INSERT OR IGNORE INTO swipes (user_id, target_id, dir, mode, created_at) VALUES (?,?,?,?,?)').run(userId, targetId, dir, mode, Date.now());
-    if (!r.changes || dir === 'pass') return { match: null };
+    if (!r.changes || dir === 'pass') return { match: null, fresh: !!r.changes };
     const back = db.prepare("SELECT 1 FROM swipes WHERE user_id=? AND target_id=? AND dir IN ('like','super')").get(targetId, userId);
-    if (!back) return { match: null };
+    if (!back) return { match: null, fresh: true };
     const [a, b] = pair(userId, targetId);
     db.prepare('INSERT INTO matches (a, b, mode, created_at) VALUES (?,?,?,?) ON CONFLICT(a,b) DO UPDATE SET ended_by=NULL, mode=excluded.mode, created_at=excluded.created_at').run(a, b, mode, Date.now());
     const m = db.prepare('SELECT * FROM matches WHERE a=? AND b=?').get(a, b);
-    return { match: { id: m.id, mode, room: `dm:${a}-${b}` } };
+    return { match: { id: m.id, mode, room: `dm:${a}-${b}` }, fresh: true };
   });
 }
 
