@@ -422,8 +422,11 @@ async function profile(id) {
 }
 
 // ---------- boot ----------
+// Scripts after this one (discover, stories, landing) may still be downloading when the API answers:
+// wait for every <script> to run before drawing the first page.
+const scriptsReady = new Promise((ok) => (document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', ok, { once: true }) : ok()));
 (async function boot() {
-  [App.cfg, App.gameMeta] = await Promise.all([api('/config'), api('/games')]);
+  [App.cfg, App.gameMeta] = await Promise.all([api('/config'), api('/games'), scriptsReady]);
   document.title = App.cfg.appName; $('#app-name').textContent = App.cfg.appName;
   setDock(localStorage.getItem('pm_dock') !== '0' && innerWidth > 760);
   if (App.token) { try { setMe(await api('/me')); connectSocket(); } catch { /* token expired */ } }
