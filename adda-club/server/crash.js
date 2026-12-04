@@ -51,7 +51,7 @@ function createCrash(io, { onBigWin } = {}) {
   }
   function settle(b, mult) {
     b.cashedAt = mult;
-    const payout = Math.floor(b.bet * mult);
+    const payout = Math.floor(b.bet * mult + 1e-9);
     tx(() => {
       adjust(b.userId, b.currency, payout, 'win:crash', round.id);
       if (b.currency === 'chips') db.prepare('INSERT INTO plays (user_id, game, bet, payout, detail, server_seed_hash, client_seed, nonce, created_at) VALUES (?,?,?,?,?,?,?,?,?)')

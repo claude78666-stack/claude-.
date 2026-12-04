@@ -39,7 +39,7 @@ app.use(express.json({ limit: '2mb' }));
 // Simple per-IP rate limit for the API.
 const hits = new Map();
 app.use('/api', (req, res, next) => {
-  if (req.path.startsWith('/photos/') || req.path.startsWith('/stories/media/') || req.path.startsWith('/post-images/')) return next(); // cached images
+  if (req.path.startsWith('/photos/') || req.path.startsWith('/stories/media/') || req.path.startsWith('/post-images/') || req.path.startsWith('/reels/media/')) return next(); // cached media
   const k = clientIp(req), now = Date.now();
   const h = hits.get(k) || { n: 0, t: now };
   if (now - h.t > 10000) { h.n = 0; h.t = now; }
@@ -64,7 +64,8 @@ function countryOf(req) {
 const shortWallet = (w) => w.slice(0, 4) + '…' + w.slice(-4);
 const displayName = (u) => u.username || shortWallet(u.wallet);
 function publicUser(u) {
-  return { id: u.id, username: displayName(u), avatar: u.avatar, bio: u.bio, holder: !!u.is_holder, wallet: shortWallet(u.wallet) };
+  const ph = db.prepare('SELECT key FROM profile_photos WHERE user_id=? ORDER BY idx LIMIT 1').get(u.id);
+  return { id: u.id, username: displayName(u), avatar: u.avatar, bio: u.bio, holder: !!u.is_holder, wallet: shortWallet(u.wallet), photo: ph ? '/api/photos/' + ph.key : null };
 }
 function me(u) {
   return { ...publicUser(u), fullWallet: u.wallet, hasUsername: !!u.username, chips: u.chips, tokenBalance: u.token_balance,
@@ -178,23 +179,75 @@ app.get('/api/leaderboard', auth.requireUser, wrap(() => ({
   chips: db.prepare('SELECT * FROM users WHERE banned=0 ORDER BY chips DESC LIMIT 20').all().map((u) => ({ ...publicUser(u), value: u.chips })),
   tournaments: db.prepare('SELECT u.*, COUNT(*) AS wins FROM entries e JOIN users u ON u.id=e.user_id WHERE e.rank=1 AND u.banned=0 GROUP BY u.id ORDER BY wins DESC LIMIT 20').all().map((u) => ({ ...publicUser(u), value: u.wins })),
 })));
-app.get('/api/search', auth.requireUser, wrap((req) => db.prepare("SELECT * FROM users WHERE banned=0 AND username LIKE ? LIMIT 10").all('%' + String(req.query.q || '').replace(/[%_]/g, '') + '%').map(publicUser)));
+// People to invite to a call or to follow back: who you follow, who follows you, and your matches.
+app.get('/api/people', auth.requireUser, wrap((req) => {
+  const me = req.user.id;
+  const rows = db.prepare(`SELECT u.*, EXISTS(SELECT 1 FROM follows f WHERE f.follower=? AND f.followee=u.id) AS following FROM users u WHERE u.banned=0 AND u.id<>? AND (
+      u.id IN (SELECT followee FROM follows WHERE follower=?) OR u.id IN (SELECT follower FROM follows WHERE followee=?)
+      OR u.id IN (SELECT CASE WHEN a=? THEN b ELSE a END FROM matches WHERE (a=? OR b=?) AND ended_by IS NULL)) LIMIT 200`).all(me, me, me, me, me, me, me);
+  const people = rows.filter((u) => !dating.isBlocked(me, u.id)).map((u) => ({ ...publicUser(u), following: !!u.following }));
+  // Suggestions: active people you don't follow yet.
+  const known = new Set([me, ...people.map((p) => p.id)]);
+  const suggested = db.prepare('SELECT u.* FROM users u WHERE u.banned=0 AND u.username IS NOT NULL ORDER BY u.id DESC LIMIT 60').all()
+    .filter((u) => !known.has(u.id) && !dating.isBlocked(me, u.id)).slice(0, 12).map((u) => ({ ...publicUser(u), following: false }));
+  return { people, suggested };
+}));
+app.get('/api/search', auth.requireUser, wrap((req) => db.prepare("SELECT * FROM users WHERE banned=0 AND username LIKE ? LIMIT 10").all('%' + String(req.query.q || '').replace(/[%_]/g, '') + '%')
+  .map((u) => ({ ...publicUser(u), following: !!db.prepare('SELECT 1 FROM follows WHERE follower=? AND followee=?').get(req.user.id, u.id) }))));
 
 // ---------- feed ----------
-function feed(viewerId, { userId, following, before } = {}) {
+function feed(viewerId, { userId, following, before, reels } = {}) {
   const where = ['p.hidden = 0', 'u.banned = 0'], args = [];
   if (userId) { where.push('p.user_id = ?'); args.push(userId); }
   if (following) { where.push('(p.user_id IN (SELECT followee FROM follows WHERE follower = ?) OR p.user_id = ?)'); args.push(viewerId, viewerId); }
   if (before) { where.push('p.id < ?'); args.push(Number(before)); }
+  if (reels) where.push('p.video IS NOT NULL');
   return db.prepare(`SELECT p.*, u.username, u.wallet, u.avatar, u.is_holder,
+      (SELECT key FROM profile_photos pp WHERE pp.user_id=p.user_id ORDER BY idx LIMIT 1) AS photo,
       (SELECT COUNT(*) FROM likes l WHERE l.post_id=p.id) AS likes,
       (SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id) AS comments,
       EXISTS(SELECT 1 FROM likes l WHERE l.post_id=p.id AND l.user_id=?) AS liked
     FROM posts p JOIN users u ON u.id = p.user_id WHERE ${where.join(' AND ')} ORDER BY p.id DESC LIMIT 20`).all(viewerId, ...args)
-    .map((p) => ({ id: p.id, text: p.text, image: p.image, kind: p.kind, createdAt: p.created_at, likes: p.likes, comments: p.comments, liked: !!p.liked,
-      user: { id: p.user_id, username: p.username || shortWallet(p.wallet), avatar: p.avatar, holder: !!p.is_holder } }));
+    .map((p) => ({ id: p.id, text: p.text, image: p.image, video: p.video ? '/api/reels/media/' + p.video : null, kind: p.kind, createdAt: p.created_at,
+      likes: p.likes, comments: p.comments, liked: !!p.liked,
+      user: { id: p.user_id, username: p.username || shortWallet(p.wallet), avatar: p.avatar, holder: !!p.is_holder, photo: p.photo ? '/api/photos/' + p.photo : null } }));
 }
 app.get('/api/feed', auth.requireUser, wrap((req) => feed(req.user.id, { following: req.query.scope === 'following', before: req.query.before })));
+app.get('/api/reels', auth.requireUser, wrap((req) => feed(req.user.id, { reels: true, before: req.query.before })));
+
+// ---------- reels: short videos (MP4 / WebM / MOV, up to 20 MB, 60 s) ----------
+// The video is uploaded first as raw bytes, then shared as a post with { video: key }.
+db.exec('CREATE TABLE IF NOT EXISTS post_videos (key TEXT PRIMARY KEY, user_id INTEGER NOT NULL, mime TEXT NOT NULL, data BLOB NOT NULL, used INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)');
+try { db.exec('ALTER TABLE posts ADD COLUMN video TEXT'); } catch { /* already there */ }
+const REELS = { maxBytes: 20 * 1024 * 1024, perDay: 10 };
+function videoType(b) {
+  if (b.length > 12 && b.subarray(4, 8).toString('latin1') === 'ftyp') return b.subarray(8, 10).toString('latin1') === 'qt' ? 'video/quicktime' : 'video/mp4';
+  if (b.length > 4 && b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return 'video/webm';
+  return null;
+}
+app.post('/api/reels/upload', auth.requireUser, express.raw({ type: () => true, limit: REELS.maxBytes }), wrap((req) => {
+  const buf = req.body;
+  if (!Buffer.isBuffer(buf) || !buf.length) throw Object.assign(new Error('Pick a video'), { status: 400 });
+  const mime = videoType(buf);
+  if (!mime) throw Object.assign(new Error('Reels must be an MP4, MOV or WebM video'), { status: 400 });
+  if (db.prepare('SELECT COUNT(*) AS n FROM post_videos WHERE user_id=? AND created_at>?').get(req.user.id, Date.now() - 864e5).n >= REELS.perDay) throw Object.assign(new Error(`Up to ${REELS.perDay} reels a day`), { status: 429 });
+  const key = crypto.randomBytes(16).toString('hex');
+  db.prepare('INSERT INTO post_videos (key, user_id, mime, data, created_at) VALUES (?,?,?,?,?)').run(key, req.user.id, mime, buf, Date.now());
+  return { key };
+}));
+// Served with Range support so phones can stream and seek.
+app.get('/api/reels/media/:key', (req, res) => {
+  const v = db.prepare('SELECT v.mime, v.data FROM post_videos v JOIN users u ON u.id=v.user_id WHERE v.key=? AND v.used=1 AND u.banned=0').get(String(req.params.key));
+  if (!v) return res.status(404).end();
+  const buf = Buffer.from(v.data), size = buf.length;
+  res.set({ 'Content-Type': v.mime, 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=604800, immutable', 'X-Content-Type-Options': 'nosniff' });
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+  if (!m) return res.set('Content-Length', size).send(buf);
+  let start = m[1] === '' ? size - Number(m[2]) : Number(m[1]);
+  let end = m[1] === '' || m[2] === '' ? size - 1 : Math.min(Number(m[2]), size - 1);
+  if (!(start >= 0 && start <= end && end < size)) return res.status(416).set('Content-Range', `bytes */${size}`).end();
+  res.status(206).set({ 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': end - start + 1 }).send(buf.subarray(start, end + 1));
+});
 db.exec('CREATE TABLE IF NOT EXISTS post_images (key TEXT PRIMARY KEY, user_id INTEGER NOT NULL, mime TEXT NOT NULL, data BLOB NOT NULL, created_at INTEGER NOT NULL)');
 const POST_LIMITS = { gapMs: 10000, perDay: 40, imagesPerDay: 15 };
 app.get('/api/post-images/:key', (req, res) => {
@@ -206,7 +259,7 @@ app.post('/api/posts', auth.requireUser, wrap((req) => {
   const last = db.prepare('SELECT created_at FROM posts WHERE user_id=? ORDER BY id DESC LIMIT 1').get(req.user.id);
   if (last && Date.now() - last.created_at < POST_LIMITS.gapMs) throw Object.assign(new Error('Slow down a little'), { status: 429 });
   if (db.prepare('SELECT COUNT(*) AS n FROM posts WHERE user_id=? AND created_at>?').get(req.user.id, Date.now() - 864e5).n >= POST_LIMITS.perDay) throw Object.assign(new Error('Daily post limit reached'), { status: 429 });
-  let { text, image, playId } = req.body, kind = 'post';
+  let { text, image, playId, video } = req.body, kind = 'post';
   text = clean(text, 1000);
   if (playId) {
     const p = db.prepare('SELECT * FROM plays WHERE id=? AND user_id=?').get(Number(playId), req.user.id);
@@ -222,8 +275,15 @@ app.post('/api/posts', auth.requireUser, wrap((req) => {
     db.prepare('INSERT INTO post_images (key, user_id, mime, data, created_at) VALUES (?,?,?,?,?)').run(key, req.user.id, img.mime, img.buf, Date.now());
     image = '/api/post-images/' + key;
   } else image = null;
-  if (!text && !image) throw Object.assign(new Error('Write something or add a photo'), { status: 400 });
-  const r = db.prepare('INSERT INTO posts (user_id, text, image, kind, created_at) VALUES (?,?,?,?,?)').run(req.user.id, text, image, kind, Date.now());
+  if (video) {
+    const v = db.prepare('SELECT key FROM post_videos WHERE key=? AND user_id=? AND used=0').get(String(video), req.user.id);
+    if (!v) throw Object.assign(new Error('Upload the video first'), { status: 400 });
+    if (image) throw Object.assign(new Error('A reel is a video, not a photo'), { status: 400 });
+    db.prepare('UPDATE post_videos SET used=1 WHERE key=?').run(v.key);
+    video = v.key; kind = 'reel';
+  } else video = null;
+  if (!text && !image && !video) throw Object.assign(new Error('Write something or add a photo'), { status: 400 });
+  const r = db.prepare('INSERT INTO posts (user_id, text, image, kind, created_at, video) VALUES (?,?,?,?,?,?)').run(req.user.id, text, image, kind, Date.now(), video);
   const post = feed(req.user.id, { before: Number(r.lastInsertRowid) + 1 })[0];
   io.emit('feed:new', { id: post.id, user: post.user.username });
   return post;
@@ -362,6 +422,12 @@ app.post('/api/cups/:id/verify', auth.requireUser, wrap(async (req) => cupDone(a
 app.post('/api/cups/:id/simulate', auth.requireUser, wrap((req) => cupDone(hosted.simulate(req.user, Number(req.params.id)))));
 app.post('/api/cups/:id/cancel', auth.requireUser, wrap((req) => { const r = hosted.cancel(req.user, Number(req.params.id)); io.emit('tournaments:update'); return r; }));
 app.get('/api/cups/:id/invite/:code', auth.requireUser, wrap((req) => hosted.byInvite(Number(req.params.id), req.params.code, req.user.id)));
+// Player-made chip tournaments (＋ → Tournament)
+app.get('/api/my-tournaments/options', auth.requireUser, wrap(() => tourn.mineOptions()));
+app.post('/api/my-tournaments', auth.requireUser, wrap((req) => { const r = tourn.createMine(req.user, req.body); io.emit('tournaments:update'); return r; }));
+app.post('/api/my-tournaments/:id/begin', auth.requireUser, wrap((req) => { const r = tourn.beginMine(req.user, Number(req.params.id)); io.emit('tournaments:update'); return r; }));
+app.post('/api/my-tournaments/:id/cancel', auth.requireUser, wrap((req) => { const r = tourn.cancelMine(req.user, Number(req.params.id)); io.emit('tournaments:update'); return r; }));
+app.get('/api/my-tournaments/:id/invite/:code', auth.requireUser, wrap((req) => tourn.byInviteMine(Number(req.params.id), req.params.code, req.user.id)));
 app.post('/api/tournaments/:id/leave', auth.requireUser, wrap((req) => { const r = tourn.leave(req.user, Number(req.params.id)); io.emit('tournaments:update'); return r; }));
 app.post('/api/tournaments/:id/start', auth.requireUser, wrap((req) => tourn.start(req.user, Number(req.params.id))));
 app.post('/api/tournaments/:id/submit', auth.requireUser, wrap((req) => { const r = tourn.submit(req.user, Number(req.params.id), req.body); io.emit('tournaments:update'); return r; }));

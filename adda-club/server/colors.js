@@ -45,7 +45,7 @@ function createColors(io, { onBigWin } = {}) {
     const n = round.result;
     tx(() => {
       for (const b of round.bets) {
-        b.payout = Math.floor(b.amount * payoutMult(b.pick, n));
+        b.payout = Math.floor(b.amount * payoutMult(b.pick, n) + 1e-9);
         if (b.payout > 0) adjust(b.userId, b.currency, b.payout, 'win:colors', round.id);
         if (b.currency === 'chips') db.prepare('INSERT INTO plays (user_id, game, bet, payout, detail, server_seed_hash, client_seed, nonce, created_at) VALUES (?,?,?,?,?,?,?,?,?)')
           .run(b.userId, 'colors', b.amount, b.payout, JSON.stringify({ round: round.id, pick: b.pick, result: n }), round.hash, 'round:' + round.id, 0, Date.now());

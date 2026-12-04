@@ -3,6 +3,8 @@
 //  skill    – 2048 / Math Sprint. Paid entry (chips, or token where legal). Server replays every run.
 //  sitgo    – any house game. 5 or 10 players pay a CHIP entry, each gets the same tournament stack
 //             and the same number of rounds; biggest stack at the end wins the chip pool.
+//             Players can also make their own (host_id set): a name, a game and one chip entry that
+//             everyone pays. No platform fee on these; the host can start early once 2+ have joined.
 //  hosted   – a player-made cup: any house game, FREE to enter. The host pays the prize in the
 //             token (on-chain, verified before it goes live); winners are paid from the treasury.
 //  freeroll – any house game, FREE to enter. Prize pool is paid by the platform treasury in the
@@ -36,6 +38,7 @@ const SKILL_WINDOW_MS = 15 * 60 * 1000;
 const OPEN_TTL = 24 * 3600 * 1000;
 
 function prizeSplit(n) {
+  if (n <= 2) return [1];
   if (n <= 5) return [0.65, 0.35];
   if (n <= 10) return [0.5, 0.3, 0.2];
   return [0.4, 0.25, 0.15, 0.1, 0.1];
@@ -64,7 +67,7 @@ function insertT(f) {
 }
 
 function ensureOpen() {
-  const has = (kind, game, currency, fee, max) => db.prepare("SELECT 1 FROM tournaments WHERE status='open' AND kind=? AND game=? AND currency=? AND entry_fee=? AND max_players=?").get(kind, game, currency, fee, max);
+  const has = (kind, game, currency, fee, max) => db.prepare("SELECT 1 FROM tournaments WHERE status='open' AND host_id IS NULL AND kind=? AND game=? AND currency=? AND entry_fee=? AND max_players=?").get(kind, game, currency, fee, max);
   for (const t of SKILL_TEMPLATES) if (!has('skill', t.game, t.currency, t.fee, t.max)) insertT({ kind: 'skill', ...t, window: SKILL_WINDOW_MS });
   for (const g of G().CATALOG) {
     for (const max of SITGO.popular.includes(g.id) ? [5, 10] : [5]) {
@@ -112,7 +115,7 @@ function summary(t, userId, { full } = {}) {
     limitMs: SKILL_GAMES[t.game]?.limitMs, currency: t.currency, entryFee: t.entry_fee, maxPlayers: t.max_players, status: t.status,
     startsAt: t.starts_at, endsAt: t.ends_at, feePct: t.fee_pct, playerCount: n,
     pool, prizePool, fullPool, prizeCurrency: isCup(t) ? 'token' : t.currency, split: splitFor(t),
-    ...(t.kind === 'hosted' ? hostedInfo(t, userId) : {}),
+    ...(t.host_id ? hostedInfo(t, userId) : {}),
     rules: t.kind === 'skill' ? null : { startStack: t.start_stack, rounds: t.rounds, minBet: t.min_bet, maxBet: t.max_bet },
     players: (full ? entries : entries.slice(0, 20)).map(show),
     joined: !!me, myPlace: me ? entries.indexOf(me) + 1 : null,
@@ -130,7 +133,7 @@ function hostedInfo(t, userId) {
   };
 }
 // A hosted cup is listed for everyone only once it is paid for and live, and only if it isn't invite-only.
-const visibleTo = (t, userId) => t.kind !== 'hosted' || t.host_id === userId
+const visibleTo = (t, userId) => (t.kind !== 'hosted' && !t.invite_code) || t.host_id === userId
   || (t.status !== 'funding' && !t.invite_code) || !!db.prepare('SELECT 1 FROM entries WHERE tournament_id=? AND user_id=?').get(t.id, userId);
 function list(userId) {
   ensureOpen();
@@ -170,6 +173,7 @@ function join(user, id, { country, ip, code } = {}) {
     } else {
       if (t.status !== 'open') throw err('This tournament is not open');
       if (t.kind === 'sitgo' && t.currency !== 'chips') throw err('Chance-game tournaments only take free chips');
+      if (t.invite_code && t.host_id !== user.id && String(code || '') !== t.invite_code) throw err('This tournament is invite-only: open it from the invite link', 403);
       if (t.currency === 'token') {
         if (t.kind !== 'skill') throw err('Only skill games can have token entry fees');
         if (!config.paidMode) throw err('Token tournaments are not live yet');
@@ -191,6 +195,7 @@ function leave(user, id) {
   return tx(() => {
     const t = db.prepare('SELECT * FROM tournaments WHERE id = ?').get(id);
     if (!t || t.status !== 'open') throw err('You can only leave before the tournament fills up');
+    if (t.host_id === user.id && t.kind === 'sitgo') throw err('You host this one: cancel it instead');
     const r = db.prepare('DELETE FROM entries WHERE tournament_id=? AND user_id=?').run(id, user.id);
     if (!r.changes) throw err('You are not in this tournament');
     if (t.entry_fee > 0) adjust(user.id, t.currency, t.entry_fee, 'tournament_refund', id);
@@ -325,6 +330,74 @@ function settle(t) {
   return results;
 }
 
+// ----- player-made chip tournaments -----
+// Anyone can start one from the ＋ button: a name, a game, one chip entry that EVERY player pays (the host
+// too), the same starting stack and the same number of rounds for all. Biggest stack at the end wins.
+// Chips are free and have no cash value, so this stays a free game; there's no platform fee on these.
+const MINE = { entries: [100, 500, 1000, 2500, 5000], seats: [2, 3, 5, 10, 20, 50], rounds: [10, 20, 30],
+  windows: { '10m': 10, '30m': 30, '1h': 60 }, maxOpen: 3 };
+function mineOptions() {
+  return { games: G().CATALOG.map((g) => ({ id: g.id, name: g.name })), entries: MINE.entries, seats: MINE.seats, rounds: MINE.rounds,
+    windows: Object.keys(MINE.windows), stack: CHANCE_RULES.start_stack, minBet: CHANCE_RULES.min_bet, maxBet: CHANCE_RULES.max_bet,
+    splits: Object.fromEntries(MINE.seats.map((n) => [n, prizeSplit(n)])) };
+}
+function createMine(user, body = {}) {
+  const game = G().CATALOG.find((g) => g.id === body.game);
+  if (!game) throw err('Pick a game');
+  const title = String(body.title || '').replace(/\s+/g, ' ').trim();
+  if (title.length < 3 || title.length > 40) throw err('Give your tournament a name of 3–40 characters');
+  const fee = Number(body.entry);
+  if (!MINE.entries.includes(fee)) throw err('Pick the entry everyone pays');
+  const max = Number(body.maxPlayers);
+  if (!MINE.seats.includes(max)) throw err('Pick how many players');
+  const rounds = Number(body.rounds);
+  if (!MINE.rounds.includes(rounds)) throw err('Pick how many rounds');
+  const minutes = MINE.windows[body.window];
+  if (!minutes) throw err('Pick how long it runs once it starts');
+  return tx(() => {
+    const open = db.prepare("SELECT COUNT(*) AS n FROM tournaments WHERE host_id=? AND kind='sitgo' AND status IN ('open','live')").get(user.id).n;
+    if (open >= MINE.maxOpen) throw err(`You can run up to ${MINE.maxOpen} tournaments at a time`);
+    const u = db.prepare('SELECT chips FROM users WHERE id=?').get(user.id);
+    if (u.chips < fee) throw err(`You need ${fee} chips to enter your own tournament`);
+    const id = insertT({ kind: 'sitgo', game: game.id, currency: 'chips', fee, max, window: minutes * 60000, feePct: 0,
+      stack: CHANCE_RULES.start_stack, rounds, minBet: CHANCE_RULES.min_bet, maxBet: CHANCE_RULES.max_bet,
+      hostId: user.id, title, inviteCode: body.inviteOnly ? crypto.randomBytes(6).toString('hex') : null });
+    // The host is the first player and pays the same entry as everyone else.
+    adjust(user.id, 'chips', -fee, 'tournament_entry', id);
+    db.prepare('INSERT INTO entries (tournament_id, user_id, stack, rounds_left) VALUES (?,?,?,?)').run(id, user.id, CHANCE_RULES.start_stack, rounds);
+    return get(id, user.id);
+  });
+}
+// The host can start before every seat is taken, once at least 2 people are in. Prizes are split for the real head count.
+function beginMine(user, id) {
+  return tx(() => {
+    const t = db.prepare('SELECT * FROM tournaments WHERE id=?').get(id);
+    if (!t || t.kind !== 'sitgo' || t.host_id !== user.id) throw err('Only the host can start this tournament', 403);
+    if (t.status !== 'open') throw err('It has already started');
+    const n = db.prepare('SELECT COUNT(*) AS n FROM entries WHERE tournament_id=?').get(id).n;
+    if (n < 2) throw err('Wait for at least one more player');
+    const now = Date.now();
+    db.prepare("UPDATE tournaments SET status='live', max_players=?, starts_at=?, ends_at=? WHERE id=?").run(n, now, now + t.play_window_ms, id);
+    return get(id, user.id);
+  });
+}
+// Before it starts the host can call it off: everyone gets their entry back.
+function cancelMine(user, id) {
+  return tx(() => {
+    const t = db.prepare('SELECT * FROM tournaments WHERE id=?').get(id);
+    if (!t || t.kind !== 'sitgo' || t.host_id !== user.id) throw err('Only the host can cancel this tournament', 403);
+    if (t.status !== 'open') throw err('It has already started');
+    for (const e of db.prepare('SELECT user_id FROM entries WHERE tournament_id=?').all(id)) adjust(e.user_id, 'chips', t.entry_fee, 'tournament_refund', id);
+    db.prepare("UPDATE tournaments SET status='cancelled' WHERE id=?").run(id);
+    return { ok: true };
+  });
+}
+function byInviteMine(id, code, userId) {
+  const t = db.prepare("SELECT * FROM tournaments WHERE id=? AND kind='sitgo' AND host_id IS NOT NULL").get(id);
+  if (!t || !t.invite_code || t.invite_code !== String(code || '')) throw err('This invite link is not valid', 404);
+  return get(id, userId);
+}
+
 let onSettled = () => {};
 let settling = false;
 function settleDue() {
@@ -350,4 +423,4 @@ function settleDue() {
 
 function init(cb) { onSettled = cb || onSettled; ensureOpen(); setInterval(settleDue, 5000); }
 
-module.exports = { insertT, isCup, CHANCE_RULES, SKILL_GAMES, GAMES: SKILL_GAMES, list, get, join, leave, start, submit, useRound, afterPlay, settleDue, settle, init, prizeSplit, eligibleForToken, FREEROLL_SPLIT };
+module.exports = { mineOptions, createMine, beginMine, cancelMine, byInviteMine, MINE, insertT, isCup, CHANCE_RULES, SKILL_GAMES, GAMES: SKILL_GAMES, list, get, join, leave, start, submit, useRound, afterPlay, settleDue, settle, init, prizeSplit, eligibleForToken, FREEROLL_SPLIT };

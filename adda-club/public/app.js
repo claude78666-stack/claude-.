@@ -61,6 +61,8 @@ function setMe(me) {
   if (!me) return;
   $('#chip-balance').textContent = '🪙 ' + fmt(me.chips);
   $('#me-avatar').textContent = me.avatar;
+  const pic = me.photo ? `<img src="${esc(me.photo)}" alt="">` : esc(me.avatar);
+  for (const id of ['#bn-av', '#side-av']) { const e = $(id); if (e) e.innerHTML = pic; }
   $('#me-name').textContent = me.username;
   const tb = $('#token-balance');
   tb.classList.toggle('hidden', !App.cfg.paidMode);
@@ -141,11 +143,20 @@ function editProfileModal(first) {
       ${me.hasUsername ? `<div><label>Username</label><div class="name-locked">🔒 <b>${esc(me.username)}</b><span class="muted">Yours forever. Usernames can't be changed.</span></div></div>`
         : `<div><label>Username</label><input id="pf-name" placeholder="3–20 letters, numbers or _" maxlength="20" style="width:100%" autocomplete="off">
           <div class="muted" style="font-size:12px;margin-top:4px">⚠️ Choose carefully: your username is <b>permanent</b>. It stays linked to this wallet and no one else can ever take it.</div></div>`}
-      <div><label>Avatar</label><div class="emoji-pick">${AVATARS.map((a) => `<button data-a="${a}" class="${a === me.avatar ? 'sel' : ''}">${a}</button>`).join('')}</div></div>
+      ${first ? '' : `<div><label>Profile picture</label><div class="pf-pic-row"><span class="pf-av lg" id="pf-pic">${me.photo ? `<img src="${esc(me.photo)}" alt="">` : `<span>${esc(me.avatar)}</span>`}</span>
+        <label class="btn small">📷 ${me.photo ? 'Change photo' : 'Add a photo'}<input type="file" accept="image/*" hidden id="pf-file"></label>
+        ${me.photo ? '<button class="btn small ghost" id="pf-rm">Remove</button>' : ''}</div></div>`}
+      <div><label>${first ? 'Avatar' : 'Emoji (shown when you have no photo)'}</label><div class="emoji-pick">${AVATARS.map((a) => `<button data-a="${a}" class="${a === me.avatar ? 'sel' : ''}">${a}</button>`).join('')}</div></div>
       <div><label>Bio</label><textarea id="pf-bio" maxlength="160">${esc(me.bio)}</textarea></div>
       <button class="btn primary big" id="pf-save">Save</button>
     </div>`, (el) => {
     let avatar = me.avatar;
+    const reload = async () => { setMe(await api('/me')); closeModal(); editProfileModal(); window.route(); };
+    $('#pf-file', el) && ($('#pf-file', el).onchange = guard(async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      await api('/dating/photos', { method: 'POST', body: { image: await shrinkImage(f) } }); toast('Profile picture updated', 'ok'); await reload();
+    }));
+    $('#pf-rm', el) && ($('#pf-rm', el).onclick = guard(async () => { await api('/dating/photos/' + me.photo.split('/').pop(), { method: 'DELETE' }); await reload(); }));
     $$('[data-a]', el).forEach((b) => b.onclick = () => { avatar = b.dataset.a; $$('[data-a]', el).forEach((x) => x.classList.toggle('sel', x === b)); });
     $('#pf-save', el).onclick = async () => {
       const nameIn = $('#pf-name', el);

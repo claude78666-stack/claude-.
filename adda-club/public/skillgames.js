@@ -43,7 +43,7 @@ function mountSkill(el, { game, tournamentId }) {
     if (ended) return; ended = true; cleanup();
     if (practice) {
       $('#res', el).innerHTML = `Practice score: <b>${fmt(localScore)}</b> <button class="btn small" id="again">Play again</button>`;
-      $('#again', el).onclick = () => mountSkill(el, { game });
+      $('#again', el).onclick = () => { App.cleanup = mountSkill(el, { game }); };
       return;
     }
     $('#res', el).innerHTML = 'Submitting…';

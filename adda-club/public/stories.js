@@ -19,6 +19,8 @@ const Streaks = {
   },
 };
 
+const face = (u) => (u.photo ? `<img class="face img" src="${esc(u.photo)}" alt="">` : `<span class="face">${esc(u.avatar)}</span>`);
+const STORY_BG = [['#ff3d8b', '#ff8a3d'], ['#7b5cff', '#00d4ff'], ['#12c2a0', '#0b6cff'], ['#1c1440', '#5b2bd6'], ['#ffb800', '#ff3d6e']];
 const Stories = {
   people: [],
   async bar(el) {
@@ -27,9 +29,9 @@ const Stories = {
     const mine = this.people.find((p) => p.me);
     const others = this.people.filter((p) => !p.me);
     el.innerHTML = `<div class="stories-bar">
-      <div class="story-bubble me"><button class="ring ${mine ? (mine.unseen ? 'unseen' : 'seen') : 'none'}" data-story-me><span class="face">${esc(App.me.avatar)}</span></button>
+      <div class="story-bubble me"><button class="ring ${mine ? (mine.unseen ? 'unseen' : 'seen') : 'none'}" data-story-me>${face(App.me)}</button>
         <button class="plus" data-story-add title="Add to your story">+</button><small>Your story</small></div>
-      ${others.map((p, i) => `<button class="story-bubble" data-story-open="${i}"><span class="ring ${p.unseen ? 'unseen' : 'seen'}"><span class="face">${esc(p.user.avatar)}</span></span><small>${esc(p.user.username)}</small></button>`).join('')}
+      ${others.map((p, i) => `<button class="story-bubble" data-story-open="${i}"><span class="ring ${p.unseen ? 'unseen' : 'seen'}">${face(p.user)}</span><small>${esc(p.user.username)}</small></button>`).join('')}
       ${others.length ? '' : '<div class="stories-empty muted">Share a moment: stories disappear after 24 hours ✨</div>'}
     </div>`;
     $('[data-story-add]', el).onclick = () => this.pick();
@@ -38,7 +40,12 @@ const Stories = {
     this.refreshBar = () => document.body.contains(el) && this.bar(el);
   },
 
+  // ＋ Story: a photo from your gallery, or a text story on a colour background.
   pick() {
+    if (typeof menuSheet === 'function') return menuSheet([['📷', 'Photo story', () => this.photo()], ['Aa', 'Text story', () => this.text()]]);
+    this.photo();
+  },
+  photo() {
     const input = document.createElement('input');
     input.type = 'file'; input.accept = 'image/*';
     input.onchange = async () => {
@@ -46,6 +53,44 @@ const Stories = {
       try { this.compose(await shrinkImage(f, 1440)); } catch (e) { toast(e.message, 'err'); }
     };
     input.click();
+  },
+
+  // Text story: type, pick a colour, and it's drawn as an image (so it works everywhere stories do).
+  text() {
+    let bg = 0;
+    const o = document.createElement('div');
+    o.className = 'story-viewer';
+    o.innerHTML = `<div class="sv-frame text-story" style="--a:${STORY_BG[0][0]};--b:${STORY_BG[0][1]}">
+      <div class="sv-head"><span class="sv-who"><b>Text story</b></span><button class="sv-x" data-x>✕</button></div>
+      <textarea class="ts-input" maxlength="160" placeholder="Type something…"></textarea>
+      <div class="sv-compose"><div class="row ts-colors">${STORY_BG.map((c, i) => `<button class="ts-dot ${i ? '' : 'on'}" data-bg="${i}" style="background:linear-gradient(135deg,${c[0]},${c[1]})" aria-label="Colour ${i + 1}"></button>`).join('')}</div>
+        <button class="btn primary" data-next>Next →</button></div></div>`;
+    document.body.appendChild(o);
+    const frame = $('.sv-frame', o), ta = $('textarea', o);
+    $('[data-x]', o).onclick = () => o.remove();
+    $$('[data-bg]', o).forEach((b) => b.onclick = () => { bg = Number(b.dataset.bg); frame.style.setProperty('--a', STORY_BG[bg][0]); frame.style.setProperty('--b', STORY_BG[bg][1]); $$('[data-bg]', o).forEach((x) => x.classList.toggle('on', x === b)); });
+    $('[data-next]', o).onclick = () => {
+      const text = ta.value.trim();
+      if (!text) return toast('Write something first', 'err');
+      const c = document.createElement('canvas'); c.width = 1080; c.height = 1920;
+      const g = c.getContext('2d'), grad = g.createLinearGradient(0, 0, 1080, 1920);
+      grad.addColorStop(0, STORY_BG[bg][0]); grad.addColorStop(1, STORY_BG[bg][1]);
+      g.fillStyle = grad; g.fillRect(0, 0, 1080, 1920);
+      const size = text.length > 90 ? 64 : text.length > 40 ? 84 : 110;
+      g.font = `800 ${size}px Inter, system-ui, sans-serif`; g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.shadowColor = 'rgba(0,0,0,.25)'; g.shadowBlur = 18;
+      const lines = [];
+      for (const para of text.split('\n')) {
+        let line = '';
+        for (const w of para.split(' ')) { const t = line ? line + ' ' + w : w; if (g.measureText(t).width > 900 && line) { lines.push(line); line = w; } else line = t; }
+        lines.push(line);
+      }
+      const lh = size * 1.25, top = 960 - ((lines.length - 1) * lh) / 2;
+      lines.forEach((l, i) => g.fillText(l, 540, top + i * lh));
+      o.remove();
+      this.compose(c.toDataURL('image/jpeg', 0.9));
+    };
+    setTimeout(() => ta.focus(), 50);
   },
 
   compose(image) {
@@ -94,7 +139,7 @@ const Stories = {
       const own = p.me;
       o.innerHTML = `<div class="sv-frame"><div class="sv-bg" style="background-image:url('${esc(s.url)}')"></div><img class="sv-img" src="${esc(s.url)}" alt="">
         <div class="sv-bars">${p.stories.map((_, i) => `<i class="${i < si ? 'done' : i === si ? 'now' : ''}"><b></b></i>`).join('')}</div>
-        <div class="sv-head"><a class="sv-who" href="#/u/${p.user.id}"><span class="sv-av">${esc(p.user.avatar)}</span><b>${esc(p.user.username)}</b>${Streaks.badge(p.user.id)}<span class="muted">${ago(s.createdAt)}</span></a>
+        <div class="sv-head"><a class="sv-who" href="#/u/${p.user.id}"><span class="sv-av">${p.user.photo ? `<img src="${esc(p.user.photo)}" alt="">` : esc(p.user.avatar)}</span><b>${esc(p.user.username)}</b>${Streaks.badge(p.user.id)}<span class="muted">${ago(s.createdAt)}</span></a>
           <span class="row" style="gap:6px">${own ? '<button class="sv-x" data-add title="Add another">＋</button><button class="sv-x" data-del title="Delete">🗑</button>' : ''}<button class="sv-x" data-x>✕</button></span></div>
         <button class="sv-tap left" data-prev aria-label="Previous"></button><button class="sv-tap right" data-next aria-label="Next"></button>
         ${s.caption ? `<div class="sv-cap">${esc(s.caption)}</div>` : ''}

@@ -48,14 +48,25 @@ async function play(game, body) {
 function resultHtml(r) {
   const profit = r.payout - r.bet;
   const share = profit > 0 && r.playId ? ` <button class="btn small" data-action="share" data-play="${r.playId}">📣 Share</button>` : '';
+  // Win streak: 3+ wins in a row on this device gets a 🔥 badge.
+  const key = r.playId || `${r.game}:${r.payout}:${r.bet}`;
+  if (resultHtml.last !== key) { resultHtml.last = key; resultHtml.streak = profit > 0 ? (resultHtml.streak || 0) + 1 : profit < 0 ? 0 : resultHtml.streak || 0; if (profit > 0) window.FX && FX.smallWin(profit); }
+  const streak = profit > 0 && resultHtml.streak >= 3 ? ` <span class="win-streak">🔥 ${resultHtml.streak} in a row</span>` : '';
   if (profit > 0) window.FX && FX.maybeBigWin(r);
-  if (profit > 0) return `<span class="win">+${fmt(profit)} chips (${(r.payout / r.bet).toFixed(2)}x)</span>${share}`;
+  if (profit > 0) return `<span class="win">+${fmt(profit)} chips (${(r.payout / r.bet).toFixed(2)}x)</span>${streak}${share}`;
   if (profit === 0) return `<span class="muted">Push: bet returned</span>`;
   return `<span class="lose">−${fmt(-profit)} chips</span>`;
 }
 const fairHtml = (p) => p ? `<div class="fairbox">Provably fair · seed hash ${esc(p.serverSeedHash.slice(0, 16))}… · client ${esc(p.clientSeed)} · nonce ${p.nonce}</div>` : '';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { toast(e.message, 'err'); } };
+// Locks the clicked button while a round plays out, so a double tap can't place two bets.
+const lockGo = (fn) => guard(async (e) => {
+  const b = e && e.currentTarget;
+  if (b && b.disabled) return;
+  if (b) b.disabled = true;
+  try { await fn(e); } finally { if (b) b.disabled = false; }
+});
 
 // ---------- Teen Patti ----------
 GameUIs.teenpatti = (el) => {
@@ -65,7 +76,7 @@ GameUIs.teenpatti = (el) => {
    <div class="result" id="res"></div>
    <div id="player">${cardHtml()}${cardHtml()}${cardHtml()}</div><div class="hand-label">You <b id="ph"></b></div><div id="fair"></div>`);
   wireBet(el);
-  $('#go', el).onclick = guard(async () => {
+  $('#go', el).onclick = lockGo(async () => {
     $('#go', el).disabled = true;
     try {
       const r = await play('teenpatti', { bet: getBet(el) });
@@ -92,7 +103,7 @@ GameUIs.andarbahar = (el) => {
    <div class="result" id="res"></div><div id="fair"></div>`);
   wireBet(el);
   $$('[data-p]', el).forEach((b) => b.onclick = () => { pick = b.dataset.p; $$('[data-p]', el).forEach((x) => x.classList.toggle('sel', x === b)); });
-  $('#go', el).onclick = guard(async () => {
+  $('#go', el).onclick = lockGo(async () => {
     $('#go', el).disabled = true;
     try {
       const r = await play('andarbahar', { bet: getBet(el), pick });
@@ -118,7 +129,7 @@ GameUIs.dragontiger = (el) => {
    <div class="result" id="res"></div><div id="fair"></div>`);
   wireBet(el);
   $$('[data-p]', el).forEach((b) => b.onclick = () => { pick = b.dataset.p; $$('[data-p]', el).forEach((x) => x.classList.toggle('sel', x === b)); });
-  $('#go', el).onclick = guard(async () => {
+  $('#go', el).onclick = lockGo(async () => {
     const r = await play('dragontiger', { bet: getBet(el), pick });
     $('#d', el).innerHTML = cardHtml(r.detail.dragon); await sleep(300); $('#t', el).innerHTML = cardHtml(r.detail.tiger);
     $('#res', el).innerHTML = `${r.detail.outcome.toUpperCase()}! ` + resultHtml(r); $('#fair', el).innerHTML = fairHtml(r.proof);
@@ -133,7 +144,7 @@ GameUIs.sevenup = (el) => {
   `<div class="row"><span class="dice-face" id="d1">⚀</span><span class="dice-face" id="d2">⚀</span></div><div class="bigmult" id="sum" style="font-size:48px">–</div><div class="result" id="res"></div><div id="fair"></div>`);
   wireBet(el);
   $$('[data-p]', el).forEach((b) => b.onclick = () => { pick = b.dataset.p; $$('[data-p]', el).forEach((x) => x.classList.toggle('sel', x === b)); });
-  $('#go', el).onclick = guard(async () => {
+  $('#go', el).onclick = lockGo(async () => {
     const r = await play('sevenup', { bet: getBet(el), pick });
     for (let i = 0; i < 8; i++) { $('#d1', el).textContent = faces[1 + (i * 5) % 6]; $('#d2', el).textContent = faces[1 + (i * 3) % 6]; await sleep(60); }
     $('#d1', el).textContent = faces[r.detail.dice[0]]; $('#d2', el).textContent = faces[r.detail.dice[1]];
@@ -154,7 +165,7 @@ GameUIs.dice = (el) => {
   const upd = () => { const t = Number($('#target', el).value); const ch = mode === 'over' ? 100 - t : t; $('#tv', el).textContent = t; $('#mode-l', el).textContent = mode; $('#chance', el).textContent = ch + '%'; $('#mult', el).textContent = (Math.floor(99 / ch * 100) / 100) + 'x'; };
   $('#target', el).oninput = upd;
   $$('[data-m]', el).forEach((b) => b.onclick = () => { mode = b.dataset.m; $$('[data-m]', el).forEach((x) => x.classList.toggle('sel', x === b)); upd(); });
-  $('#go', el).onclick = guard(async () => {
+  $('#go', el).onclick = lockGo(async () => {
     const r = await play('dice', { bet: getBet(el), target: Number($('#target', el).value), mode });
     $('#roll', el).textContent = r.detail.roll.toFixed(2);
     $('#roll', el).className = 'bigmult ' + (r.payout ? 'win' : 'lose');
@@ -169,7 +180,7 @@ GameUIs.limbo = (el) => {
   `<div class="bigmult" id="out">1.00x</div><div class="result" id="res"></div><div id="fair"></div>`);
   wireBet(el);
   $('#target', el).oninput = () => { $('#chance', el).textContent = (99 / Math.max(1.01, Number($('#target', el).value) || 2)).toFixed(2) + '%'; };
-  $('#go', el).onclick = guard(async () => {
+  $('#go', el).onclick = lockGo(async () => {
     const r = await play('limbo', { bet: getBet(el), target: Number($('#target', el).value) });
     const end = r.detail.result; const steps = 18;
     for (let i = 1; i <= steps; i++) { $('#out', el).textContent = (1 + (Math.min(end, 50) - 1) * (i / steps)).toFixed(2) + 'x'; await sleep(25); }
@@ -197,7 +208,7 @@ GameUIs.coinflip = (el) => {
 GameUIs.plinko = (el) => {
   let risk = 'medium';
   const tables = App.gameMeta.plinko;
-  el.innerHTML = layout(`${betInput()}<div><label>Risk</label><div class="row">${['low', 'medium', 'high'].map((r) => `<button class="btn ${r === risk ? 'sel' : ''}" data-r="${r}">${r}</button>`).join('')}</div></div>
+  el.innerHTML = layout(`${betInput()}<div><label>Risk</label><div class="row">${['low', 'medium', 'high'].map((r) => `<button class="btn ${r === risk ? 'sel' : ''}" data-risk="${r}">${r}</button>`).join('')}</div></div>
     <button class="btn primary big" id="go">Drop ball</button>`,
   `<canvas class="plinko" id="cv" width="560" height="420"></canvas><div class="mults" id="mults"></div><div class="result" id="res"></div><div id="fair"></div>`);
   wireBet(el);
@@ -210,8 +221,8 @@ GameUIs.plinko = (el) => {
   }
   const renderMults = (hit) => { $('#mults', el).innerHTML = tables[risk].map((m, i) => `<span class="${i === hit ? 'hit' : ''}">${m}x</span>`).join(''); };
   drawPegs(); renderMults();
-  $$('[data-r]', el).forEach((b) => b.onclick = () => { risk = b.dataset.r; $$('[data-r]', el).forEach((x) => x.classList.toggle('sel', x === b)); renderMults(); });
-  $('#go', el).onclick = guard(async () => {
+  $$('[data-risk]', el).forEach((b) => b.onclick = () => { risk = b.dataset.risk; $$('[data-risk]', el).forEach((x) => x.classList.toggle('sel', x === b)); renderMults(); });
+  $('#go', el).onclick = lockGo(async () => {
     const r = await play('plinko', { bet: getBet(el), risk });
     let pos = 0;
     for (let row = 0; row <= rows; row++) {
@@ -236,7 +247,7 @@ GameUIs.wheel = (el) => {
   `<div class="wheel-pointer">▼</div><div class="wheel" id="wheel" style="background:conic-gradient(${grad})"></div><div class="result" id="res"></div><div id="fair"></div>`);
   wireBet(el);
   let turns = 0;
-  $('#go', el).onclick = guard(async () => {
+  $('#go', el).onclick = lockGo(async () => {
     const r = await play('wheel', { bet: getBet(el) });
     turns += 5;
     const seg = 360 / n, target = turns * 360 + (360 - (r.detail.index * seg + seg / 2));
@@ -253,7 +264,7 @@ GameUIs.slots = (el) => {
     <div class="paytable">${Object.entries(pt.pay).map(([s, m]) => `<span>${s}${s}${s}</span><span>${m}x</span><span></span>`).join('')}<span>🍒🍒 any</span><span>${pt.cherry2}x</span><span></span></div>`,
   `<div class="slot-reels"><div class="reel">🍒</div><div class="reel">🔔</div><div class="reel">💎</div></div><div class="result" id="res"></div><div id="fair"></div>`);
   wireBet(el);
-  $('#go', el).onclick = guard(async () => {
+  $('#go', el).onclick = lockGo(async () => {
     $('#go', el).disabled = true;
     try {
       const reels = $$('.reel', el); reels.forEach((x) => x.classList.add('spin'));
@@ -288,7 +299,7 @@ GameUIs.roulette = (el) => {
     b.amount += chip; bets.set(c.dataset.k, b); render();
   });
   $('#clear', el).onclick = () => { bets.clear(); render(); };
-  $('#go', el).onclick = guard(async () => {
+  $('#go', el).onclick = lockGo(async () => {
     if (!bets.size) return toast('Place a bet on the board first');
     const r = await play('roulette', { bets: [...bets.values()] });
     for (let i = 0; i < 14; i++) { $('#num', el).textContent = Math.floor(Math.random() * 37); await sleep(50 + i * 10); }
@@ -468,7 +479,7 @@ GameUIs.jhandimunda = (el) => {
   `<div class="jdice" id="dice">${symbols.map((s) => `<span class="jdie">${s}</span>`).join('')}</div><div class="result" id="res"></div><div id="fair"></div>`);
   wireBet(el);
   $$('[data-s]', el).forEach((b) => b.onclick = () => { pick = b.dataset.s; $$('[data-s]', el).forEach((x) => x.classList.toggle('sel', x === b)); });
-  $('#go', el).onclick = guard(async () => {
+  $('#go', el).onclick = lockGo(async () => {
     const r = await play('jhandimunda', { bet: getBet(el), pick });
     const dies = $$('.jdie', el);
     for (let i = 0; i < 8; i++) { dies.forEach((d) => d.textContent = symbols[Math.floor(Math.random() * 6)]); await sleep(70); }
@@ -524,7 +535,7 @@ GameUIs.keno = (el) => {
   $$('.kcell', el).forEach((c) => c.onclick = () => { const n = Number(c.dataset.n); if (picks.has(n)) picks.delete(n); else if (picks.size < 10) picks.add(n); $$('.kcell', el).forEach((x) => x.classList.remove('drawn', 'hitk')); upd(); });
   $('#clr', el).onclick = () => { picks.clear(); upd(); };
   $('#auto', el).onclick = () => { picks.clear(); while (picks.size < 5) picks.add(1 + Math.floor(Math.random() * 40)); upd(); };
-  $('#go', el).onclick = guard(async () => {
+  $('#go', el).onclick = lockGo(async () => {
     if (!picks.size) return toast('Pick some numbers first');
     const r = await play('keno', { bet: getBet(el), picks: [...picks] });
     $$('.kcell', el).forEach((x) => x.classList.remove('drawn', 'hitk'));
@@ -537,12 +548,12 @@ GameUIs.keno = (el) => {
 // ---------- Lucky Racers ----------
 GameUIs.racers = (el) => {
   const racers = App.gameMeta.racers; let pick = racers[0].id;
-  el.innerHTML = layout(`${betInput()}<div><label>Back a racer</label><div class="racer-picks">${racers.map((r) => `<button class="btn ${r.id === pick ? 'sel' : ''}" data-r="${r.id}">${r.icon}<small>${r.mult}x</small></button>`).join('')}</div></div>
+  el.innerHTML = layout(`${betInput()}<div><label>Back a racer</label><div class="racer-picks">${racers.map((r) => `<button class="btn ${r.id === pick ? 'sel' : ''}" data-racer="${r.id}">${r.icon}<small>${r.mult}x</small></button>`).join('')}</div></div>
     <button class="btn primary big" id="go">Start race</button>`,
   `<div class="track" id="track">${racers.map((r) => `<div class="lane"><span class="racer" data-id="${r.id}">${r.icon}</span><span class="finish">🏁</span></div>`).join('')}</div><div class="result" id="res"></div><div id="fair"></div>`);
   wireBet(el);
-  $$('[data-r]', el).forEach((b) => b.onclick = () => { pick = b.dataset.r; $$('[data-r]', el).forEach((x) => x.classList.toggle('sel', x === b)); });
-  $('#go', el).onclick = guard(async () => {
+  $$('[data-racer]', el).forEach((b) => b.onclick = () => { pick = b.dataset.racer; $$('[data-racer]', el).forEach((x) => x.classList.toggle('sel', x === b)); });
+  $('#go', el).onclick = lockGo(async () => {
     $('#go', el).disabled = true;
     try {
       const r = await play('racers', { bet: getBet(el), pick });

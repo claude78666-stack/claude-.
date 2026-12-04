@@ -242,7 +242,7 @@ function playInstant(user, game, params = {}) {
     adjust(user.id, cur, -bet, 'bet:' + game);
     const { rng, proof } = nextRound(user.id);
     const out = fn(rng, params);
-    let payout = out.ret != null ? out.ret : Math.floor(bet * out.mult);
+    let payout = out.ret != null ? out.ret : Math.floor(bet * out.mult + 1e-9);
     if (cur !== 'chips') payout = Math.min(payout, bet * CUP_MAX_MULT); // cups: backstop against any freak or exploited round
     const balance = payout > 0 ? adjust(user.id, cur, payout, 'win:' + game) : balanceOf(user.id, cur);
     if (cur === 'chips') record(user.id, game, bet, payout, out.detail, proof);
@@ -379,7 +379,7 @@ function view(st, user, done) {
 
 function finish(user, key, st, mult) {
   live.delete(key);
-  st.payout = Math.floor(st.bet * (st.currency === 'chips' ? mult : Math.min(mult, CUP_MAX_MULT)));
+  st.payout = Math.floor(st.bet * (st.currency === 'chips' ? mult : Math.min(mult, CUP_MAX_MULT)) + 1e-9);
   if (st.payout > 0) adjust(user.id, st.currency, st.payout, 'win:' + st.game);
   const detail = G2.STEP[st.game] ? G2.STEP[st.game].detail(st) : st.game === 'mines' ? { mines: st.mines, bombs: st.bombs, revealed: st.revealed }
     : st.game === 'hilo' ? { cards: st.cards, guesses: st.guesses } : { player: st.player, dealer: st.dealer, doubled: st.doubled };

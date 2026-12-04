@@ -90,7 +90,63 @@ const Cups = {
   },
 
   inviteLink: (t) => `${location.origin}/#/cup/${t.id}/${t.inviteCode}`,
+  tLink: (t) => (t.inviteCode ? `${location.origin}/#/join/${t.id}/${t.inviteCode}` : `${location.origin}/#/tournaments`),
+
+  // ＋ → Tournament: a chip tournament anyone can make. Same entry for everyone, biggest stack wins the pot.
+  async create() {
+    const o = await api('/my-tournaments/options');
+    const seg = (name, list, label, pick) => `<div class="seg" data-seg="${name}">${list.map((v) => `<button type="button" class="btn small ${v === pick ? 'sel' : ''}" data-v="${v}">${label(v)}</button>`).join('')}</div>`;
+    const medals = ['🥇', '🥈', '🥉', '4th', '5th'];
+    modal(`<h2>🏆 Create a tournament</h2>
+      <p class="muted" style="margin-top:0">Everyone pays the <b>same entry</b> in free chips, gets the same ${fmt(o.stack)} chips to play with and the same number of rounds. The biggest stack at the end takes the pot.</p>
+      <form id="mt-form" class="cup-form">
+        <label>Tournament name<input name="title" maxlength="40" placeholder="Saturday dice showdown" required></label>
+        <label>Game<select name="game">${o.games.map((g) => `<option value="${g.id}">${GAME_ICONS[g.id] || '🎮'} ${esc(g.name)}</option>`).join('')}</select></label>
+        <div><small class="muted">Entry (everyone pays this)</small>${seg('entry', o.entries, (v) => '🪙 ' + fmt(v), 1000)}</div>
+        <div><small class="muted">Players</small>${seg('maxPlayers', o.seats, (v) => v, 5)}</div>
+        <div><small class="muted">Rounds each</small>${seg('rounds', o.rounds, (v) => v, 20)}</div>
+        <div><small class="muted">Time to play once it starts</small>${seg('window', o.windows, (v) => v, '30m')}</div>
+        <label class="check"><input type="checkbox" name="inviteOnly"> Invite only (only people with your link can join)</label>
+        <div class="cup-quote" id="mt-quote"></div>
+        <button class="btn primary" style="width:100%">Create and join</button>
+      </form>
+      <p class="muted" style="font-size:12px">It starts when every seat is taken, or press <b>Start now</b> once 2 or more have joined. Cancel before it starts and everyone gets their entry back. Chips are free and have no cash value. Want a real $${esc(App.cfg.tokenSymbol)} prize? <a href="#" id="mt-cup">Host a cup instead</a>.</p>`, (el) => {
+      const f = $('#mt-form', el), picked = {};
+      const quote = () => {
+        const pot = picked.entry * picked.maxPlayers, split = o.splits[picked.maxPlayers];
+        $('#mt-quote', el).innerHTML = `<div class="spread"><span>Pot if full (${picked.maxPlayers} × ${fmt(picked.entry)})</span><b>🪙 ${fmt(pot)}</b></div>
+          <div class="how-win"><b>How winners are picked</b><ol>
+            <li>Everyone starts with ${fmt(o.stack)} chips and plays ${picked.rounds} rounds of ${esc(f.game.selectedOptions[0].textContent.trim())} (bets ${o.minBet}–${o.maxBet}).</li>
+            <li>When all rounds are played (or time runs out), players are ranked by their chip stack.</li>
+            <li>A tie goes to whoever finished first.</li></ol>
+            <div class="row prize-chips">${split.map((x, i) => `<span class="chip">${medals[i]} ${Math.round(x * 100)}% · 🪙 ${fmt(Math.floor(pot * x))}</span>`).join('')}</div></div>`;
+      };
+      $$('[data-seg]', el).forEach((s) => {
+        picked[s.dataset.seg] = isNaN(Number($('.sel', s).dataset.v)) ? $('.sel', s).dataset.v : Number($('.sel', s).dataset.v);
+        $$('button', s).forEach((b) => b.onclick = () => { $$('button', s).forEach((x) => x.classList.remove('sel')); b.classList.add('sel'); picked[s.dataset.seg] = isNaN(Number(b.dataset.v)) ? b.dataset.v : Number(b.dataset.v); quote(); });
+      });
+      f.game.onchange = quote; quote();
+      $('#mt-cup', el).onclick = (e) => { e.preventDefault(); closeModal(); guard(() => Cups.host())(); };
+      f.onsubmit = guard(async (e) => {
+        e.preventDefault();
+        const t = await api('/my-tournaments', { method: 'POST', body: { title: f.title.value, game: f.game.value, inviteOnly: f.inviteOnly.checked, ...picked } });
+        await refreshMe(); closeModal();
+        if (t.inviteCode) { try { await navigator.clipboard.writeText(Cups.tLink(t)); } catch {} }
+        toast(`“${t.title}” is open${t.inviteCode ? '. Invite link copied 🔗' : ''}`, 'ok');
+        sessionStorage.setItem('t_tab', 'hosted'); if (location.hash === '#/tournaments') route(); else location.hash = '#/tournaments';
+      });
+    });
+  },
 };
+
+// #/join/<id>/<code>: an invite link to a private chip tournament.
+async function tInvite(id, code) {
+  if (!App.me) { view.innerHTML = needLogin(); return; }
+  const t = await api(`/my-tournaments/${id}/invite/${encodeURIComponent(code || '')}`);
+  view.innerHTML = `<div style="max-width:420px;margin:0 auto"><h1>🎟️ You're invited</h1>
+    <div class="grid">${tCard(t, code)}</div><p><a href="#/tournaments">See all tournaments</a></p></div>`;
+  wireTCards(view);
+}
 
 // #/cup/<id>/<code>: an invite link to a private cup.
 async function cupInvite(id, code) {

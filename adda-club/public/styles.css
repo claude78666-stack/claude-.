@@ -911,7 +911,7 @@ body .layout .view > .discover, body .view > .discover { max-width: 440px; }
 .gz.scored { background: rgba(46,229,157,.4); border: 2px solid var(--mint); animation: pop2 .35s; }
 .gz.saved { background: rgba(255,84,112,.5); border: 2px solid var(--lose); }
 .keeper { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); font-size: 40px; pointer-events: none; }
-.ball { position: absolute; left: 50%; bottom: -46px; transform: translateX(-50%); font-size: 30px; pointer-events: none; }
+.goal .ball { position: absolute; left: 50%; bottom: -46px; transform: translateX(-50%); font-size: 30px; pointer-events: none; }
 .kicks { display: flex; gap: 10px; margin-top: 40px; }
 .kicks span { display: flex; flex-direction: column; align-items: center; font-size: 22px; width: 52px; padding: 4px; border-radius: 10px; background: var(--card2); }
 .kicks small { font-size: 11px; color: var(--muted); font-weight: 700; }
@@ -1108,3 +1108,171 @@ body .layout .view > .ig-feed, body .view > .ig-feed { max-width: 540px; margin-
 .dock-head .call-btn { margin-left: auto; font-size: 17px; }
 .dock-head .call-btn + .dock-toggle { margin-left: 4px; }
 .chat-log .join-call { display: inline-flex; margin-top: 6px; }
+
+/* ---------- player-made tournaments ---------- */
+.t-card .how { font-size: 12px; color: var(--muted); background: rgba(255,255,255,.04); border-radius: 10px; padding: 6px 9px; margin: 6px 0; }
+.how-win { margin-top: 8px; font-size: 13px; }
+.how-win ol { margin: 6px 0 8px; padding-left: 18px; color: var(--muted); }
+.how-win ol li { margin: 2px 0; }
+.prize-chips { gap: 6px; flex-wrap: wrap; }
+.host-note .row { gap: 8px; flex-wrap: wrap; }
+
+/* ---------- game fixes from the full sweep ---------- */
+@media (max-width: 760px) { .r-cards { flex-wrap: wrap; row-gap: 6px; } }
+@media (max-width: 760px) {
+  /* Phones: the play button floats above the bottom bar, so you see the game and the button together. */
+  body[data-route="game"] #go.big, body[data-route="tplay"] #go.big { position: fixed; left: 14px; right: 14px; bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 22; width: auto; box-shadow: 0 12px 30px rgba(0,0,0,.5); }
+  body[data-route="game"] .view, body[data-route="tplay"] .view { padding-bottom: 150px; }
+  /* The chat bubble becomes a slim tab on the right edge so it never covers game buttons. */
+  .chat-fab { width: 34px; height: 54px; right: 0; bottom: auto; top: 46%; border-radius: 16px 0 0 16px; font-size: 18px; }
+}
+
+/* small win pop + win streak */
+.fx-coin { position: fixed; z-index: 60; pointer-events: none; font-size: 20px; font-style: normal; transform: translate(-50%, -50%); animation: coinpop .95s var(--delay, 0s) cubic-bezier(.2,.8,.3,1) both; }
+@keyframes coinpop { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.4); } 20% { opacity: 1; } 100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1.1) rotate(200deg); } }
+.win-streak { display: inline-block; margin-left: 8px; padding: 2px 9px; border-radius: 999px; background: linear-gradient(90deg, #ff8a3d, #ff3d8b); color: #fff; font-weight: 800; font-size: 13px; animation: streakIn .4s cubic-bezier(.2,1.4,.4,1); }
+@keyframes streakIn { from { transform: scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* ==================== Instagram-style app shell ==================== */
+/* line icons */
+.bottomnav svg, .sidenav svg, .top-ic svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.bottomnav svg .fill, .sidenav svg .fill { fill: currentColor; stroke: none; }
+.bottomnav a.active svg { stroke-width: 2.5; }
+.bottomnav a.active[data-nav="feed"] svg path, .sidenav a.active[data-nav="feed"] svg path { fill: currentColor; }
+.bn-av, .side-av { width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 18px; overflow: hidden; background: var(--card2); }
+.bn-av img, .side-av img { width: 100%; height: 100%; object-fit: cover; }
+.bottomnav a.active .bn-av { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--text); }
+@media (max-width: 760px) {
+  .bottomnav a { gap: 1px; }
+  .bottomnav a small { font-size: 10px; }
+  .top-right .create-btn, .top-right .me-link { display: none; }
+}
+/* top bar: Discover ♥ and Messages */
+.top-ic { position: relative; width: 38px; height: 38px; display: inline-flex; align-items: center; justify-content: center; border-radius: 12px; color: var(--text); }
+.top-ic:hover, .top-ic.active { background: rgba(255,255,255,.07); }
+.top-ic.active[data-nav="discover"] svg { fill: var(--pink); stroke: var(--pink); }
+.top-dot { position: absolute; top: 6px; right: 6px; width: 9px; height: 9px; border-radius: 50%; background: var(--pink); box-shadow: 0 0 0 2px var(--bg); }
+/* side rail (tablets) */
+.sidenav a, .side-create { display: flex; align-items: center; gap: 14px; padding: 11px 12px; border-radius: 12px; color: var(--text); font-weight: 600; }
+.sidenav a.active { background: rgba(255,255,255,.07); } .sidenav a.active b { font-weight: 800; }
+.side-create { border: 0; background: none; cursor: pointer; text-align: left; font: inherit; }
+.side-create:hover, .sidenav a:hover { background: rgba(255,255,255,.05); }
+.sc-plus { width: 26px; height: 26px; border-radius: 8px; background: var(--grad); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; }
+
+/* round profile picture used everywhere */
+.pf-av { width: 40px; height: 40px; border-radius: 50%; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; background: linear-gradient(150deg, #2c2160, #3d2a7a); font-size: 22px; flex: none; }
+.pf-av img { width: 100%; height: 100%; object-fit: cover; }
+.pf-av.sm { width: 32px; height: 32px; font-size: 18px; }
+.pf-av.lg { width: 64px; height: 64px; font-size: 36px; }
+.pf-av.xl { width: 92px; height: 92px; font-size: 52px; }
+.ig-av img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.story-bubble .face.img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
+.sv-av img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.pf-pic-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+/* ＋ sheet as a grid of tiles */
+.create-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.create-grid .sheet-item { flex-direction: column; align-items: flex-start; gap: 6px; padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: rgba(255,255,255,.03); }
+.create-grid .sheet-item .si-ic { font-size: 22px; }
+.create-grid .sheet-item small { display: block; }
+.people-list { display: flex; flex-direction: column; gap: 6px; max-height: 46vh; overflow-y: auto; }
+.person { display: flex; align-items: center; gap: 10px; padding: 6px 4px; }
+.person b { flex: 1; }
+
+/* games hub */
+.hub { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 6px 0 16px; }
+.hub-card { display: flex; flex-direction: column; gap: 2px; padding: 14px; border-radius: 16px; border: 1px solid var(--line); background: linear-gradient(160deg, rgba(255,61,139,.12), rgba(139,92,246,.10)); color: var(--text); cursor: pointer; text-align: left; font: inherit; }
+.hub-card span { font-size: 24px; } .hub-card small { color: var(--muted); font-size: 12px; }
+.hub-card:hover { border-color: var(--pink); }
+@media (max-width: 760px) { .hub { grid-template-columns: 1fr 1fr; } }
+
+/* ---------- Reels ---------- */
+.reels { position: relative; height: calc(100dvh - var(--top) - 44px); overflow-y: auto; scroll-snap-type: y mandatory; border-radius: 18px; background: #000; max-width: 460px; margin: 0 auto; scrollbar-width: none; }
+.reels::-webkit-scrollbar { display: none; }
+.reels-top { position: sticky; top: 0; height: 0; z-index: 3; display: flex; justify-content: space-between; align-items: flex-start; padding: 0 14px; }
+.reels-top b { font-size: 20px; margin-top: 12px; text-shadow: 0 2px 8px rgba(0,0,0,.6); }
+.reels-top .icon-btn { margin-top: 8px; background: rgba(0,0,0,.35); }
+.rl-item { position: relative; height: 100%; scroll-snap-align: start; scroll-snap-stop: always; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.rl-item video { width: 100%; height: 100%; object-fit: cover; background: #000; }
+.rl-item.empty { text-align: center; color: var(--text); background: radial-gradient(circle at 50% 30%, #2a1d5c, #000); }
+.reel-tap { position: absolute; inset: 0; z-index: 1; }
+.reel-mute { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 30px; background: rgba(0,0,0,.45); border-radius: 50%; width: 64px; height: 64px; display: flex; align-items: center; justify-content: center; opacity: 0; pointer-events: none; z-index: 2; }
+.reel-mute.show { animation: flashIn .9s ease; }
+@keyframes flashIn { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.7); } 25% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 100% { opacity: 0; } }
+.rl-item .ig-pop { z-index: 2; }
+.rl-item.pop .ig-pop { animation: ig-pop .9s ease forwards; }
+.reel-side { position: absolute; right: 8px; bottom: 90px; z-index: 2; display: flex; flex-direction: column; gap: 16px; }
+.reel-side button { background: none; border: 0; color: #fff; display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; filter: drop-shadow(0 2px 6px rgba(0,0,0,.6)); }
+.reel-side svg { width: 30px; height: 30px; fill: none; stroke: #fff; stroke-width: 1.9; stroke-linejoin: round; }
+.reel-side button.liked svg { fill: var(--pink); stroke: var(--pink); }
+.reel-side button.bump svg { animation: ig-bump .3s ease; }
+.reel-side small { font-size: 12px; font-weight: 700; }
+.reel-info { position: absolute; left: 0; right: 60px; bottom: 0; z-index: 2; padding: 14px; color: #fff; background: linear-gradient(transparent, rgba(0,0,0,.65)); }
+.reel-info p { margin: 6px 0 0; font-size: 14px; max-height: 4.5em; overflow: hidden; }
+.reel-follow { border-color: rgba(255,255,255,.6) !important; color: #fff !important; padding: 3px 10px !important; }
+.reel-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,.2); z-index: 3; }
+.reel-progress b { display: block; height: 100%; width: 0; background: #fff; }
+body.reels-mode .view { padding-top: 10px; padding-bottom: 10px; }
+@media (max-width: 760px) {
+  .reels { height: calc(100dvh - var(--top) - 58px - 20px); border-radius: 0; max-width: none; margin: 0 -14px; }
+  body.reels-mode .view { padding: 10px 14px 10px; overflow: hidden; }
+}
+.comments-sheet .cs-list { max-height: 48vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.np-video { width: 100%; max-height: 52vh; border-radius: 14px; background: #000; margin: 10px 0; }
+.upload-bar { height: 6px; border-radius: 6px; background: var(--card2); overflow: hidden; margin: 8px 0; }
+.upload-bar b { display: block; height: 100%; width: 0; background: var(--grad); transition: width .2s; }
+.ig-media.video { aspect-ratio: 4 / 5; background: #000; }
+.ig-media.video video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ig-sound { position: absolute; right: 10px; bottom: 10px; width: 34px; height: 34px; border-radius: 50%; border: 0; background: rgba(0,0,0,.55); color: #fff; cursor: pointer; z-index: 2; }
+
+/* ---------- Instagram-style profile ---------- */
+.ig-profile { max-width: 760px; margin: 0 auto; }
+.pf-head { display: flex; align-items: center; gap: 22px; }
+.pf-ring { padding: 4px; border-radius: 50%; border: 0; background: transparent; cursor: pointer; flex: none; }
+.pf-ring.unseen { background: conic-gradient(from 210deg, #ffb43d, #ff3d8b, #8b5cf6, #ffb43d); }
+.pf-ring.seen { background: var(--line); }
+.pf-ring .pf-av { box-shadow: 0 0 0 3px var(--bg); }
+.pf-main { flex: 1; min-width: 0; }
+.pf-name { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pf-name h1 { margin: 0; font-size: 22px; }
+.pf-stats { display: flex; gap: 18px; margin-top: 8px; font-size: 14px; }
+.pf-stats b { display: block; font-size: 18px; }
+.pf-stats span { text-align: center; }
+.pf-bio { margin: 12px 0 6px; white-space: pre-wrap; }
+.pf-game-stats { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.pf-game-stats b { color: var(--text); }
+.pf-actions { display: flex; gap: 8px; margin: 14px 0; }
+.pf-actions .btn { flex: 1; justify-content: center; }
+.pf-actions .btn.icon { flex: 0 0 44px; }
+.pf-tabs { display: flex; border-top: 1px solid var(--line); }
+.pf-tabs button { flex: 1; background: none; border: 0; border-top: 2px solid transparent; margin-top: -1px; padding: 12px; color: var(--muted); font-weight: 700; cursor: pointer; letter-spacing: .04em; }
+.pf-tabs button.sel { color: var(--text); border-top-color: var(--text); }
+.pf-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; }
+.pg-tile { position: relative; aspect-ratio: 1 / 1; border: 0; padding: 0; overflow: hidden; background: var(--card2); cursor: pointer; }
+.pg-tile img, .pg-tile video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pg-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 10px; font-weight: 700; font-size: 13px; color: #fff; background: linear-gradient(150deg, #8b5cf6, #ff3d8b); text-align: center; }
+.pg-text.win { background: linear-gradient(150deg, #ffb43d, #ff3d8b); }
+.pg-badge { position: absolute; top: 6px; right: 8px; color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,.7); }
+.pg-hover { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.45); color: #fff; font-weight: 800; opacity: 0; transition: opacity .15s; }
+.pg-tile:hover .pg-hover { opacity: 1; }
+.pf-empty { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 40px 0; color: var(--muted); }
+.ig-feed.single { max-width: 100% !important; margin: 0 !important; }
+@media (max-width: 760px) {
+  .pf-head { gap: 16px; }
+  .pf-av.xl { width: 80px; height: 80px; font-size: 44px; }
+  .pf-stats { gap: 14px; }
+  .ig-profile { margin: 0 -14px; } .pf-head, .pf-bio, .pf-game-stats, .pf-actions { padding-left: 14px; padding-right: 14px; }
+}
+
+/* ---------- text stories ---------- */
+.text-story { background: linear-gradient(160deg, var(--a), var(--b)); display: flex; flex-direction: column; }
+.ts-input { flex: 1; margin: 70px 20px 10px; background: transparent; border: 0; outline: none; resize: none; color: #fff; font-size: 30px; font-weight: 800; text-align: center; line-height: 1.25; text-shadow: 0 2px 10px rgba(0,0,0,.25); padding-top: 22vh; }
+.ts-input::placeholder { color: rgba(255,255,255,.7); }
+.ts-colors { gap: 10px; }
+.ts-dot { width: 30px; height: 30px; border-radius: 50%; border: 2px solid rgba(255,255,255,.5); cursor: pointer; }
+.ts-dot.on { border-color: #fff; box-shadow: 0 0 0 3px rgba(255,255,255,.35); }
+@media (max-width: 1100px) { .side-create { justify-content: center; } .side-create b { display: none; } }
+@media (max-width: 760px) {
+  /* Messages live in the top bar now; the chat tab only shows where game/room chat matters. */
+  body:is([data-route="home"], [data-route="feed"], [data-route="reels"], [data-route="me"], [data-route="u"], [data-route="matches"], [data-route="discover"]) .chat-fab { display: none; }
+}

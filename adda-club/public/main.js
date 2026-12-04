@@ -4,7 +4,7 @@ const needLogin = () => `<div class="card" style="text-align:center;padding:40px
 const disclaimer = () => `<p class="footer-note">Chips are free and have no cash value: they can't be bought or cashed out. Token tournaments are skill-only and only where allowed. 18+.</p>`;
 
 const routes = {
-  '': home, feed, games: gamesPage, game: gamePage, tournaments, play: tournamentPlay, tplay: chanceTournament, cup: (id, code) => cupInvite(id, code), practice, fun: funGame, rooms, leaderboard, rewards, admin,
+  '': () => (App.me ? feed() : home()), feed, games: gamesPage, game: gamePage, tournaments, play: tournamentPlay, tplay: chanceTournament, cup: (id, code) => cupInvite(id, code), join: (id, code) => tInvite(id, code), practice, fun: funGame, rooms, leaderboard, rewards, admin,
   me: () => profile(App.me?.id), u: (id) => profile(Number(id)), terms,
 };
 
@@ -17,7 +17,8 @@ async function route() {
   for (const room of [...Chat.rooms.keys()]) if (room.startsWith('game:') || room.startsWith('tourn:')) Chat.close(room);
   const [name, ...args] = location.hash.replace(/^#\/?/, '').split('/');
   document.body.dataset.route = name || 'home';
-  $$('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === (name || 'home') || (name === 'game' && a.dataset.nav === 'games') || (name === 'u' && a.dataset.nav === 'me')));
+  $$('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === (name || (App.me ? 'feed' : 'home')) || (a.dataset.nav === 'games' && a.closest('.bottomnav') && ['game', 'fun', 'practice', 'tournaments', 'tplay', 'play', 'cup', 'join', 'rooms', 'leaderboard'].includes(name))
+    || (name === 'game' && a.dataset.nav === 'games') || (name === 'u' && Number(args[0]) === App.me?.id && a.dataset.nav === 'me')));
   view.scrollTop = 0;
   try { await (routes[name] || home)(...args); } catch (e) { view.innerHTML = `<div class="card">${esc(e.message)}</div>`; }
   Party.status(window.currentGameName);
@@ -105,6 +106,12 @@ const GAME_GROUPS = [
 function gamesPage() {
   const by = (ids) => ids.map((id) => App.gameMeta.games.find((g) => g.id === id)).filter(Boolean).map(gameCard).join('');
   view.innerHTML = `<div><h1>Games</h1>
+    <div class="hub">
+      <a class="hub-card" href="#/tournaments"><span>🏆</span><b>Tournaments</b><small>Free cups &amp; chip cups</small></a>
+      <button class="hub-card" data-hub="make"><span>➕</span><b>Create tournament</b><small>Same entry for everyone</small></button>
+      <button class="hub-card" data-hub="call"><span>📹</span><b>Video call</b><small>Play together, up to 6</small></button>
+      <a class="hub-card" href="#/leaderboard"><span>📊</span><b>Leaders</b><small>Top players</small></a>
+    </div>
     <p class="note">Play any game solo with <b>free chips</b>, or enter it as a <a href="#/tournaments"><b>tournament</b></a>: free $${esc(App.cfg.tokenSymbol)} cups and chip Sit &amp; Go lobbies run for every game. RTP = how much of every bet comes back on average. Every result is provably fair.</p>
     ${GAME_GROUPS.map(([title, ids]) => `<div class="section-title"><h2>${title}</h2></div><div class="grid">${by(ids)}</div>`).join('')}
     <div class="section-title"><h2>Skill games</h2></div><div class="grid">
@@ -115,6 +122,8 @@ function gamesPage() {
       <a class="card game-card" style="${gameColors('rummy')}" href="#/fun/rummy"><span class="badge">free play</span><div class="icon">🃏</div><h3>Rummy</h3><p>13 cards. Make sequences and sets, then declare.</p></a></div>
     <p class="note" style="margin-top:20px">Coming next: Ludo and Rummy tables with your friends, and Carrom.</p>
     ${disclaimer()}</div>`;
+  $('[data-hub="make"]').onclick = guard(() => Cups.create());
+  $('[data-hub="call"]').onclick = guard(() => Create.call());
 }
 async function gamePage(id) {
   const g = App.gameMeta.games.find((x) => x.id === id);
@@ -166,7 +175,7 @@ async function feed() {
   if (!App.me) { view.innerHTML = needLogin(); return; }
   let scope = sessionStorage.getItem('feed_scope') || 'all';
   view.innerHTML = `<div class="ig-feed"><div id="stories-bar"></div>
-    <button class="ig-compose" data-new-post><span class="np-av">${esc(App.me.avatar)}</span><span class="muted">Share a photo or a thought, ${esc(App.me.username)}…</span><span class="ig-plus">＋</span></button>
+    <button class="ig-compose" data-new-post>${avHtml(App.me, 'sm')}<span class="muted">What's new, ${esc(App.me.username)}?</span><span class="ig-plus">＋</span></button>
     <div class="ig-tabs"><button class="${scope === 'all' ? 'sel' : ''}" data-s="all">For you</button><button class="${scope === 'following' ? 'sel' : ''}" data-s="following">Following</button><span id="new-posts"></span></div>
     <div id="posts" class="ig-posts"></div><div style="text-align:center;margin:16px"><button class="btn hidden" id="more">Load more</button></div></div>`;
   Stories.bar($('#stories-bar'));
@@ -187,11 +196,12 @@ async function feed() {
 }
 function postHtml(p) {
   const textCard = !p.image && p.text && p.text.length <= 220;
-  const media = p.image ? `<div class="ig-media" data-dbl><img src="${esc(p.image)}" loading="lazy" alt=""><span class="ig-pop">${ICON.heart}</span></div>`
+  const media = p.video ? `<div class="ig-media video" data-dbl><video src="${esc(p.video)}" loop muted playsinline preload="metadata"></video><button class="ig-sound" data-sound aria-label="Sound">🔇</button><span class="ig-pop">${ICON.heart}</span></div>`
+    : p.image ? `<div class="ig-media" data-dbl><img src="${esc(p.image)}" loading="lazy" alt=""><span class="ig-pop">${ICON.heart}</span></div>`
     : textCard ? `<div class="ig-media text-card ${p.kind === 'win' ? 'win' : ''}" data-dbl><p>${esc(p.text)}</p><span class="ig-pop">${ICON.heart}</span></div>` : '';
   const caption = p.text && !textCard ? `<div class="ig-cap"><a href="#/u/${p.user.id}"><b>${esc(p.user.username)}</b></a> ${esc(p.text)}</div>` : '';
   return `<article class="ig-post post ${p.kind === 'win' ? 'win' : ''}" data-id="${p.id}" data-user="${p.user.id}">
-    <header class="ig-head"><a class="ig-av" href="#/u/${p.user.id}"><span>${esc(p.user.avatar)}</span></a>
+    <header class="ig-head"><a class="ig-av" href="#/u/${p.user.id}">${p.user.photo ? `<img src="${esc(p.user.photo)}" alt="">` : `<span>${esc(p.user.avatar)}</span>`}</a>
       <div class="who"><a href="#/u/${p.user.id}"><b>${esc(p.user.username)}</b></a>${p.user.holder ? ' <span class="badge holder" title="Holds the token">holder</span>' : ''}
         <small class="muted">${p.kind === 'win' ? '🏆 Big win · ' : ''}${ago(p.createdAt)}</small></div>
       <button class="ig-more" data-more aria-label="More">⋯</button></header>
@@ -211,6 +221,13 @@ function wirePosts(root) {
     likeBtn.onclick = () => { likeBtn.classList.add('bump'); setTimeout(() => likeBtn.classList.remove('bump'), 300); toggleLike(); };
     // Double-tap the photo to like it, like Instagram.
     const media = $('[data-dbl]', el);
+    const vid = $('video', el);
+    if (vid) {
+      // Videos in the feed play while on screen, muted until you tap 🔇.
+      const io = new IntersectionObserver(([it]) => (it.isIntersecting && it.intersectionRatio > 0.6 ? vid.play().catch(() => {}) : vid.pause()), { threshold: [0, 0.6] });
+      io.observe(vid);
+      $('[data-sound]', el).onclick = (e) => { e.stopPropagation(); vid.muted = !vid.muted; e.currentTarget.textContent = vid.muted ? '🔇' : '🔊'; };
+    }
     if (media) media.ondblclick = () => {
       media.classList.remove('pop'); void media.offsetWidth; media.classList.add('pop');
       if (!likeBtn.classList.contains('liked')) toggleLike();
@@ -275,16 +292,17 @@ async function tournaments() {
   const data = await api('/tournaments');
   TINFO = data.freeroll;
   const list = data.list, sym = '$' + App.cfg.tokenSymbol;
-  const tabs = [['free', `🎁 Free ${sym} cups`], ['hosted', '🎉 Player cups'], ['chips', '🪙 Chip cups'], ['token', `💠 ${sym} skill cups`]];
+  const tabs = [['free', `🎁 Free ${sym} cups`], ['hosted', '🎉 Made by players'], ['chips', '🪙 Chip cups'], ['token', `💠 ${sym} skill cups`]];
   const isChipCup = (t) => t.kind === 'sitgo' || (t.kind === 'skill' && t.currency === 'chips');
-  const shown = list.filter((t) => (tab === 'free' ? t.kind === 'freeroll' : tab === 'hosted' ? t.kind === 'hosted' : tab === 'chips' ? isChipCup(t) : t.kind === 'skill' && t.currency === 'token'))
+  const shown = list.filter((t) => (tab === 'free' ? t.kind === 'freeroll' : tab === 'hosted' ? !!t.host : tab === 'chips' ? isChipCup(t) && !t.host : t.kind === 'skill' && t.currency === 'token'))
     .sort((a, b) => (tab === 'hosted' ? (b.mine - a.mine) || (b.status === 'live') - (a.status === 'live') : 0));
   const notes = {
     free: `<p class="note"><b>Free to enter, real ${sym} prizes.</b> Everyone gets ${fmt(10000)} cup chips and the same number of rounds. Biggest stack when the cup ends wins: top 10 share ${fmt(TINFO.prize)} ${sym}, sent straight to their wallet.
       ${TINFO.eligible ? `<br><span class="lose">You can play, but to receive ${sym} prizes you need ${TINFO.eligible === 'demo account' ? 'to log in with a real wallet' : `an account at least ${TINFO.minAccountAgeH}h old`}.</span>` : ''}
       ${TINFO.payoutsLive ? '' : '<br><i>Prize sending is switched off on this server, so wins are queued until the treasury is connected.</i>'}</p>`,
-    hosted: `<div class="note host-note"><div><b>Cups made by players.</b> Free to enter. The host puts up a prize pool in ${sym} (only ${sym}, no other coin); after a ${App.cfg.hostFeePct ?? 10}% platform fee the top finishers share it, straight to their wallets.</div>
-      <button class="btn primary" id="host-cup">＋ Host a cup</button></div>`,
+    hosted: `<div class="note host-note"><div><b>Tournaments made by players.</b> <b>🪙 Chip tournaments:</b> everyone pays the same chip entry and the biggest stack wins the pot.
+      <b>🎉 ${sym} cups:</b> free to enter, the host puts up a ${sym} prize (after a ${App.cfg.hostFeePct ?? 10}% platform fee).</div>
+      <div class="row"><button class="btn primary" id="make-t">＋ Create tournament</button><button class="btn" id="host-cup">🎉 Host a ${sym} cup</button></div></div>`,
     chips: `<p class="note">Sit &amp; Go lobbies for every game, plus skill cups. Pay a chip entry, everyone gets the same stack and rounds, best finish takes the chip pool. Chips are free and have no cash value.</p>`,
     token: !App.cfg.paidMode ? `<p class="note">${sym} entry fees are only for <b>skill</b> games and only where allowed. Coming soon, once deposits are audited and the legal setup is done.</p>`
       : !App.cfg.paidAvailableHere ? `<p class="note">Token skill cups aren't available in your region.</p>` : `<p class="note">Skill only. Fixed entry fee; the platform keeps a fixed cut and the rest goes to winners.</p>`,
@@ -295,6 +313,7 @@ async function tournaments() {
     <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">${shown.map(tCard).join('') || '<p class="muted">No tournaments right now.</p>'}</div>${disclaimer()}</div>`;
   $$('[data-t]').forEach((b) => b.onclick = () => { sessionStorage.setItem('t_tab', b.dataset.t); tournaments(); });
   if ($('#host-cup')) $('#host-cup').onclick = guard(() => Cups.host());
+  if ($('#make-t')) $('#make-t').onclick = guard(() => Cups.create());
   wireTCards(view);
   window.onTournamentsUpdate = () => { clearTimeout(window._tt); window._tt = setTimeout(() => location.hash.startsWith('#/tournaments') && tournaments(), 400); };
 }
@@ -305,6 +324,11 @@ function wireTCards(root) {
   }));
   $$('[data-leave]', root).forEach((b) => b.onclick = guard(async () => { await api(`/tournaments/${b.dataset.leave}/leave`, { method: 'POST' }); await refreshMe(); route(); }));
   $$('[data-pay]', root).forEach((b) => b.onclick = guard(() => Cups.pay(b.dataset.pay)));
+  $$('[data-begin]', root).forEach((b) => b.onclick = guard(async () => { const t = await api(`/my-tournaments/${b.dataset.begin}/begin`, { method: 'POST' }); toast("It's on! 🏁", 'ok'); location.hash = '#/tplay/' + t.id; }));
+  $$('[data-cancel-mine]', root).forEach((b) => b.onclick = guard(async () => {
+    if (!confirm('Cancel this tournament? Everyone gets their entry back.')) return;
+    await api(`/my-tournaments/${b.dataset.cancelMine}/cancel`, { method: 'POST' }); await refreshMe(); toast('Cancelled. Entries refunded.', 'ok'); route();
+  }));
   $$('[data-cancel-cup]', root).forEach((b) => b.onclick = guard(() => Cups.cancelLive(b.dataset.cancelCup)));
   $$('[data-invite]', root).forEach((b) => b.onclick = guard(async () => {
     const link = b.dataset.invite;
@@ -319,7 +343,11 @@ function tCard(t, inviteCode) {
   const tokenLocked = t.kind === 'skill' && t.currency === 'token' && !App.cfg.paidAvailableHere;
   const playHref = t.kind === 'skill' ? `#/play/${t.id}` : `#/tplay/${t.id}`;
   let action = '';
-  if (t.kind === 'hosted' && t.mine) {
+  const mineChip = t.kind === 'sitgo' && t.host;
+  if (mineChip && t.mine && t.status === 'open') {
+    action = `${t.playerCount >= 2 ? `<button class="btn primary" data-begin="${t.id}">🏁 Start now (${t.playerCount} players)</button>` : '<span class="muted">Waiting for players… share the link</span>'}
+      <button class="btn small" data-invite="${esc(Cups.tLink(t))}">🔗 Copy invite link</button><button class="btn small ghost" data-cancel-mine="${t.id}">Cancel</button>`;
+  } else if (t.kind === 'hosted' && t.mine) {
     action = t.status === 'funding' ? `<button class="btn primary" data-pay="${t.id}">💳 Pay ${fmt(t.prizePool + t.hostFee)} ${sym} pool to start</button>`
       : t.status === 'live' ? `<span class="muted">You're hosting · ends in ${timeLeft(t.endsAt)}</span>${t.inviteOnly ? `<button class="btn small" data-invite="${esc(Cups.inviteLink(t))}">🔗 Copy invite link</button>` : ''}${t.playerCount ? '' : `<button class="btn small" data-cancel-cup="${t.id}">Cancel (full refund)</button>`}`
       : t.status === 'settled' ? '<span class="muted">Finished</span>' : `<span class="muted">${esc(t.status)}</span>`;
@@ -327,25 +355,26 @@ function tCard(t, inviteCode) {
     action = !t.joined ? `<button class="btn primary" data-join="${t.id}"${inviteCode ? ` data-code="${esc(inviteCode)}"` : ''}>Join free</button>`
       : !t.myEntry.submitted ? `<a class="btn primary" href="${playHref}">▶ Play · ${t.myEntry.roundsLeft} rounds left</a>`
       : `<span class="muted">Finished with <b>${fmt(t.myEntry.stack)}</b> · place #${t.myPlace}</span>`;
-  } else if (t.status === 'open') action = t.joined ? `<button class="btn small" data-leave="${t.id}">Leave (refund)</button><span class="muted">Waiting for players…</span>` : `<button class="btn primary" data-join="${t.id}" ${tokenLocked ? 'disabled' : ''}>Join · ${fmt(t.entryFee)} ${t.currency === 'chips' ? 'chips' : sym}</button>`;
+  } else if (t.status === 'open') action = t.joined ? `<button class="btn small" data-leave="${t.id}">Leave (refund)</button><span class="muted">Waiting for players…</span>` : `<button class="btn primary" data-join="${t.id}"${inviteCode ? ` data-code="${esc(inviteCode)}"` : ''} ${tokenLocked ? 'disabled' : ''}>Join · ${fmt(t.entryFee)} ${t.currency === 'chips' ? 'chips' : sym}</button>`;
   else if (t.status === 'live') action = t.joined && !t.myEntry.submitted ? `<a class="btn primary" href="${playHref}">▶ Play your ${t.kind === 'skill' ? 'run' : 'rounds'}</a>` : t.joined ? `<span class="muted">Your score: <b>${fmt(t.kind === 'skill' ? t.myEntry.score : t.myEntry.stack)}</b>. Waiting for others…</span>` : '<span class="muted">In progress</span>';
   const results = t.status === 'settled' ? `<table>${t.players.slice(0, 5).map((p) => `<tr><td>#${p.rank}</td><td>${esc(p.avatar)} ${esc(p.username)}</td><td>${fmt(p.score)}</td><td class="${p.prize ? 'win' : 'muted'}">${p.prize ? '+' + fmt(p.prize) : ''}</td></tr>`).join('')}</table>` : '';
   const medals = ['🥇', '🥈', '🥉'];
   const prizes = t.split.slice(0, 3).map((x, i) => `${medals[i]} ${fmt(Math.floor(t.fullPool * x))}`).join(' · ') + (t.split.length > 3 ? ` · +${t.split.length - 3} more` : '');
   const sub = t.kind === 'skill' ? esc(t.desc) : `${fmt(t.rules.startStack)} cup chips · ${t.rules.rounds} rounds · bets ${t.rules.minBet}–${t.rules.maxBet}`;
   const label = t.kind === 'hosted' ? `<span class="badge hot">${t.inviteOnly ? '🔒 ' : ''}FREE · ${fmt(t.prizePool)} ${sym}</span>`
-    : t.kind === 'freeroll' ? `<span class="badge hot">FREE · ${fmt(t.prizePool)} ${sym}</span>` : t.kind === 'skill' ? '<span class="badge skill">skill</span>' : '<span class="badge">sit &amp; go</span>';
+    : t.kind === 'freeroll' ? `<span class="badge hot">FREE · ${fmt(t.prizePool)} ${sym}</span>` : t.kind === 'skill' ? '<span class="badge skill">skill</span>' : mineChip ? `<span class="badge">${t.inviteOnly ? '🔒 ' : ''}🪙 ${fmt(t.entryFee)} each</span>` : '<span class="badge">sit &amp; go</span>';
   const count = t.kind === 'hosted' && t.status === 'funding' ? 'Waiting for the host to pay the prize'
     : t.kind === 'hosted' && t.status === 'live' ? `${t.playerCount}/${t.maxPlayers} playing · ends in ${timeLeft(t.endsAt)}`
     : cup && t.status === 'live' ? `${t.playerCount} playing · ends in ${timeLeft(t.endsAt)}` : `${t.playerCount}/${t.maxPlayers} players`;
-  const head = t.kind === 'hosted' ? `<div><h3 style="margin:0">${GAME_ICONS[t.game] || '🎮'} ${esc(t.title)}</h3><div class="muted host-by">${esc(t.gameName)} · hosted by <a href="#/u/${t.host.id}">${esc(t.host.avatar || '')} ${esc(t.host.username)}</a></div></div>`
+  const head = t.host ? `<div><h3 style="margin:0">${GAME_ICONS[t.game] || '🎮'} ${esc(t.title)}</h3><div class="muted host-by">${esc(t.gameName)} · ${mineChip ? 'made' : 'hosted'} by <a href="#/u/${t.host.id}">${esc(t.host.avatar || '')} ${esc(t.host.username)}</a></div></div>`
     : `<h3 style="margin:0">${GAME_ICONS[t.game] || '🎮'} ${esc(t.gameName)}</h3>`;
-  return `<div class="card t-card ${cup ? 'free' : ''} ${t.kind === 'hosted' ? 'hosted' : ''}"><div class="spread">${head}${label}</div>
+  return `<div class="card t-card ${cup ? 'free' : ''} ${t.host ? 'hosted' : ''}"><div class="spread">${head}${label}</div>
     <div class="muted" style="font-size:13px;margin:4px 0">${sub}</div>
     <div class="spread" style="font-size:13px"><span>${count}</span><span>Pool ${fmt(t.prizePool)} ${unit}</span></div>
     ${t.kind === 'freeroll' ? '' : `<div class="progress"><div style="width:${(t.playerCount / t.maxPlayers) * 100}%"></div></div>`}
     <div class="players">${t.players.slice(0, 12).map((p) => `<span title="${esc(p.username)}">${esc(p.avatar)}</span>`).join('')}</div>
-    <div class="muted" style="font-size:12px;margin-bottom:8px">${cup ? 'Prizes' : 'Full lobby pays'}: ${prizes} ${unit}${t.feePct && t.kind !== 'freeroll' ? ` <a class="fee-note" href="#/terms" title="The pool shown is after the platform fee">· after ${t.feePct}% fee</a>` : ''}</div>${results}<div class="row">${action}</div></div>`;
+    ${t.kind === 'skill' ? '' : `<div class="how">🏆 Everyone starts with ${fmt(t.rules.startStack)} chips and gets ${t.rules.rounds} rounds. <b>Biggest stack at the end wins</b>; a tie goes to whoever finished first.</div>`}
+    <div class="muted" style="font-size:12px;margin-bottom:8px">${cup ? 'Prizes' : mineChip && t.status === 'open' ? 'If it fills up' : 'Full lobby pays'}: ${prizes} ${unit}${t.feePct && t.kind !== 'freeroll' ? ` <a class="fee-note" href="#/terms" title="The pool shown is after the platform fee">· after ${t.feePct}% fee</a>` : ''}</div>${results}<div class="row">${action}</div></div>`;
 }
 async function tournamentPlay(id) {
   if (!App.me) { view.innerHTML = needLogin(); return; }
@@ -465,21 +494,69 @@ async function profile(id) {
   if (!App.me) { view.innerHTML = needLogin(); return; }
   const u = await api('/users/' + id);
   const mine = u.id === App.me.id;
-  view.innerHTML = `<div style="max-width:620px">
-    <div class="card"><div class="row" style="align-items:flex-start"><span style="font-size:64px;line-height:1">${esc(u.avatar)}</span>
-      <div style="flex:1"><h1 style="margin-bottom:2px">${esc(u.username)} ${u.holder ? '<span class="badge holder">holder</span>' : ''}</h1><div class="muted" style="font-size:13px">${esc(u.wallet)}</div>
-      <p>${esc(u.bio) || '<span class="muted">No bio yet</span>'}</p>
-      <div class="row" style="font-size:14px"><span><b>${u.followers}</b> followers</span><span><b>${u.following}</b> following</span><span><b>${u.stats.tournamentWins}</b> cup wins</span><span><b>${fmt(u.stats.plays)}</b> games</span>${!mine && Streaks.map.get(u.id)?.count ? `<span class="streak big ${Streaks.map.get(u.id).atRisk ? 'risk' : ''}">🔥 ${Streaks.map.get(u.id).count}-day streak${Streaks.map.get(u.id).atRisk ? ' ⏳' : ''}</span>` : ''}</div></div></div>
-      <div class="row" style="margin-top:12px">${mine ? `<button class="btn" id="edit">Edit profile</button><a class="btn" href="#/rewards">💸 Rewards</a>${App.me.admin ? '<a class="btn" href="#/admin">🛠️ Admin</a>' : ''}<button class="btn ghost" data-action="logout">Log out</button>` : `<button class="btn ${u.isFollowing ? '' : 'primary'}" id="follow">${u.isFollowing ? 'Following ✓' : 'Follow'}</button><button class="btn" id="dm">💬 Message</button><button class="btn ghost" id="rep">⚑ Report</button><button class="btn ghost" id="blk">🚫 Block</button>`}</div></div>
-    <h2 style="margin-top:20px">Posts</h2><div id="posts" class="stack">${u.posts.map(postHtml).join('') || '<p class="muted">No posts yet.</p>'}</div></div>`;
-  wirePosts($('#posts'));
-  if (mine) $('#edit').onclick = () => editProfileModal();
-  else {
+  const tab = sessionStorage.getItem('pf_tab') || 'posts';
+  const streak = !mine && Streaks.map.get(u.id)?.count ? Streaks.map.get(u.id) : null;
+  const story = (Stories.people || []).find((p) => p.user.id === u.id);
+  const reels = u.posts.filter((p) => p.video);
+  const shown = tab === 'reels' ? reels : u.posts;
+  const tile = (p) => `<button class="pg-tile" data-open-post="${p.id}">${p.video ? `<video src="${esc(p.video)}#t=0.5" muted playsinline preload="metadata"></video><span class="pg-badge">▶</span>`
+    : p.image ? `<img src="${esc(p.image)}" loading="lazy" alt="">` : `<span class="pg-text ${p.kind === 'win' ? 'win' : ''}">${esc(p.text.slice(0, 90))}</span>`}
+    <span class="pg-hover">♥ ${fmt(p.likes)} · 💬 ${fmt(p.comments)}</span></button>`;
+  view.innerHTML = `<div class="ig-profile">
+    <div class="pf-head">
+      <button class="pf-ring ${story ? (story.unseen ? 'unseen' : 'seen') : ''}" data-pf-story>${avHtml(u, 'xl')}</button>
+      <div class="pf-main">
+        <div class="pf-name"><h1>${esc(u.username)}</h1>${u.holder ? '<span class="badge holder">holder</span>' : ''}${streak ? `<span class="streak ${streak.atRisk ? 'risk' : ''}">🔥${streak.count}</span>` : ''}</div>
+        <div class="pf-stats"><span><b>${fmt(u.posts.length)}</b> posts</span><span><b>${fmt(u.followers)}</b> followers</span><span><b>${fmt(u.following)}</b> following</span></div>
+      </div>
+    </div>
+    <div class="pf-bio">${u.bio ? esc(u.bio) : mine ? '<span class="muted">Add a bio so people know you</span>' : ''}</div>
+    <div class="pf-game-stats"><span>🎮 <b>${fmt(u.stats.plays)}</b> games</span><span>🏆 <b>${fmt(u.stats.tournamentWins)}</b> cup wins</span><span>💥 best win <b>${fmt(u.stats.bestWin)}</b></span></div>
+    <div class="pf-actions">${mine
+      ? `<button class="btn" id="edit">Edit profile</button><button class="btn" id="share">Share profile</button><button class="btn icon" id="pf-menu" aria-label="Menu">☰</button>`
+      : `<button class="btn ${u.isFollowing ? '' : 'primary'}" id="follow">${u.isFollowing ? 'Following ✓' : 'Follow'}</button><button class="btn" id="dm">Message</button><button class="btn" id="call">📹 Call</button><button class="btn icon" id="pf-more" aria-label="More">⋯</button>`}</div>
+    <div class="pf-tabs"><button class="${tab === 'posts' ? 'sel' : ''}" data-pf="posts" aria-label="Posts">▦ Posts</button><button class="${tab === 'reels' ? 'sel' : ''}" data-pf="reels" aria-label="Reels">▶ Reels</button></div>
+    <div class="pf-grid">${shown.map(tile).join('') || `<div class="pf-empty"><div style="font-size:40px">${tab === 'reels' ? '🎬' : '📷'}</div><b>${mine ? (tab === 'reels' ? 'Share your first reel' : 'Share your first post') : 'No posts yet'}</b>${mine ? '<button class="btn primary small" data-create>＋ Create</button>' : ''}</div>`}</div>
+  </div>`;
+  $$('[data-pf]').forEach((b) => b.onclick = () => { sessionStorage.setItem('pf_tab', b.dataset.pf); profile(id); });
+  $$('[data-open-post]').forEach((b) => b.onclick = () => openPost(u.posts.find((p) => p.id === Number(b.dataset.openPost))));
+  $('[data-pf-story]').onclick = () => { if (story) Stories.view([story], 0, () => profile(id)); else if (mine) Stories.pick(); };
+  if (mine) {
+    $('#edit').onclick = () => editProfileModal();
+    $('#share').onclick = async () => { const url = `${location.origin}/#/u/${u.id}`; try { if (navigator.share) await navigator.share({ title: u.username, url }); else { await navigator.clipboard.writeText(url); toast('Profile link copied', 'ok'); } } catch {} };
+    $('#pf-menu').onclick = () => menuSheet([
+      ['💸', 'My rewards', () => { location.hash = '#/rewards'; }], ['🏆', 'Tournaments', () => { location.hash = '#/tournaments'; }],
+      ['💘', 'Discover profile', () => { location.hash = '#/discover/edit'; }], ['📊', 'Leaderboard', () => { location.hash = '#/leaderboard'; }],
+      ...(App.me.admin ? [['🛠️', 'Admin', () => { location.hash = '#/admin'; }]] : []), ['📜', 'Rules & terms', () => { location.hash = '#/terms'; }],
+      ['↩️', 'Log out', () => logout(), 'danger']]);
+  } else {
     $('#follow').onclick = guard(async () => { await api(`/users/${u.id}/follow`, { method: 'POST' }); profile(id); });
     $('#dm').onclick = () => openDM(u);
-    $('#rep').onclick = () => reportModal('user', u.id);
-    $('#blk').onclick = guard(async () => { if (!confirm(`Block ${u.username}? You won't see or message each other.`)) return; await api('/block/' + u.id, { method: 'POST' }); toast('Blocked', 'ok'); location.hash = '#/'; });
+    $('#call').onclick = () => { const [x, y] = [App.me.id, u.id].sort((m, n) => m - n); Chat.open(`dm:${x}-${y}`, '💬 ' + u.username); startCall(`dm:${x}-${y}`); };
+    $('#pf-more').onclick = () => menuSheet([
+      ['⚑', 'Report', () => reportModal('user', u.id), 'danger'],
+      ['🚫', 'Block', guard(async () => { if (!confirm(`Block ${u.username}? You won't see or message each other.`)) return; await api('/block/' + u.id, { method: 'POST' }); toast('Blocked', 'ok'); location.hash = '#/'; }), 'danger'],
+      ['🔗', 'Copy profile link', () => { navigator.clipboard?.writeText(`${location.origin}/#/u/${u.id}`); toast('Copied', 'ok'); }]]);
   }
+}
+// A bottom sheet with a list of actions: [[icon, label, fn, cls], …]
+function menuSheet(items) {
+  closeSheet();
+  const sh = document.createElement('div');
+  sh.className = 'sheet-wrap';
+  sh.innerHTML = `<div class="sheet"><div class="sheet-grab"></div>${items.map(([ic, label, , cls], i) => `<button class="sheet-item ${cls || ''}" data-i="${i}"><span class="si-ic">${ic}</span><span><b>${label}</b></span></button>`).join('')}
+    <button class="sheet-item" data-i="-1"><span class="si-ic">✕</span><span><b>Cancel</b></span></button></div>`;
+  document.body.appendChild(sh); requestAnimationFrame(() => sh.classList.add('in'));
+  sh.onclick = (e) => { const b = e.target.closest('[data-i]'); if (e.target !== sh && !b) return; closeSheet(); if (b && b.dataset.i !== '-1') items[Number(b.dataset.i)][2](); };
+}
+// Open one post from the profile grid, full size, with likes and comments.
+function openPost(p) {
+  if (!p) return;
+  modal(`<div class="spread" style="margin-bottom:6px"><b>Post</b><button class="icon-btn" data-x>✕</button></div><div class="ig-feed single">${postHtml(p)}</div>`, (el) => {
+    $('[data-x]', el).onclick = closeModal;
+    wirePosts(el);
+    const v = $('video', el); if (v) v.play().catch(() => {});
+  });
 }
 
 // ---------- boot ----------

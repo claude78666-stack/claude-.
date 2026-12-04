@@ -101,7 +101,8 @@ function storyFeed(viewerId, now = Date.now()) {
   const people = new Map();
   for (const s of rows) {
     if (!canSee(viewerId, s.user_id, s.audience)) continue;
-    if (!people.has(s.user_id)) people.set(s.user_id, { user: { id: s.user_id, username: s.username || s.wallet.slice(0, 4) + '…' + s.wallet.slice(-4), avatar: s.avatar, holder: !!s.is_holder },
+    if (!people.has(s.user_id)) people.set(s.user_id, { user: { id: s.user_id, username: s.username || s.wallet.slice(0, 4) + '…' + s.wallet.slice(-4), avatar: s.avatar, holder: !!s.is_holder,
+      photo: (() => { const ph = db.prepare('SELECT key FROM profile_photos WHERE user_id=? ORDER BY idx LIMIT 1').get(s.user_id); return ph ? '/api/photos/' + ph.key : null; })() },
       me: s.user_id === viewerId, friend: follows.has(s.user_id) || matches.has(s.user_id), stories: [] });
     people.get(s.user_id).stories.push(storyOut(s, viewerId));
   }

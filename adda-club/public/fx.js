@@ -17,6 +17,28 @@ const FX = {
     setTimeout(() => this.timeFreeze({ mult, profit: r.payout - r.bet }), 0);
   },
 
+  // Every win: a quick pop of coins from the result and a tiny buzz on phones. Silent; skipped for reduced motion.
+  smallWin(profit) {
+    if (document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    try { navigator.vibrate && navigator.vibrate(18); } catch {}
+    setTimeout(() => {
+      const res = document.querySelector('#view #res') || document.querySelector('#view .result');
+      const r = res && res.getBoundingClientRect();
+      const x = r && r.width ? r.left + r.width / 2 : innerWidth / 2, y = r && r.height ? r.top + r.height / 2 : innerHeight / 2;
+      const n = Math.min(10, 4 + Math.floor(Math.log10(Math.max(10, profit))));
+      for (let i = 0; i < n; i++) {
+        const c = document.createElement('i');
+        c.className = 'fx-coin'; c.textContent = i % 4 === 3 ? '✨' : '🪙';
+        c.style.left = x + 'px'; c.style.top = y + 'px';
+        c.style.setProperty('--dx', (Math.random() * 160 - 80).toFixed(0) + 'px');
+        c.style.setProperty('--dy', (-60 - Math.random() * 90).toFixed(0) + 'px');
+        c.style.setProperty('--delay', (i * 0.03).toFixed(2) + 's');
+        document.body.appendChild(c);
+        setTimeout(() => c.remove(), 1100);
+      }
+    }, 30);
+  },
+
   timeFreeze({ mult, profit }) {
     if (this._busy || document.hidden) return;
     this._busy = true;
