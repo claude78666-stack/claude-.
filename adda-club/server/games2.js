@@ -212,7 +212,49 @@ const penMult = (k) => round2(0.98 / PENALTY_P ** k);
 
 const SHOTS = { defend: { out: 0.1, runs: 1 }, drive: { out: 0.25, runs: 4 }, loft: { out: 0.4, runs: 6 } };
 
+
+// ---------- Balloon: pump, watch the multiplier grow, cash out before it pops ----------
+const BALLOON = { easy: 0.9, medium: 0.8, hard: 0.66 }; // chance each pump survives
+const BALLOON_MAX = 20;
+const balloonMult = (lv, k) => round2(0.97 / BALLOON[lv] ** k);
+// ---------- Road Cross: hop lane by lane across traffic ----------
+const ROAD = { easy: 0.92, medium: 0.84, hard: 0.72, daredevil: 0.55 }; // chance each lane is safe
+const ROAD_LANES = 10;
+const roadMult = (lv, k) => round2(0.97 / ROAD[lv] ** k);
+// First step that fails (1-based), or max+1 if every step is safe. Drawn up front from the fair seed.
+const failAt = (rng, safe, max) => { for (let k = 1; k <= max; k++) if (rng() >= safe) return k; return max + 1; };
+
 const STEP = {
+  balloon: {
+    start(rng, p) { const level = BALLOON[p.level] ? p.level : 'medium'; return { level, popAt: failAt(rng, BALLOON[level], BALLOON_MAX), pumps: 0 }; },
+    act(st, action) {
+      if (action === 'cashout') { if (!st.pumps) throw bad('Pump at least once'); return { mult: balloonMult(st.level, st.pumps) }; }
+      if (action !== 'pump') throw bad('Unknown action');
+      if (st.pumps + 1 === st.popAt) { st.popped = true; return { mult: 0 }; }
+      st.pumps++;
+      if (st.pumps === BALLOON_MAX) return { mult: balloonMult(st.level, BALLOON_MAX) };
+      return {};
+    },
+    view: (st, done) => ({ level: st.level, pumps: st.pumps, popped: !!st.popped, max: BALLOON_MAX,
+      currentMult: st.pumps ? balloonMult(st.level, st.pumps) : 0, nextMult: balloonMult(st.level, Math.min(BALLOON_MAX, st.pumps + 1)),
+      chance: BALLOON[st.level], popAt: done ? st.popAt : undefined }),
+    detail: (st) => ({ level: st.level, pumps: st.pumps, popAt: st.popAt }),
+  },
+  roadcross: {
+    start(rng, p) { const level = ROAD[p.level] ? p.level : 'medium'; return { level, hitAt: failAt(rng, ROAD[level], ROAD_LANES), lane: 0 }; },
+    act(st, action) {
+      if (action === 'cashout') { if (!st.lane) throw bad('Cross at least one lane'); return { mult: roadMult(st.level, st.lane) }; }
+      if (action !== 'hop') throw bad('Unknown action');
+      if (st.lane + 1 === st.hitAt) { st.hit = true; return { mult: 0 }; }
+      st.lane++;
+      if (st.lane === ROAD_LANES) return { mult: roadMult(st.level, ROAD_LANES) };
+      return {};
+    },
+    view: (st, done) => ({ level: st.level, lane: st.lane, hit: !!st.hit, lanes: ROAD_LANES,
+      mults: Array.from({ length: ROAD_LANES }, (_, i) => roadMult(st.level, i + 1)), currentMult: st.lane ? roadMult(st.level, st.lane) : 0,
+      hitAt: done ? st.hitAt : undefined }),
+    detail: (st) => ({ level: st.level, lane: st.lane, hitAt: st.hitAt }),
+  },
   videopoker: {
     start(rng) { const deck = shuffle(rng, 52).map(cardOf); return { deck, hand: deck.slice(0, 5), drawn: false }; },
     act(st, action, p) {
@@ -313,7 +355,39 @@ const STEP = {
 };
 function best5Preview(st) { const five = [...st.you, ...st.board.slice(0, 3)]; return rank5(five).name; }
 
-const INSTANT2 = { baccarat, sicbo, zoo, carroulette, fishing, scratch, gems, lucky777 };
+
+// ---------- Lucky 7 Card: one card. Low (A–6), exactly 7, or High (8–K); or its colour ----------
+const L7C = { low: 2.1, seven: 12.6, high: 2.1, red: 1.94, black: 1.94 }; // A–6 and 8–K are 24 cards each, sevens 4: ~97% RTP
+function lucky7card(rng, p) {
+  const pick = L7C[p.pick] ? p.pick : 'high';
+  const card = cardOf(Math.floor(rng() * 52));
+  const v = card.r === 14 ? 1 : card.r; // Ace = 1, J = 11, Q = 12, K = 13
+  const band = v < 7 ? 'low' : v > 7 ? 'high' : 'seven';
+  const colour = card.s === 'H' || card.s === 'D' ? 'red' : 'black';
+  const won = pick === band || pick === colour;
+  return { mult: won ? L7C[pick] : 0, detail: { card, value: v, band, colour, pick } };
+}
+
+// ---------- 32 Cards: players A–D start on 8, 9, 10 and 11 points ----------
+// Each draws one card from a 32-card deck (6 to King, worth 6–13). Highest total wins; tied leaders draw again.
+// Win chances (simulated, 4M rounds): A 7.83%, B 16.38%, C 29.31%, D 46.48%. Pays ~96.5%.
+const C32 = [{ id: 'A', base: 8, mult: 12.3 }, { id: 'B', base: 9, mult: 5.9 }, { id: 'C', base: 10, mult: 3.3 }, { id: 'D', base: 11, mult: 2.08 }];
+function cards32(rng, p) {
+  const pick = C32.find((x) => x.id === p.pick) || C32[3];
+  const deck = shuffle(rng, 32).map((i) => ({ v: 6 + Math.floor(i / 4), s: 'SHDC'[i % 4] }));
+  const totals = Object.fromEntries(C32.map((x) => [x.id, x.base]));
+  const draws = Object.fromEntries(C32.map((x) => [x.id, []]));
+  let alive = C32.map((x) => x.id), n = 0;
+  while (alive.length > 1 && n < deck.length) {
+    for (const id of alive) { const c = deck[n++]; draws[id].push(c); totals[id] += c.v; if (n >= deck.length) break; }
+    const best = Math.max(...alive.map((id) => totals[id]));
+    alive = alive.filter((id) => totals[id] === best);
+  }
+  const winner = alive[0];
+  return { mult: pick.id === winner ? pick.mult : 0, detail: { pick: pick.id, winner, totals, draws } };
+}
+
+const INSTANT2 = { baccarat, sicbo, zoo, carroulette, fishing, scratch, gems, lucky777, lucky7card, cards32 };
 
 const CATALOG2 = [
   { id: 'baccarat', name: 'Baccarat', rtp: 98.9, group: 'cards', desc: 'Player or Banker: whose hand gets closest to 9?' },
@@ -328,7 +402,11 @@ const CATALOG2 = [
   { id: 'lucky777', name: 'Lucky 777', rtp: 96, group: 'arcade', desc: 'Classic three-reel slot. Any 7 pays something back.' },
   { id: 'tower', name: 'Tower', rtp: 98, group: 'arcade', desc: 'Climb 8 floors, avoid the traps, cash out any time.' },
   { id: 'penalty', name: 'Penalty Shootout', rtp: 98, group: 'sports', desc: 'Pick your corner. Beat the keeper 5 times for 12x.' },
+  { id: 'lucky7card', name: 'Lucky 7 Card', rtp: 97, group: 'cards', desc: 'One card. Low, exactly 7, or high? A 7 pays 12.6x.' },
+  { id: 'cards32', name: '32 Cards', rtp: 96.5, group: 'cards', desc: 'Four players on 8, 9, 10 and 11. Highest total after a draw wins.' },
+  { id: 'balloon', name: 'Balloon', rtp: 97, group: 'arcade', desc: 'Pump it up and cash out before it pops. Up to 20 pumps.' },
+  { id: 'roadcross', name: 'Road Cross', rtp: 97, group: 'arcade', desc: 'Hop the chicken across 10 lanes of traffic. Cash out any time.' },
   { id: 'cricket', name: 'Super Over', rtp: 98, group: 'sports', desc: 'Six balls. Defend, drive or loft: bigger shots, bigger risk.' },
 ];
 
-module.exports = { INSTANT2, STEP, CATALOG2, rank5, best7, vpMult, META: { sicbo: SICBO, zoo: { animals: ZOO, group: ZOO_GROUP }, cars: CARS, fish: FISH, gems: GEM_PAYS, lucky7: LUCKY7, scratch: SCRATCH.filter((x) => x.s).map((x) => [x.s, x.m]), videopoker: VP_PAY, tower: TOWER, shots: SHOTS } };
+module.exports = { INSTANT2, STEP, CATALOG2, rank5, best7, vpMult, META: { sicbo: SICBO, zoo: { animals: ZOO, group: ZOO_GROUP }, cars: CARS, fish: FISH, gems: GEM_PAYS, lucky7: LUCKY7, scratch: SCRATCH.filter((x) => x.s).map((x) => [x.s, x.m]), videopoker: VP_PAY, tower: TOWER, shots: SHOTS, lucky7card: L7C, cards32: C32, balloon: BALLOON, road: ROAD } };

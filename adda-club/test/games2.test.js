@@ -92,3 +92,30 @@ test('poker hand ranking', () => {
     assert.ok(a.cat > b.cat || (a.cat === b.cat && a.score > b.score), order[i] + ' > ' + order[i + 1]);
   }
 });
+
+test('Lucky 7 Card, 32 Cards, Balloon and Road Cross pay what they advertise', () => {
+  for (const [id, p, expect] of [['lucky7card', { pick: 'low' }, 96.9], ['lucky7card', { pick: 'seven' }, 96.9], ['lucky7card', { pick: 'red' }, 97],
+    ['cards32', { pick: 'A' }, 96.3], ['cards32', { pick: 'B' }, 96.6], ['cards32', { pick: 'C' }, 96.7], ['cards32', { pick: 'D' }, 96.7]]) {
+    const r = sim(id, p, 300000);
+    console.log(`${id.padEnd(12)} ${JSON.stringify(p).padEnd(20)} simulated ${r.toFixed(2)}%  (expected ${expect}%)`);
+    assert.ok(Math.abs(r - expect) < (p.pick === 'seven' || p.pick === 'A' ? 3 : 1.5), `${id} ${JSON.stringify(p)} RTP ${r}`);
+  }
+  // 32 Cards: the winner really has the highest total of everyone still in at the end.
+  for (let i = 0; i < 5000; i++) {
+    const { detail: d } = INSTANT2.cards32(floatStream('c32', 'c', i), { pick: 'D' });
+    assert.ok(Object.values(d.totals).every((t) => t <= d.totals[d.winner]));
+  }
+  for (const level of ['easy', 'medium', 'hard']) {
+    const r = stepRtp('balloon', { level }, (st, i) => (st.pumps >= 1 + (i % 6) ? ['cashout'] : ['pump']), 150000);
+    console.log(`balloon ${level.padEnd(9)} ${r.toFixed(2)}%`); assert.ok(Math.abs(r - 97) < 2.5, 'balloon ' + level + ' ' + r);
+  }
+  for (const level of ['easy', 'medium', 'hard', 'daredevil']) {
+    const deep = level === 'daredevil' ? 3 : 6;
+    const r = stepRtp('roadcross', { level }, (st, i) => (st.lane >= 1 + (i % deep) ? ['cashout'] : ['hop']), 150000);
+    console.log(`roadcross ${level.padEnd(9)} ${r.toFixed(2)}%`); assert.ok(Math.abs(r - 97) < 2.5, 'road ' + level + ' ' + r);
+  }
+  // Going all the way pays the top multiplier automatically.
+  const st = { ...STEP.balloon.start(() => 0, { level: 'easy' }) }; // rng 0 never pops
+  let r = {}; for (let k = 0; k < 20 && r.mult == null; k++) r = STEP.balloon.act(st, 'pump');
+  assert.equal(st.pumps, 20); assert.equal(r.mult, 7.97);
+});

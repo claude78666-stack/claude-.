@@ -89,18 +89,19 @@ function terms() {
     <h3>Safety</h3><p>Meet in public, never send money or seed phrases to anyone, and use Block and Report. We remove accounts that harass, scam or post explicit content.</p>
     ${siteFooter()}</div>`;
 }
+const NEW_GAMES = new Set(['lucky7card', 'cards32', 'balloon', 'roadcross']);
 function gameCard(g) {
-  return `<a class="card game-card" style="${gameColors(g.id)}" href="#/game/${g.id}">${g.type === 'live' ? '<span class="badge hot live">live</span>' : `<span class="badge">${g.rtp}% RTP</span>`}
+  return `<a class="card game-card" style="${gameColors(g.id)}" href="#/game/${g.id}">${g.type === 'live' ? '<span class="badge hot live">live</span>' : `<span class="badge">${g.rtp}% RTP</span>`}${NEW_GAMES.has(g.id) ? '<span class="badge hot new-g">new</span>' : ''}
     <div class="icon">${GAME_ICONS[g.id]}</div><h3>${esc(g.name)}</h3><p>${esc(g.desc)}</p></a>`;
 }
 
 // ---------- Games ----------
 const GAME_GROUPS = [
   ['Live rounds', ['crash', 'colors']],
-  ['Cards', ['teenpatti', 'andarbahar', 'dragontiger', 'baccarat', 'blackjack', 'holdem', 'videopoker', 'hilo']],
+  ['Cards', ['teenpatti', 'andarbahar', 'dragontiger', 'lucky7card', 'cards32', 'baccarat', 'blackjack', 'holdem', 'videopoker', 'hilo']],
   ['Wheels', ['carroulette', 'zoo', 'roulette', 'wheel']],
   ['Dice & numbers', ['jhandimunda', 'sevenup', 'sicbo', 'dice', 'keno', 'limbo', 'coinflip']],
-  ['Arcade & slots', ['mines', 'tower', 'plinko', 'fishing', 'scratch', 'gems', 'slots', 'lucky777', 'racers']],
+  ['Arcade & slots', ['balloon', 'roadcross', 'mines', 'tower', 'plinko', 'fishing', 'scratch', 'gems', 'slots', 'lucky777', 'racers']],
   ['Sports', ['penalty', 'cricket']],
 ];
 function gamesPage() {

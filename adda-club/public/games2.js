@@ -320,3 +320,127 @@ GameUIs.cricket = (el) => {
     },
   });
 };
+
+Object.assign(GAME_COLORS, { lucky7card: ['#b91c1c', '#7c3aed'], cards32: ['#0f766e', '#a3e635'], balloon: ['#ec4899', '#f97316'], roadcross: ['#334155', '#facc15'] });
+Object.assign(GAME_ICONS, { lucky7card: '🃏', cards32: '🎴', balloon: '🎈', roadcross: '🐔' });
+
+// ---------- Lucky 7 Card ----------
+GameUIs.lucky7card = (el) => {
+  const m = M2().lucky7card;
+  const c = choices(el, 'pick', [['low', `A–6 Low<small>${m.low}x</small>`], ['seven', `Lucky 7<small>${m.seven}x</small>`], ['high', `8–K High<small>${m.high}x</small>`],
+    ['red', `♥♦ Red<small>${m.red}x</small>`], ['black', `♠♣ Black<small>${m.black}x</small>`]], 'high');
+  const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+  el.innerHTML = layout(`${betInput()}<div><label>Your bet</label>${c.html}</div><button class="btn primary big" id="go">Draw a card</button>
+    <p class="muted" style="font-size:13px">One card from a fresh deck. Ace counts as 1. Low is A–6, High is 8–K. A 7 loses Low and High bets.</p>`,
+  `<div class="l7-card" id="card">${cardHtml()}</div>
+   <div class="l7-scale">${RANKS.map((r, i) => `<span class="${i < 6 ? 'lo' : i === 6 ? 'sev' : 'hi'}" data-v="${i + 1}">${r}</span>`).join('')}</div>
+   <div class="result" id="res"></div><div id="fair"></div>`);
+  wireBet(el); c.wire();
+  $('#go', el).onclick = guard(() => busy($('#go', el), async () => {
+    $('#res', el).innerHTML = ''; $$('.l7-scale span', el).forEach((s) => s.classList.remove('on'));
+    const r = await play('lucky7card', { bet: getBet(el), pick: c.get() }); const d = r.detail;
+    for (let i = 0; i < 8; i++) { $('#card', el).innerHTML = cardHtml({ r: 2 + ((i * 5) % 13), s: 'SHDC'[i % 4] }); await sleep(60); }
+    $('#card', el).innerHTML = cardHtml(d.card); $('#card', el).classList.remove('pop'); void el.offsetWidth; $('#card', el).classList.add('pop');
+    $(`.l7-scale [data-v="${d.value}"]`, el).classList.add('on');
+    $('#res', el).innerHTML = `${{ low: '⬇️ Low', seven: '🍀 Lucky 7!', high: '⬆️ High' }[d.band]} · ${d.colour === 'red' ? '♥ red' : '♠ black'} — ` + resultHtml(r); $('#fair', el).innerHTML = fairHtml(r.proof);
+  }));
+};
+
+// ---------- 32 Cards ----------
+GameUIs.cards32 = (el) => {
+  const P = M2().cards32;
+  let pick = 'D';
+  el.innerHTML = layout(`${betInput()}<div><label>Back a player</label><div class="c32-picks">${P.map((p) => `<button class="btn ${p.id === pick ? 'sel' : ''}" data-p="${p.id}">Player ${p.id}<small>starts on ${p.base} · ${p.mult}x</small></button>`).join('')}</div></div>
+    <button class="btn primary big" id="go">Deal</button>
+    <p class="muted" style="font-size:13px">32 cards: 6 to King, worth 6 to 13. Each player adds one card to their points. Highest total wins; if the leaders tie, they draw again.</p>`,
+  `<div class="c32-table">${P.map((p) => `<div class="c32-seat" data-seat="${p.id}"><div class="c32-head"><b>Player ${p.id}</b><span class="c32-total" data-total>${p.base}</span></div><div class="c32-cards" data-cards></div></div>`).join('')}</div>
+   <div class="result" id="res"></div><div id="fair"></div>`);
+  wireBet(el);
+  $$('[data-p]', el).forEach((b) => b.onclick = () => { pick = b.dataset.p; $$('[data-p]', el).forEach((x) => x.classList.toggle('sel', x === b)); $$('.c32-seat', el).forEach((s) => s.classList.toggle('mine', s.dataset.seat === pick)); });
+  $$('.c32-seat', el).forEach((s) => s.classList.toggle('mine', s.dataset.seat === pick));
+  $('#go', el).onclick = guard(() => busy($('#go', el), async () => {
+    $('#res', el).innerHTML = '';
+    const r = await play('cards32', { bet: getBet(el), pick }); const d = r.detail;
+    const tot = Object.fromEntries(P.map((p) => [p.id, p.base]));
+    $$('.c32-seat', el).forEach((s) => { s.classList.remove('win', 'out'); $('[data-cards]', s).innerHTML = ''; $('[data-total]', s).textContent = tot[s.dataset.seat]; });
+    const rounds = Math.max(...Object.values(d.draws).map((x) => x.length));
+    for (let i = 0; i < rounds; i++) {
+      for (const p of P) {
+        const card = d.draws[p.id][i], seat = $(`[data-seat="${p.id}"]`, el);
+        if (!card) { seat.classList.add('out'); continue; }
+        tot[p.id] += card.v;
+        $('[data-cards]', seat).insertAdjacentHTML('beforeend', cardHtml({ r: card.v, s: card.s }));
+        $('[data-total]', seat).textContent = tot[p.id];
+        await sleep(260);
+      }
+      await sleep(250);
+    }
+    $$('.c32-seat', el).forEach((s) => s.classList.toggle('win', s.dataset.seat === d.winner));
+    $('#res', el).innerHTML = `🏆 Player ${d.winner} wins with ${d.totals[d.winner]}! ` + resultHtml(r); $('#fair', el).innerHTML = fairHtml(r.proof);
+  }));
+};
+
+// A button that ignores taps while its last request is still going (no accidental double pumps).
+const oneAtATime = (fn) => async (e) => { const b = e.currentTarget; if (b.disabled) return; b.disabled = true; try { await fn(); } finally { b.disabled = false; } };
+
+// ---------- Balloon ----------
+GameUIs.balloon = (el) => {
+  const c = choices(el, 'level', [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']], 'medium');
+  mountStep(el, 'balloon', {
+    controls: `${betInput()}<div><label>Balloon</label>${c.html}</div><button class="btn primary big" id="start">Get a balloon</button>
+      <button class="btn primary big hidden" id="pump">🎈 Pump</button><button class="btn win big hidden" id="cash">Cash out</button><div class="muted" id="info"></div>
+      <p class="muted" style="font-size:13px">Each pump raises your win. Easy pops 1 time in 10, Medium 1 in 5, Hard 1 in 3. Cash out before it bursts!</p>`,
+    stage: `<div class="balloon-stage"><div class="bl-mult" id="bl-mult">1.00x</div><div class="balloon" id="balloon"><span>🎈</span></div><div class="bl-pump">⛽</div></div>
+      <div class="bl-dots" id="bl-dots"></div><div class="result" id="res"></div><div id="fair"></div>`,
+    startBody: () => ({ level: c.get() }),
+    render(st, act) {
+      c.wire();
+      const live = st && !st.done;
+      $('#start', el).classList.toggle('hidden', !!live); $('#pump', el).classList.toggle('hidden', !live); $('#cash', el).classList.toggle('hidden', !live);
+      $('#cash', el).disabled = !live || !st.pumps;
+      $('#pump', el).onclick = oneAtATime(() => act('pump'));
+      $('#cash', el).onclick = () => act('cashout');
+      const b = $('#balloon', el), pumps = st ? st.pumps : 0;
+      b.style.setProperty('--s', (1 + pumps * 0.09).toFixed(2));
+      b.classList.toggle('popped', !!st?.popped);
+      b.classList.remove('puff'); void b.offsetWidth; if (live && pumps) b.classList.add('puff');
+      $('span', b).textContent = st?.popped ? '💥' : '🎈';
+      $('#bl-mult', el).textContent = st?.popped ? 'POP!' : (st && pumps ? st.currentMult : 1).toFixed(2) + 'x';
+      $('#bl-mult', el).classList.toggle('lose', !!st?.popped);
+      $('#bl-dots', el).innerHTML = st ? Array.from({ length: st.max }, (_, i) => `<i class="${i < pumps ? 'on' : st.popped && i === pumps ? 'pop' : ''}"></i>`).join('') : '';
+      $('#info', el).innerHTML = live ? (pumps ? `Now ${st.currentMult}x (${fmt(Math.floor(st.bet * st.currentMult))}) · next pump ${st.nextMult}x` : `First pump pays ${st.nextMult}x`) : '';
+    },
+  });
+};
+
+// ---------- Road Cross ----------
+GameUIs.roadcross = (el) => {
+  const c = choices(el, 'level', [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard'], ['daredevil', 'Daredevil']], 'medium');
+  const CARS = ['🚗', '🚕', '🚙', '🛻', '🚌', '🏎️', '🚓', '🚚', '🚐', '🚑'];
+  mountStep(el, 'roadcross', {
+    controls: `${betInput()}<div><label>Traffic</label>${c.html}</div><button class="btn primary big" id="start">Start crossing</button>
+      <button class="btn primary big hidden" id="hop">🐔 Hop</button><button class="btn win big hidden" id="cash">Cash out</button><div class="muted" id="info"></div>
+      <p class="muted" style="font-size:13px">10 lanes. Each hop forward raises your win; get hit and the round ends. Busier traffic, bigger wins.</p>`,
+    stage: `<div class="road" id="road"></div><div class="result" id="res"></div><div id="fair"></div>`,
+    startBody: () => ({ level: c.get() }),
+    render(st, act) {
+      c.wire();
+      const live = st && !st.done;
+      $('#start', el).classList.toggle('hidden', !!live); $('#hop', el).classList.toggle('hidden', !live); $('#cash', el).classList.toggle('hidden', !live);
+      $('#cash', el).disabled = !live || !st.lane;
+      $('#hop', el).onclick = oneAtATime(() => act('hop')); $('#cash', el).onclick = () => act('cashout');
+      const lanes = st ? st.lanes : 10, at = st ? st.lane : 0, mults = st ? st.mults : [];
+      let html = `<div class="rd-lane goal"><span class="rd-m">🏁</span></div>`;
+      for (let i = lanes; i >= 1; i--) {
+        const here = st && (st.hit ? i === at + 1 : i === at);
+        const passed = st && i <= at;
+        html += `<div class="rd-lane ${passed ? 'done' : ''} ${here && st.hit ? 'hit' : ''}"><span class="rd-m">${mults[i - 1] ? mults[i - 1] + 'x' : ''}</span>
+          <span class="rd-car" style="--d:${(1.2 + ((i * 7) % 5) * 0.35).toFixed(2)}s;--o:${-((i * 3) % 5) * 0.4}s">${CARS[i % CARS.length]}</span>
+          ${here ? `<span class="rd-chick">${st.hit ? '💥' : '🐔'}</span>` : ''}</div>`;
+      }
+      html += `<div class="rd-lane curb">${!st || at === 0 ? '<span class="rd-chick">🐔</span>' : ''}</div>`;
+      $('#road', el).innerHTML = html;
+      $('#info', el).innerHTML = live ? (at ? `Now ${st.currentMult}x (${fmt(Math.floor(st.bet * st.currentMult))}) · next lane ${mults[at]}x` : `First lane pays ${mults[0]}x`) : '';
+    },
+  });
+};
