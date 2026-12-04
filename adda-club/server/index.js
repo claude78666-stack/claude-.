@@ -259,7 +259,19 @@ app.get('/api/reels', auth.requireUser, wrap((req) => feed(req.user.id, { reels:
 // The video is uploaded first as raw bytes, then shared as a post with { video: key }.
 db.exec('CREATE TABLE IF NOT EXISTS post_videos (key TEXT PRIMARY KEY, user_id INTEGER NOT NULL, mime TEXT NOT NULL, data BLOB NOT NULL, used INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)');
 try { db.exec('ALTER TABLE posts ADD COLUMN video TEXT'); } catch { /* already there */ }
-const REELS = { maxBytes: 20 * 1024 * 1024, perDay: 10 };
+const REELS = { maxBytes: 20 * 1024 * 1024, perDay: 10,
+  // Storage guards so uploads can never fill the host's disk.
+  maxTotalBytes: Number(process.env.REELS_MAX_TOTAL_MB || 300) * 1024 * 1024,
+  minFreeBytes: Number(process.env.REELS_MIN_FREE_MB || 1024) * 1024 * 1024 };
+const DB_DIR = require('path').dirname(require('path').resolve(process.env.DB_FILE && process.env.DB_FILE !== ':memory:' ? process.env.DB_FILE : require('path').join(__dirname, '..', 'data', 'x')));
+function reelSpaceError(incoming) {
+  // Drafts uploaded but never posted are cleared after an hour.
+  db.prepare('DELETE FROM post_videos WHERE used=0 AND created_at<?').run(Date.now() - 3600e3);
+  const total = db.prepare('SELECT COALESCE(SUM(length(data)),0) AS n FROM post_videos').get().n;
+  if (total + incoming > REELS.maxTotalBytes) return 'Reels storage is full right now. Try again later.';
+  try { const st = require('fs').statfsSync(DB_DIR); if (st.bavail * st.bsize - incoming < REELS.minFreeBytes) return 'Reels are paused: the server is low on space.'; } catch { /* statfs not available */ }
+  return null;
+}
 function videoType(b) {
   if (b.length > 12 && b.subarray(4, 8).toString('latin1') === 'ftyp') return b.subarray(8, 10).toString('latin1') === 'qt' ? 'video/quicktime' : 'video/mp4';
   if (b.length > 4 && b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return 'video/webm';
@@ -271,6 +283,8 @@ app.post('/api/reels/upload', auth.requireUser, express.raw({ type: () => true, 
   const mime = videoType(buf);
   if (!mime) throw Object.assign(new Error('Reels must be an MP4, MOV or WebM video'), { status: 400 });
   if (db.prepare('SELECT COUNT(*) AS n FROM post_videos WHERE user_id=? AND created_at>?').get(req.user.id, Date.now() - 864e5).n >= REELS.perDay) throw Object.assign(new Error(`Up to ${REELS.perDay} reels a day`), { status: 429 });
+  const full = reelSpaceError(buf.length);
+  if (full) throw Object.assign(new Error(full), { status: 507 });
   const key = crypto.randomBytes(16).toString('hex');
   db.prepare('INSERT INTO post_videos (key, user_id, mime, data, created_at) VALUES (?,?,?,?,?)').run(key, req.user.id, mime, buf, Date.now());
   return { key };
