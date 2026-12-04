@@ -7,10 +7,12 @@ Needs GEMINI_API_KEY in the environment (free key from aistudio.google.com).
 import array, base64, json, os, pathlib, sys, time, urllib.request, wave
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-MODELS = ["gemini-3.8-flash-tts", "gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"]
+MODELS = ["gemini-3.8-flash-lite-tts", "gemini-2.5-pro-preview-tts", "gemini-3.8-flash-tts", "gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"]
 VOICES = {
     "narrator": ("Charon", "fast, punchy, deadpan and slightly amused, like the narrator of a viral cartoon"),
     "gary": ("Puck", "panicking, squeaky, nervous young guy trying to sound confident"),
+    "milo": ("Puck", "sleepy young guy who is suddenly panicking, squeaky and whiny, comedic"),
+    "buffer": ("Leda", "tiny bored sarcastic cartoon sidekick, dry and deadpan, quick"),
     "zombie": ("Fenrir", "groaning zombie who is extremely polite and cheerful, like a door-to-door salesman"),
 }
 

@@ -1,0 +1,110 @@
+{
+ "id": "phone01",
+ "series": "STUCK IN MY PHONE",
+ "episode": 1,
+ "question": "WHICH APP NEXT?",
+ "choices": [
+  {
+   "key": "A",
+   "text": "Maps"
+  },
+  {
+   "key": "B",
+   "text": "Family group chat"
+  },
+  {
+   "key": "C",
+   "text": "Camera roll"
+  }
+ ],
+ "lines": [
+  {
+   "speaker": "narrator",
+   "scene": "bedroom",
+   "text": "This is Milo. He said one more video... four hours ago."
+  },
+  {
+   "speaker": "milo",
+   "scene": "suck",
+   "text": "No no no! I have work at\u2014"
+  },
+  {
+   "speaker": "narrator",
+   "scene": "home",
+   "text": "Milo is now inside his phone. Battery: one hundred percent. When it hits zero, he stays."
+  },
+  {
+   "speaker": "buffer",
+   "scene": "home",
+   "show": "buffer",
+   "text": "Hi. I'm Buffer. I've been loading since twenty nineteen."
+  },
+  {
+   "speaker": "narrator",
+   "scene": "fight",
+   "text": "Storage Full."
+  },
+  {
+   "speaker": "buffer",
+   "scene": "fight",
+   "text": "Delete something!"
+  },
+  {
+   "speaker": "milo",
+   "scene": "fight",
+   "text": "Not the gym photos! I'll go one day!"
+  },
+  {
+   "speaker": "narrator",
+   "scene": "fight",
+   "show": "win",
+   "text": "So Milo deleted four thousand screenshots."
+  },
+  {
+   "speaker": "buffer",
+   "scene": "fight",
+   "show": "drain",
+   "text": "That cost you nineteen percent. Fighting is expensive."
+  },
+  {
+   "speaker": "narrator",
+   "scene": "dark",
+   "text": "Then... someone turned on Dark Mode."
+  },
+  {
+   "speaker": "milo",
+   "scene": "dark",
+   "show": "finger",
+   "text": "Who's holding my phone?"
+  },
+  {
+   "speaker": "narrator",
+   "scene": "choice",
+   "text": "Three apps. One way out. You decide."
+  },
+  {
+   "speaker": "narrator",
+   "scene": "choice",
+   "show": "A",
+   "text": "A. Maps."
+  },
+  {
+   "speaker": "narrator",
+   "scene": "choice",
+   "show": "B",
+   "text": "B. The family group chat."
+  },
+  {
+   "speaker": "narrator",
+   "scene": "choice",
+   "show": "C",
+   "text": "C. The camera roll."
+  },
+  {
+   "speaker": "narrator",
+   "scene": "choice",
+   "show": "cta",
+   "text": "Comment A, B, or C!"
+  }
+ ]
+}
