@@ -63,9 +63,14 @@ function countryOf(req) {
 
 const shortWallet = (w) => w.slice(0, 4) + '…' + w.slice(-4);
 const displayName = (u) => u.username || shortWallet(u.wallet);
+const NOTE_MS = 24 * 3600 * 1000;
+function photoOf(userId) {
+  const ph = db.prepare('SELECT key FROM profile_photos WHERE user_id=? ORDER BY idx LIMIT 1').get(userId);
+  return ph ? '/api/photos/' + ph.key : null;
+}
 function publicUser(u) {
-  const ph = db.prepare('SELECT key FROM profile_photos WHERE user_id=? ORDER BY idx LIMIT 1').get(u.id);
-  return { id: u.id, username: displayName(u), avatar: u.avatar, bio: u.bio, holder: !!u.is_holder, wallet: shortWallet(u.wallet), photo: ph ? '/api/photos/' + ph.key : null };
+  return { id: u.id, username: displayName(u), avatar: u.avatar, bio: u.bio, holder: !!u.is_holder, wallet: shortWallet(u.wallet), photo: photoOf(u.id),
+    note: u.note && u.note_at > Date.now() - NOTE_MS ? u.note : null };
 }
 function me(u) {
   return { ...publicUser(u), fullWallet: u.wallet, hasUsername: !!u.username, chips: u.chips, tokenBalance: u.token_balance,
@@ -140,7 +145,8 @@ function claimUsername(userId, name) {
 // ---------- profile ----------
 app.get('/api/me', auth.requireUser, wrap(async (req) => { await auth.refreshHolder(req.user); return me(db.prepare('SELECT * FROM users WHERE id=?').get(req.user.id)); }));
 app.patch('/api/me', auth.requireUser, wrap((req) => {
-  const { username, avatar, bio } = req.body;
+  const { username, avatar, bio, note } = req.body;
+  if (note != null) { const n = clean(note, 60); db.prepare('UPDATE users SET note=?, note_at=? WHERE id=?').run(n || null, n ? Date.now() : null, req.user.id); }
   if (username != null && String(username).trim() !== '') {
     const current = db.prepare('SELECT username FROM users WHERE id=?').get(req.user.id).username;
     if (current) {
@@ -157,12 +163,46 @@ app.post('/api/bonus', auth.requireUser, wrap((req) => {
   tx(() => { adjust(u.id, 'chips', config.dailyBonus, 'daily_bonus'); db.prepare('UPDATE users SET last_bonus=? WHERE id=?').run(Date.now(), u.id); });
   return me(db.prepare('SELECT * FROM users WHERE id=?').get(u.id));
 }));
+for (const sql of ['ALTER TABLE users ADD COLUMN note TEXT', 'ALTER TABLE users ADD COLUMN note_at INTEGER']) { try { db.exec(sql); } catch { /* already there */ } }
+
+// Play streak: days in a row (UTC) with at least one game or tournament round. Alive if you played today or yesterday.
+function playStreak(userId, now = Date.now()) {
+  const days = db.prepare(`SELECT DISTINCT d FROM (SELECT created_at / 86400000 AS d FROM plays WHERE user_id=? AND created_at > ?
+      UNION SELECT started_at / 86400000 AS d FROM entries WHERE user_id=? AND started_at > ?) ORDER BY d DESC`).all(userId, now - 400 * 864e5, userId, now - 400 * 864e5).map((r) => Math.floor(r.d));
+  const today = Math.floor(now / 864e5);
+  if (!days.length || days[0] < today - 1) return { days: 0, playedToday: false };
+  let n = 1;
+  while (n < days.length && days[n] === days[0] - n) n++;
+  return { days: n, playedToday: days[0] === today };
+}
+// Game history for the profile's Games tab: recent rounds, tournaments joined, and per-game totals.
+app.get('/api/users/:id/games', auth.requireUser, wrap((req) => {
+  const u = db.prepare('SELECT id, banned FROM users WHERE id=?').get(Number(req.params.id));
+  if (!u || u.banned || (u.id !== req.user.id && dating.isBlocked(req.user.id, u.id))) throw Object.assign(new Error('User not found'), { status: 404 });
+  const mine = u.id === req.user.id;
+  const recent = db.prepare('SELECT id, game, bet, payout, created_at FROM plays WHERE user_id=? ORDER BY id DESC LIMIT 30').all(u.id)
+    .map((r) => ({ id: r.id, game: r.game, bet: r.bet, payout: r.payout, at: r.created_at }));
+  const tournaments = db.prepare(`SELECT t.id, t.kind, t.game, t.title, t.currency, t.entry_fee, t.status, t.prize_currency, t.invite_code, t.host_id, t.created_at,
+      e.rank, e.prize, e.started_at, (SELECT COUNT(*) FROM entries x WHERE x.tournament_id = t.id) AS players
+      FROM entries e JOIN tournaments t ON t.id = e.tournament_id WHERE e.user_id=? AND t.status <> 'cancelled' ORDER BY COALESCE(e.started_at, t.created_at) DESC LIMIT 30`).all(u.id)
+    .map((t) => ({ id: t.id, kind: t.kind, game: t.game, title: t.title, status: t.status, players: t.players, rank: t.rank, prize: t.prize,
+      unit: t.kind === 'freeroll' || t.kind === 'hosted' ? t.prize_currency : t.currency, entry: t.entry_fee, at: t.started_at || t.created_at,
+      hosted: t.host_id === u.id, open: !t.invite_code || mine || t.host_id === req.user.id }));
+  const perGame = db.prepare('SELECT game, COUNT(*) AS plays, SUM(CASE WHEN payout > bet THEN 1 ELSE 0 END) AS wins, SUM(payout - bet) AS net FROM plays WHERE user_id=? GROUP BY game ORDER BY plays DESC LIMIT 12').all(u.id);
+  return { recent, tournaments, perGame, streak: playStreak(u.id) };
+}));
+
 app.get('/api/users/:id', auth.requireUser, wrap((req) => {
   const u = db.prepare('SELECT * FROM users WHERE id=?').get(Number(req.params.id));
   if (!u || u.banned) throw Object.assign(new Error('User not found'), { status: 404 });
-  const stats = db.prepare('SELECT COUNT(*) AS plays, COALESCE(MAX(payout - bet),0) AS bestWin FROM plays WHERE user_id=?').get(u.id);
+  const stats = db.prepare('SELECT COUNT(*) AS plays, SUM(CASE WHEN payout > bet THEN 1 ELSE 0 END) AS wins, COALESCE(MAX(payout - bet),0) AS bestWin FROM plays WHERE user_id=?').get(u.id);
+  stats.wins = stats.wins || 0;
   const t = db.prepare('SELECT COUNT(*) AS played, SUM(CASE WHEN rank=1 THEN 1 ELSE 0 END) AS wins FROM entries WHERE user_id=? AND rank IS NOT NULL').get(u.id);
-  return { ...publicUser(u), stats: { ...stats, tournaments: t.played, tournamentWins: t.wins || 0 },
+  const mine = u.id === req.user.id;
+  return { ...publicUser(u), stats: { ...stats, tournaments: t.played, tournamentWins: t.wins || 0 }, playStreak: playStreak(u.id),
+    // Snapchat-style 🔥 streaks: all of yours on your own profile, or the one you share with this person.
+    streaks: mine ? social.streaksOf(u.id).map((s) => ({ ...s, user: { ...s.user, photo: photoOf(s.user.id) } })) : undefined,
+    streakWithMe: mine ? undefined : social.streakWith(req.user.id, u.id),
     followers: db.prepare('SELECT COUNT(*) AS n FROM follows WHERE followee=?').get(u.id).n,
     following: db.prepare('SELECT COUNT(*) AS n FROM follows WHERE follower=?').get(u.id).n,
     isFollowing: !!db.prepare('SELECT 1 FROM follows WHERE follower=? AND followee=?').get(req.user.id, u.id),

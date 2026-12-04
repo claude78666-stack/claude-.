@@ -1276,3 +1276,108 @@ body.reels-mode .view { padding-top: 10px; padding-bottom: 10px; }
   /* Messages live in the top bar now; the chat tab only shows where game/room chat matters. */
   body:is([data-route="home"], [data-route="feed"], [data-route="reels"], [data-route="me"], [data-route="u"], [data-route="matches"], [data-route="discover"]) .chat-fab { display: none; }
 }
+
+/* ---------- Profile v3: Instagram layout, notes, 🔥 streaks, game history ---------- */
+.ig-profile { max-width: 760px; margin: 0 auto; }
+.pf-bar { display: flex; align-items: center; gap: 10px; padding: 4px 0 14px; }
+.pf-handle { flex: 1; font-size: 20px; font-weight: 800; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-bar-btn { width: 40px; height: 40px; border: 0; background: none; color: var(--text); display: grid; place-items: center; cursor: pointer; border-radius: 12px; flex: none; }
+.pf-bar-btn:hover { background: var(--card); }
+.pf-bar-btn svg, .pf-tabs svg, .pf-actions .btn.icon svg, .pf-empty-ic svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.pf-tabs svg circle { fill: currentColor; }
+.pf-bar-btn svg circle { fill: currentColor; stroke: none; }
+.pf-head { display: flex; align-items: center; gap: 22px; padding-top: 26px; }
+.pf-avwrap { position: relative; flex: none; }
+.pf-note { position: absolute; left: 50%; bottom: calc(100% - 22px); transform: translateX(-50%); z-index: 2; max-width: 150px; width: max-content; padding: 8px 12px; border-radius: 16px; border: 0;
+  background: #2a2c38; color: var(--text); font: inherit; font-size: 13px; line-height: 1.3; text-align: center; box-shadow: 0 6px 18px rgba(0,0,0,.35); cursor: pointer; overflow-wrap: anywhere; }
+.pf-note::after { content: ""; position: absolute; left: 34%; bottom: -9px; width: 12px; height: 12px; border-radius: 50%; background: #2a2c38; }
+.pf-note.empty { color: var(--muted); }
+div.pf-note, .pf-note:not([data-note]) { cursor: default; }
+.pf-add-story { position: absolute; right: 4px; bottom: 4px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--pink); color: #fff; font-weight: 900; box-shadow: 0 0 0 3px var(--bg); pointer-events: none; }
+.pf-name { font-weight: 800; font-size: 17px; margin-bottom: 6px; }
+.pf-stats { display: flex; gap: 0; margin: 0; font-size: 14px; }
+.pf-stats span { flex: 1; text-align: left; color: var(--text); }
+.pf-stats b { display: block; font-size: 19px; }
+.pf-bio { margin: 12px 0 0; }
+.pf-streaks { margin-top: 14px; }
+.pf-streaks.inline { display: flex; gap: 8px; flex-wrap: wrap; }
+.pf-streaks-head { display: flex; align-items: center; gap: 10px; justify-content: space-between; flex-wrap: wrap; }
+.pf-pill { display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-size: 13px; color: var(--text); text-decoration: none; }
+.pf-pill.fire { background: linear-gradient(90deg, rgba(255,106,77,.18), rgba(255,180,61,.18)); border-color: rgba(255,140,60,.45); }
+.pf-pill.risk { border-color: var(--lose); }
+.pf-streak-row { display: flex; gap: 14px; overflow-x: auto; padding: 10px 2px 4px; scrollbar-width: none; }
+.pf-streak { flex: none; width: 74px; display: flex; flex-direction: column; align-items: center; gap: 3px; background: none; border: 0; color: var(--text); cursor: pointer; font: inherit; }
+.pf-streak-av { position: relative; }
+.pf-streak-av .pf-av { width: 60px; height: 60px; font-size: 32px; box-shadow: 0 0 0 2px #ff8a3d; }
+.pf-streak.risk .pf-streak-av .pf-av { box-shadow: 0 0 0 2px var(--lose); }
+.pf-streak-av i { position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); font-style: normal; font-size: 11px; font-weight: 800; padding: 1px 6px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); white-space: nowrap; }
+.pf-streak small { margin-top: 6px; font-size: 12px; max-width: 74px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-streak em { font-style: normal; font-size: 10px; color: var(--muted); }
+.pf-streak-tip { font-size: 13px; margin: 8px 0 0; }
+.pf-actions { margin: 16px 0 14px; }
+.pf-actions .btn { min-height: 40px; background: var(--card2); border-color: transparent; font-weight: 700; }
+.pf-actions .btn.primary { background: linear-gradient(90deg, var(--pink), var(--coral)); }
+.pf-actions .btn.icon { display: grid; place-items: center; padding: 0; }
+.pf-actions .btn.icon svg { width: 22px; height: 22px; }
+.pf-complete { margin: 4px 0 18px; }
+.pf-complete > b { font-size: 17px; }
+.pf-complete .ok { color: var(--sky); }
+.pf-cards { display: flex; gap: 10px; overflow-x: auto; padding: 12px 0 4px; scrollbar-width: none; }
+.pf-card { flex: 0 0 168px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 18px 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.pf-card-ic { width: 58px; height: 58px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; font-size: 24px; }
+.pf-card.done .pf-card-ic { border-color: var(--win); color: var(--win); font-weight: 900; }
+.pf-card small { color: var(--muted); font-size: 12px; flex: 1; }
+.pf-card .btn { width: 100%; justify-content: center; }
+.pf-tabs { margin-top: 2px; }
+.pf-tabs button { padding: 10px; display: grid; place-items: center; border-top: 0; border-bottom: 2px solid transparent; margin-top: 0; }
+.pf-tabs button.sel { border-bottom-color: var(--text); }
+.pf-tabs svg { width: 25px; height: 25px; }
+.ig-profile > .pf-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 54px 20px; color: var(--text); }
+.pf-empty h2 { margin: 6px 0 0; font-size: 26px; }
+.pf-empty p { color: var(--muted); margin: 4px 0 14px; max-width: 320px; }
+.pf-empty .btn.primary { padding: 12px 28px; }
+.pf-empty-ic { width: 76px; height: 76px; border-radius: 50%; border: 2px solid var(--text); display: grid; place-items: center; }
+.pf-empty-ic svg { width: 38px; height: 38px; }
+.pf-hist { padding: 16px 0 30px; }
+.pf-hist h3 { margin: 22px 0 10px; font-size: 15px; }
+.pf-hist .pf-empty { grid-column: auto; padding: 24px 0; text-align: center; }
+.pf-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.pf-tiles.three { grid-template-columns: repeat(3, 1fr); }
+.pf-tiles div { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 8px; text-align: center; }
+.pf-tiles b { display: block; font-size: 19px; }
+.pf-tiles small { color: var(--muted); font-size: 11px; }
+.pf-fav { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.pf-fav-g { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto auto; column-gap: 8px; padding: 10px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; color: var(--text); text-decoration: none; }
+.pf-fav-g span { grid-row: 1 / 4; font-size: 26px; align-self: center; }
+.pf-fav-g small { color: var(--muted); font-size: 11px; }
+.pf-fav-g em { font-style: normal; font-weight: 800; font-size: 13px; }
+.pf-list { display: flex; flex-direction: column; }
+.pf-row { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-bottom: 1px solid var(--line); color: var(--text); text-decoration: none; }
+.pf-row-ic { width: 42px; height: 42px; border-radius: 12px; background: var(--card); display: grid; place-items: center; font-size: 22px; flex: none; }
+.pf-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pf-row-main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-row-main small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-row-end { font-weight: 800; white-space: nowrap; text-align: right; }
+.pf-row-end small { font-weight: 600; color: var(--muted); }
+.pf-row-end.win small { color: var(--win); }
+.pf-cup-actions { display: flex; gap: 8px; margin: 14px 0 6px; }
+.pf-cup-actions .btn { flex: 1; justify-content: center; }
+@media (max-width: 760px) {
+  /* Like Instagram: the profile has its own top row (＋ · name · ☰), so the app bar hides here. */
+  body:is([data-route="me"], [data-route="u"]) .topbar { display: none; }
+  body:is([data-route="me"], [data-route="u"]) .layout { top: 0; }
+  .ig-profile .pf-bar { padding: 10px 6px 4px; position: sticky; top: 0; z-index: 5; background: var(--bg); }
+  .pf-head { gap: 18px; padding-top: 30px; }
+  .pf-head, .pf-bio, .pf-streaks, .pf-actions, .pf-complete, .pf-hist { padding-left: 14px; padding-right: 14px; }
+  .pf-complete .pf-cards { margin-right: -14px; }
+  .pf-tiles { grid-template-columns: repeat(2, 1fr); }
+  .pf-tiles.three { grid-template-columns: repeat(3, 1fr); }
+}
+/* profile v3 polish */
+.ig-profile .pf-bar { background: transparent; position: static; }
+.pf-head { padding-top: 46px; }
+.pf-note { left: -6px; transform: none; bottom: calc(100% - 16px); max-width: 128px; padding: 7px 11px; font-size: 12.5px; }
+.pf-note::after { left: 30px; }
+.pf-pill { display: inline-block; }
+@media (max-width: 760px) { .pf-head { padding-top: 50px; } .ig-profile .pf-bar { padding: 8px 4px 0; } }
+.pf-complete { margin: 22px 0 18px; }

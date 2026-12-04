@@ -175,11 +175,9 @@ async function feed() {
   if (!App.me) { view.innerHTML = needLogin(); return; }
   let scope = sessionStorage.getItem('feed_scope') || 'all';
   view.innerHTML = `<div class="ig-feed"><div id="stories-bar"></div>
-    <button class="ig-compose" data-new-post>${avHtml(App.me, 'sm')}<span class="muted">What's new, ${esc(App.me.username)}?</span><span class="ig-plus">＋</span></button>
     <div class="ig-tabs"><button class="${scope === 'all' ? 'sel' : ''}" data-s="all">For you</button><button class="${scope === 'following' ? 'sel' : ''}" data-s="following">Following</button><span id="new-posts"></span></div>
     <div id="posts" class="ig-posts"></div><div style="text-align:center;margin:16px"><button class="btn hidden" id="more">Load more</button></div></div>`;
   Stories.bar($('#stories-bar'));
-  $('[data-new-post]').onclick = () => Create.post();
   $$('[data-s]').forEach((b) => b.onclick = () => { sessionStorage.setItem('feed_scope', b.dataset.s); feed(); });
   let last = null;
   async function load(reset) {
@@ -490,46 +488,114 @@ async function leaderboard() {
 }
 
 // ---------- Profile ----------
+const PF_ICON = {
+  grid: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M9.2 3.5v17M14.8 3.5v17M3.5 9.2h17M3.5 14.8h17"/></svg>',
+  reels: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4.5"/><path d="M3 8.2h18M8.6 3l3 5.2M14.4 3l3 5.2M10.4 11.6v5.2l4.5-2.6z"/></svg>',
+  games: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 7h9a5 5 0 0 1 4.9 6l-.7 3.6a2.6 2.6 0 0 1-4.4 1.3L14.6 16H9.4l-1.7 1.9a2.6 2.6 0 0 1-4.4-1.3L2.6 13A5 5 0 0 1 7.5 7z"/><path d="M7.6 10.2v3.4M5.9 11.9h3.4"/><circle cx="15.6" cy="11" r=".6"/><circle cx="17.4" cy="12.9" r=".6"/></svg>',
+  cup: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 4h9v5.5a4.5 4.5 0 0 1-9 0z"/><path d="M7.5 6H4.2v1.3a3.3 3.3 0 0 0 3.5 3.3M16.5 6h3.3v1.3a3.3 3.3 0 0 1-3.5 3.3M12 14v3.5M8.5 20.5h7l-.8-3h-5.4z"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>',
+  menu: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6h17M3.5 12h17M3.5 18h17"/></svg>',
+  back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4.5 7.5 12l7.5 7.5"/></svg>',
+  more: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg>',
+  addPerson: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="8" r="4"/><path d="M2.8 20.5a7.2 7.2 0 0 1 14.4 0M19 7.5v6M16 10.5h6"/></svg>',
+};
+const medal = (r) => ({ 1: '🥇', 2: '🥈', 3: '🥉' }[r] || (r ? '#' + r : ''));
+const unitName = (u) => (u === 'token' ? '$' + App.cfg.tokenSymbol : 'chips');
+
+// ---------- Profile (laid out like Instagram, with 🔥 streaks and game history) ----------
 async function profile(id) {
   if (!App.me) { view.innerHTML = needLogin(); return; }
   const u = await api('/users/' + id);
   const mine = u.id === App.me.id;
   const tab = sessionStorage.getItem('pf_tab') || 'posts';
-  const streak = !mine && Streaks.map.get(u.id)?.count ? Streaks.map.get(u.id) : null;
   const story = (Stories.people || []).find((p) => p.user.id === u.id);
   const reels = u.posts.filter((p) => p.video);
-  const shown = tab === 'reels' ? reels : u.posts;
   const tile = (p) => `<button class="pg-tile" data-open-post="${p.id}">${p.video ? `<video src="${esc(p.video)}#t=0.5" muted playsinline preload="metadata"></video><span class="pg-badge">▶</span>`
     : p.image ? `<img src="${esc(p.image)}" loading="lazy" alt="">` : `<span class="pg-text ${p.kind === 'win' ? 'win' : ''}">${esc(p.text.slice(0, 90))}</span>`}
     <span class="pg-hover">♥ ${fmt(p.likes)} · 💬 ${fmt(p.comments)}</span></button>`;
+  const empty = (icon, title, text, btn) => `<div class="pf-empty"><div class="pf-empty-ic">${icon}</div><h2>${title}</h2><p>${text}</p>${btn || ''}</div>`;
+
+  // 🔥 streaks: your play streak, plus Snapchat-style streaks with friends.
+  const ps = u.playStreak;
+  const playPill = ps.days ? `<span class="pf-pill fire ${!ps.playedToday && mine ? 'risk' : ''}">🔥 <b>${ps.days}</b>-day play streak${!ps.playedToday && mine ? ' · play today to keep it' : ''}</span>`
+    : mine ? '<a class="pf-pill" href="#/games">🎮 Play today to start a 🔥 streak</a>' : '';
+  let streakHtml = '';
+  if (mine) {
+    const list = (u.streaks || []).filter((s) => s.count > 0).sort((x, y) => y.atRisk - x.atRisk || y.count - x.count);
+    streakHtml = `<div class="pf-streaks"><div class="pf-streaks-head"><b>🔥 Streaks</b>${playPill}</div>
+      ${list.length ? `<div class="pf-streak-row">${list.map((s) => `<button class="pf-streak ${s.atRisk ? 'risk' : ''}" data-streak="${s.user.id}">
+          <span class="pf-streak-av">${avHtml(s.user, 'md')}<i>🔥${s.count}${s.atRisk ? '⏳' : ''}</i></span><small>${esc(s.user.username)}</small>
+          <em>${s.doneToday ? '✓ today' : s.youSentToday ? 'their turn' : 'your turn'}</em></button>`).join('')}</div>`
+        : '<p class="muted pf-streak-tip">Message a friend every day, both of you, and a 🔥 streak starts. Miss a day and it resets.</p>'}</div>`;
+  } else {
+    const st = u.streakWithMe;
+    const withMe = st && st.count ? `<span class="pf-pill fire ${st.atRisk ? 'risk' : ''}">🔥 <b>${st.count}</b>-day streak with you${st.atRisk ? ' ⏳ ends tonight' : st.doneToday ? ' ✓' : ''}</span>` : '';
+    streakHtml = withMe || playPill ? `<div class="pf-streaks inline">${withMe}${playPill}</div>` : '';
+  }
+
+  // "Complete your profile" cards, like Instagram's.
+  const steps = [
+    { done: !!u.photo, icon: '📷', title: 'Add profile picture', text: 'Pick a photo so friends know it’s you.', btn: 'Add picture', go: () => editProfileModal() },
+    { done: !!u.bio, icon: '💬', title: 'Add bio', text: 'Tell people what you like to play.', btn: 'Add bio', go: () => editProfileModal() },
+    { done: u.following > 0, icon: '👥', title: 'Follow people', text: 'Follow friends to fill your feed.', btn: 'Find people', go: () => Create.people() },
+    { done: u.stats.plays > 0 || u.stats.tournaments > 0, icon: '🎮', title: 'Play a game', text: 'Win chips and start your 🔥 play streak.', btn: 'Play now', go: () => { location.hash = '#/games'; } },
+  ];
+  const doneN = steps.filter((x) => x.done).length;
+  const complete = mine && doneN < steps.length ? `<div class="pf-complete"><b>Complete your profile</b><div class="muted"><b class="ok">${doneN} of ${steps.length}</b> complete</div>
+    <div class="pf-cards">${steps.map((x, i) => `<div class="pf-card ${x.done ? 'done' : ''}"><span class="pf-card-ic">${x.done ? '✓' : x.icon}</span><b>${x.title}</b><small>${x.text}</small>
+      <button class="btn small ${x.done ? '' : 'primary'}" data-step="${i}" ${x.done ? 'disabled' : ''}>${x.done ? 'Done' : x.btn}</button></div>`).join('')}</div></div>` : '';
+
+  const body = tab === 'reels' ? (reels.length ? `<div class="pf-grid">${reels.map(tile).join('')}</div>` : empty(PF_ICON.reels, mine ? 'Share your first reel' : 'No reels yet', mine ? 'Short videos up to 60 seconds.' : '', mine ? '<button class="btn primary" data-new-reel>Create</button>' : ''))
+    : tab === 'games' || tab === 'cups' ? '<div id="pf-hist" class="pf-hist"><div class="muted" style="text-align:center;padding:30px">Loading…</div></div>'
+    : u.posts.length ? `<div class="pf-grid">${u.posts.map(tile).join('')}</div>` : empty(PF_ICON.grid, mine ? 'Create your first post' : 'No posts yet', mine ? 'Give this space some love.' : '', mine ? '<button class="btn primary" data-create>Create</button>' : '');
+
+  const noteTxt = u.note || (mine ? 'Your thoughts go here…' : '');
   view.innerHTML = `<div class="ig-profile">
+    <div class="pf-bar">${mine
+      ? `<button class="pf-bar-btn" data-create aria-label="Create">${PF_ICON.plus}</button><b class="pf-handle">${esc(u.username)}${u.holder ? ' <span class="badge holder">holder</span>' : ''}</b><button class="pf-bar-btn" id="pf-menu" aria-label="Menu">${PF_ICON.menu}</button>`
+      : `<button class="pf-bar-btn" id="pf-back" aria-label="Back">${PF_ICON.back}</button><b class="pf-handle">${esc(u.username)}${u.holder ? ' <span class="badge holder">holder</span>' : ''}</b><button class="pf-bar-btn" id="pf-more" aria-label="More">${PF_ICON.more}</button>`}</div>
     <div class="pf-head">
-      <button class="pf-ring ${story ? (story.unseen ? 'unseen' : 'seen') : ''}" data-pf-story>${avHtml(u, 'xl')}</button>
+      <div class="pf-avwrap">
+        ${noteTxt ? `<button class="pf-note ${u.note ? '' : 'empty'}" ${mine ? 'data-note' : ''}>${esc(noteTxt)}</button>` : ''}
+        <button class="pf-ring ${story ? (story.unseen ? 'unseen' : 'seen') : ''}" data-pf-story>${avHtml(u, 'xl')}</button>
+        ${mine && !story ? '<span class="pf-add-story" aria-hidden="true">＋</span>' : ''}
+      </div>
       <div class="pf-main">
-        <div class="pf-name"><h1>${esc(u.username)}</h1>${u.holder ? '<span class="badge holder">holder</span>' : ''}${streak ? `<span class="streak ${streak.atRisk ? 'risk' : ''}">🔥${streak.count}</span>` : ''}</div>
-        <div class="pf-stats"><span><b>${fmt(u.posts.length)}</b> posts</span><span><b>${fmt(u.followers)}</b> followers</span><span><b>${fmt(u.following)}</b> following</span></div>
+        <div class="pf-name">${esc(u.username)}</div>
+        <div class="pf-stats"><span><b>${fmt(u.posts.length)}</b>posts</span><span><b>${fmt(u.followers)}</b>followers</span><span><b>${fmt(u.following)}</b>following</span></div>
       </div>
     </div>
-    <div class="pf-bio">${u.bio ? esc(u.bio) : mine ? '<span class="muted">Add a bio so people know you</span>' : ''}</div>
-    <div class="pf-game-stats"><span>🎮 <b>${fmt(u.stats.plays)}</b> games</span><span>🏆 <b>${fmt(u.stats.tournamentWins)}</b> cup wins</span><span>💥 best win <b>${fmt(u.stats.bestWin)}</b></span></div>
+    ${u.bio ? `<div class="pf-bio">${esc(u.bio)}</div>` : ''}
+    ${streakHtml}
     <div class="pf-actions">${mine
-      ? `<button class="btn" id="edit">Edit profile</button><button class="btn" id="share">Share profile</button><button class="btn icon" id="pf-menu" aria-label="Menu">☰</button>`
-      : `<button class="btn ${u.isFollowing ? '' : 'primary'}" id="follow">${u.isFollowing ? 'Following ✓' : 'Follow'}</button><button class="btn" id="dm">Message</button><button class="btn" id="call">📹 Call</button><button class="btn icon" id="pf-more" aria-label="More">⋯</button>`}</div>
-    <div class="pf-tabs"><button class="${tab === 'posts' ? 'sel' : ''}" data-pf="posts" aria-label="Posts">▦ Posts</button><button class="${tab === 'reels' ? 'sel' : ''}" data-pf="reels" aria-label="Reels">▶ Reels</button></div>
-    <div class="pf-grid">${shown.map(tile).join('') || `<div class="pf-empty"><div style="font-size:40px">${tab === 'reels' ? '🎬' : '📷'}</div><b>${mine ? (tab === 'reels' ? 'Share your first reel' : 'Share your first post') : 'No posts yet'}</b>${mine ? '<button class="btn primary small" data-create>＋ Create</button>' : ''}</div>`}</div>
+      ? `<button class="btn" id="edit">Edit profile</button><button class="btn" id="share">Share profile</button><button class="btn icon" id="pf-people" aria-label="Add people">${PF_ICON.addPerson}</button>`
+      : `<button class="btn ${u.isFollowing ? '' : 'primary'}" id="follow">${u.isFollowing ? 'Following' : 'Follow'}</button><button class="btn" id="dm">Message</button><button class="btn icon" id="call" aria-label="Video call">📹</button>`}</div>
+    <div class="pf-tabs" role="tablist">${[['posts', 'grid', 'Posts'], ['reels', 'reels', 'Reels'], ['games', 'games', 'Games'], ['cups', 'cup', 'Tournaments']]
+      .map(([k, ic, label]) => `<button class="${tab === k ? 'sel' : ''}" data-pf="${k}" role="tab" aria-label="${label}" title="${label}">${PF_ICON[ic]}</button>`).join('')}</div>
+    ${body}
+    ${complete}
   </div>`;
+
   $$('[data-pf]').forEach((b) => b.onclick = () => { sessionStorage.setItem('pf_tab', b.dataset.pf); profile(id); });
   $$('[data-open-post]').forEach((b) => b.onclick = () => openPost(u.posts.find((p) => p.id === Number(b.dataset.openPost))));
+  $$('[data-new-reel]').forEach((b) => b.onclick = () => Create.reel());
   $('[data-pf-story]').onclick = () => { if (story) Stories.view([story], 0, () => profile(id)); else if (mine) Stories.pick(); };
+  $$('[data-step]').forEach((b) => b.onclick = () => steps[Number(b.dataset.step)].go());
+  $$('[data-streak]').forEach((b) => b.onclick = () => openDM((u.streaks || []).find((s) => s.user.id === Number(b.dataset.streak)).user));
+  if (tab === 'games' || tab === 'cups') profileHistory(u, tab, mine);
   if (mine) {
+    $('[data-note]') && ($('[data-note]').onclick = () => noteModal(u.note, () => profile(id)));
     $('#edit').onclick = () => editProfileModal();
+    $('#pf-people').onclick = () => Create.people();
     $('#share').onclick = async () => { const url = `${location.origin}/#/u/${u.id}`; try { if (navigator.share) await navigator.share({ title: u.username, url }); else { await navigator.clipboard.writeText(url); toast('Profile link copied', 'ok'); } } catch {} };
     $('#pf-menu').onclick = () => menuSheet([
-      ['💸', 'My rewards', () => { location.hash = '#/rewards'; }], ['🏆', 'Tournaments', () => { location.hash = '#/tournaments'; }],
+      ['✏️', 'Edit profile', () => editProfileModal()], ['💭', u.note ? 'Change note' : 'Add a note', () => noteModal(u.note, () => profile(id))],
+      ['🏆', 'Tournaments', () => { location.hash = '#/tournaments'; }], ['💸', 'My rewards', () => { location.hash = '#/rewards'; }],
       ['💘', 'Discover profile', () => { location.hash = '#/discover/edit'; }], ['📊', 'Leaderboard', () => { location.hash = '#/leaderboard'; }],
       ...(App.me.admin ? [['🛠️', 'Admin', () => { location.hash = '#/admin'; }]] : []), ['📜', 'Rules & terms', () => { location.hash = '#/terms'; }],
       ['↩️', 'Log out', () => logout(), 'danger']]);
   } else {
+    $('#pf-back').onclick = () => (history.length > 1 ? history.back() : (location.hash = '#/'));
     $('#follow').onclick = guard(async () => { await api(`/users/${u.id}/follow`, { method: 'POST' }); profile(id); });
     $('#dm').onclick = () => openDM(u);
     $('#call').onclick = () => { const [x, y] = [App.me.id, u.id].sort((m, n) => m - n); Chat.open(`dm:${x}-${y}`, '💬 ' + u.username); startCall(`dm:${x}-${y}`); };
@@ -538,6 +604,49 @@ async function profile(id) {
       ['🚫', 'Block', guard(async () => { if (!confirm(`Block ${u.username}? You won't see or message each other.`)) return; await api('/block/' + u.id, { method: 'POST' }); toast('Blocked', 'ok'); location.hash = '#/'; }), 'danger'],
       ['🔗', 'Copy profile link', () => { navigator.clipboard?.writeText(`${location.origin}/#/u/${u.id}`); toast('Copied', 'ok'); }]]);
   }
+}
+
+// The Games and Tournaments tabs: stats, per-game totals and the full history.
+async function profileHistory(u, tab, mine) {
+  const box = $('#pf-hist');
+  const h = await api(`/users/${u.id}/games`);
+  if (!box.isConnected) return;
+  const when = (t) => new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' · ' + new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  if (tab === 'games') {
+    const winRate = u.stats.plays ? Math.round((u.stats.wins / u.stats.plays) * 100) : 0;
+    box.innerHTML = `<div class="pf-tiles">
+        <div><b>${fmt(u.stats.plays)}</b><small>games played</small></div><div><b>${winRate}%</b><small>rounds won</small></div>
+        <div><b>${fmt(u.stats.bestWin)}</b><small>best win</small></div><div><b>🔥 ${h.streak.days}</b><small>day streak</small></div></div>
+      ${h.perGame.length ? `<h3>Favourite games</h3><div class="pf-fav">${h.perGame.map((g) => `<a class="pf-fav-g" href="#/game/${esc(g.game)}"><span>${GAME_ICONS[g.game] || '🎮'}</span><b>${esc(gameName(g.game))}</b>
+          <small>${fmt(g.plays)} played · ${fmt(g.wins)} won</small><em class="${g.net >= 0 ? 'win' : 'lose'}">${g.net >= 0 ? '+' : ''}${fmt(g.net)}</em></a>`).join('')}</div>` : ''}
+      <h3>History</h3>
+      ${h.recent.length ? `<div class="pf-list">${h.recent.map((r) => { const net = r.payout - r.bet; return `<a class="pf-row" href="#/game/${esc(r.game)}"><span class="pf-row-ic">${GAME_ICONS[r.game] || '🎮'}</span>
+          <span class="pf-row-main"><b>${esc(gameName(r.game))}</b><small>${when(r.at)} · bet ${fmt(r.bet)}</small></span>
+          <span class="pf-row-end ${net > 0 ? 'win' : net < 0 ? 'lose' : ''}">${net > 0 ? '+' : ''}${fmt(net)}</span></a>`; }).join('')}</div>`
+        : `<div class="pf-empty">${mine ? '<p>No games yet. Your rounds show up here.</p><a class="btn primary" href="#/games">Play a game</a>' : '<p>No games yet.</p>'}</div>`}`;
+  } else {
+    const won = h.tournaments.filter((t) => t.rank === 1).length, podium = h.tournaments.filter((t) => t.rank && t.rank <= 3).length;
+    const state = (t) => (t.status === 'open' ? 'Waiting for players' : t.status === 'live' ? 'Playing now' : t.rank ? `${medal(t.rank)} of ${t.players}` : 'Finished');
+    box.innerHTML = `<div class="pf-tiles three"><div><b>${fmt(h.tournaments.length)}</b><small>joined</small></div><div><b>🏆 ${fmt(won)}</b><small>won</small></div><div><b>${fmt(podium)}</b><small>top 3</small></div></div>
+      ${mine ? '<div class="pf-cup-actions"><button class="btn primary" id="pf-make-t">＋ Create</button><a class="btn" href="#/tournaments">Find tournaments</a></div>' : ''}
+      ${h.tournaments.length ? `<div class="pf-list">${h.tournaments.map((t) => `<${t.open ? 'a href="#/tournaments"' : 'div'} class="pf-row"><span class="pf-row-ic">${t.rank === 1 ? '🏆' : GAME_ICONS[t.game] || '🎮'}</span>
+          <span class="pf-row-main"><b>${esc(t.title || gameName(t.game) + ' cup')}</b><small>${esc(gameName(t.game))} · ${t.players} players${t.hosted ? ' · made by ' + (mine ? 'you' : esc(u.username)) : ''} · ${when(t.at)}</small></span>
+          <span class="pf-row-end ${t.prize > 0 ? 'win' : ''}">${t.prize > 0 ? `+${fmt(t.prize)} <small>${unitName(t.unit)}</small>` : `<small>${state(t)}</small>`}</span></${t.open ? 'a' : 'div'}>`).join('')}</div>`
+        : `<div class="pf-empty"><p>${mine ? 'No tournaments yet. Make one and invite friends: everyone pays the same entry, the biggest stack wins.' : 'No tournaments yet.'}</p></div>`}`;
+    $('#pf-make-t', box) && ($('#pf-make-t', box).onclick = guard(() => Cups.create()));
+  }
+}
+
+// Notes: a short line above your picture for 24 hours.
+function noteModal(current, done) {
+  modal(`<h2>💭 Your note</h2><p class="muted" style="margin-top:-6px">Shows above your profile picture for 24 hours.</p>
+    <input id="note-in" maxlength="60" placeholder="What's on your mind?" value="${esc(current || '')}" style="width:100%">
+    <div class="row" style="margin-top:12px;justify-content:flex-end">${current ? '<button class="btn ghost" id="note-del">Delete note</button>' : ''}<button class="btn primary" id="note-save">Share</button></div>`, (el) => {
+    const save = guard(async (note) => { await api('/me', { method: 'PATCH', body: { note } }); closeModal(); toast(note ? 'Note shared' : 'Note deleted', 'ok'); done(); });
+    $('#note-save', el).onclick = () => save($('#note-in', el).value.trim());
+    $('#note-del', el) && ($('#note-del', el).onclick = () => save(''));
+    $('#note-in', el).focus();
+  });
 }
 // A bottom sheet with a list of actions: [[icon, label, fn, cls], …]
 function menuSheet(items) {
