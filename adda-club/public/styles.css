@@ -1103,3 +1103,8 @@ body .layout .view > .ig-feed, body .view > .ig-feed { max-width: 540px; margin-
 .np-me { align-items: flex-start; gap: 10px; }
 .np-me textarea { flex: 1; min-height: 70px; }
 @media (max-width: 760px) { body .layout .view > .ig-feed, body .view > .ig-feed { margin-left: -14px; margin-right: -14px; max-width: none; } .ig-feed > *:not(.ig-posts):not(#stories-bar) { margin-left: 14px; margin-right: 14px; width: auto; } .ig-post { padding-left: 0; padding-right: 0; } .ig-post > *:not(.ig-media) { padding-left: 12px; padding-right: 12px; } .ig-media { border-radius: 0; } }
+
+/* ---------- video calls in chats and games ---------- */
+.dock-head .call-btn { margin-left: auto; font-size: 17px; }
+.dock-head .call-btn + .dock-toggle { margin-left: 4px; }
+.chat-log .join-call { display: inline-flex; margin-top: 6px; }

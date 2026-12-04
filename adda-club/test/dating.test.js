@@ -9,7 +9,7 @@ let n = 0;
 function person(name, profile = {}) {
   db.prepare('INSERT INTO users (wallet, username, created_at) VALUES (?,?,?)').run('W' + (++n) + name, name, Date.now());
   const u = db.prepare('SELECT * FROM users WHERE username=?').get(name);
-  if (profile !== null) dating.saveProfile(u, { birthDate: '1998-05-10', lookingFor: 'friends', ...profile }, ['teenpatti', 'crash']);
+  if (profile !== null) dating.saveProfile(u, { birthDate: '1998-05-10', lookingFor: 'friends', gender: 'woman', ...profile }, ['teenpatti', 'crash']);
   return u;
 }
 const ids = (userId, mode) => dating.deck(userId, mode).cards.map((c) => c.username);
@@ -17,9 +17,9 @@ const yearsAgo = (y) => { const d = new Date(); d.setFullYear(d.getFullYear() - 
 
 test('under-18s cannot create a profile', () => {
   const kid = person('kid', null);
-  assert.throws(() => dating.saveProfile(kid, { birthDate: yearsAgo(17) }), /18\+/);
-  assert.doesNotThrow(() => dating.saveProfile(kid, { birthDate: yearsAgo(18) }));
-  assert.throws(() => dating.saveProfile(kid, { birthDate: yearsAgo(30) }), /support/); // birth date is locked once set
+  assert.throws(() => dating.saveProfile(kid, { birthDate: yearsAgo(17), gender: 'man' }), /18\+/);
+  assert.doesNotThrow(() => dating.saveProfile(kid, { birthDate: yearsAgo(18), gender: 'man' }));
+  assert.throws(() => dating.saveProfile(kid, { birthDate: yearsAgo(30), gender: 'man' }), /support/); // birth date is locked once set
 });
 
 test('mutual like makes a match, a pass never does', () => {

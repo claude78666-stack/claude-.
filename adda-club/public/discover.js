@@ -2,7 +2,8 @@
 const D = { mode: localStorage.getItem('pm_mode') || 'friends', cards: [], profile: null };
 const photoUrl = (k) => `/api/photos/${encodeURIComponent(k)}`;
 const MODE_LABEL = { friends: '🎮 Playmates', dating: '💘 Dating' };
-const GENDER_LABEL = { woman: 'Woman', man: 'Man', nonbinary: 'Non-binary', other: 'Other' };
+const GENDER_LABEL = { woman: 'Female', man: 'Male' };
+const SHOW_ME_LABEL = { women: 'Female', men: 'Male', everyone: 'Both' };
 const gameName = (id) => (App.gameMeta.games.find((g) => g.id === id) || { name: { g2048: '2048', math: 'Math Sprint' }[id] || id }).name;
 const hueOf = (id) => [['#ff3d8b', '#8b5cf6'], ['#ff6a4d', '#ffb43d'], ['#8b5cf6', '#38bdf8'], ['#22c55e', '#38bdf8'], ['#ec4899', '#f59e0b']][id % 5];
 
@@ -165,7 +166,7 @@ function matchOverlay(m) {
       <p>You and <b>${esc(u.username)}</b> liked each other${m.mode === 'dating' ? ' 💘' : '. Time to play together 🎮'}</p>
       <div class="match-pics"><div class="mp">${pic(me, D.profile?.photos)}</div><img class="mp-heart" src="/logo.svg" alt=""><div class="mp">${pic(u, u.photos)}</div></div>
       <div class="stack" style="max-width:320px;margin:0 auto">
-        <button class="btn primary big" data-m="play">🎮 Play together (video room)</button>
+        <button class="btn primary big" data-m="play">📹 Video call and play</button>
         <button class="btn big" data-m="chat">💬 Say hi</button>
         <button class="btn ghost" data-m="close">Keep swiping</button>
       </div>
@@ -181,7 +182,7 @@ function inviteToPlay(u) {
   const send = (code) => {
     openDM(u);
     const [a, b] = [App.me.id, u.id].sort((x, y) => x - y);
-    App.socket.emit('chat:send', { room: `dm:${a}-${b}`, text: `🎮 Join my video room and let's play: ${location.origin}/#/rooms/${code}` }, () => {});
+    App.socket.emit('chat:send', { room: `dm:${a}-${b}`, text: `📹 Video call: join me and let's play ${location.origin}/#/rooms/${code}` }, () => {});
     toast('Room created. Invite sent ✓', 'ok');
   };
   if (Party.code) send(Party.code); else Party.create(send);
@@ -207,7 +208,7 @@ async function matchesPage() {
         <div class="nm-pic small ${m.mode}">${avatar(m.user)}</div>
         <div class="conv-body" data-open="${m.user.id}"><b>${esc(m.user.username)}</b>${Streaks.badge(m.user.id)} <span class="muted" style="font-size:12px">${m.mode === 'dating' ? '💘' : '🎮'} ${ago(m.last.createdAt)}</span>
           <div class="muted conv-last">${m.last.mine ? 'You: ' : ''}${esc(m.last.text)}</div></div>
-        <div class="row conv-actions"><button class="btn small" data-play="${m.user.id}" title="Video room">🎮</button><button class="btn small ghost" data-more="${m.user.id}" title="More">⋯</button></div>
+        <div class="row conv-actions"><button class="btn small" data-play="${m.user.id}" title="Video call">📹</button><button class="btn small ghost" data-more="${m.user.id}" title="More">⋯</button></div>
       </div>`).join('') || '<p class="muted" style="padding:12px">Say hi to a match and your chats will show up here.</p>'}</div>
     <p class="note" style="margin-top:18px">Stay safe: keep chats on ${esc(App.cfg.appName)} until you trust someone, meet in public, and <b>never send money, tokens or wallet keys to a match</b>. Report anyone who asks.</p>
   </div>`;
@@ -238,14 +239,14 @@ function profileEditor() {
     <div class="hero small-hero"><span class="eyebrow">❤️ Discover</span><h1>${p.exists ? 'Your Discover profile' : 'Find your playmate'}</h1>
       <p>Swipe to meet people who love the same games, or find a date. Match, jump on video and play together.</p></div>
     <div class="card stack">
-      <h3>Photos</h3><p class="muted" style="margin-top:-8px">Add up to 6. The first one is your main photo. Tap a photo to make it main.</p>
+      <h3>Profile picture</h3><p class="muted" style="margin-top:-8px">One clear photo of you. Uploading a new one replaces it.</p>
       <div class="photo-grid" id="pg"></div>
       <input type="file" id="pf" accept="image/*" class="hidden">
     </div>
     <div class="card stack">
       <h3>About you</h3>
       <div class="row"><div style="flex:1;min-width:160px"><label>Birth date (18+, can't be changed later)</label><input type="date" id="bd" max="${max}" value="${esc(p.birthDate || '')}" ${p.exists ? 'disabled' : ''} style="width:100%"></div>
-        <div style="flex:1;min-width:160px"><label>I am</label><select id="gd" style="width:100%">${o.genders.map((g) => `<option value="${g}" ${p.gender === g ? 'selected' : ''}>${GENDER_LABEL[g]}</option>`).join('')}</select></div>
+        <div style="flex:1;min-width:160px"><label>I am</label><select id="gd" style="width:100%">${o.genders.includes(p.gender) ? '' : '<option value="" selected disabled>Choose…</option>'}${o.genders.map((g) => `<option value="${g}" ${p.gender === g ? 'selected' : ''}>${GENDER_LABEL[g]}</option>`).join('')}</select></div>
         <div style="flex:1;min-width:160px"><label>City (optional)</label><input id="ct" maxlength="40" value="${esc(p.city || '')}" placeholder="Austin, TX" style="width:100%"></div></div>
       <div><label>Your line (shown on your card)</label><input id="pr" maxlength="140" value="${esc(p.prompt || '')}" placeholder="My perfect game night is…" style="width:100%"></div>
       <div><label>Bio</label><textarea id="ab" maxlength="300" placeholder="A little about you">${esc(p.about || '')}</textarea></div>
@@ -255,7 +256,7 @@ function profileEditor() {
       <div class="seg big" id="lf">${[['friends', '🎮 Playmates', 'Friends to play with'], ['dating', '💘 Dating', 'Someone special'], ['both', '✨ Both', 'Open to both']].map(([v, t, s]) =>
         `<button data-v="${v}" class="${(p.lookingFor || 'friends') === v ? 'on' : ''}"><b>${t}</b><small>${s}</small></button>`).join('')}</div>
       <div id="dating-prefs" class="row">
-        <div style="flex:1;min-width:160px"><label>Show me (dating)</label><select id="sm" style="width:100%">${o.showMe.map((g) => `<option value="${g}" ${p.showMe === g ? 'selected' : ''}>${g[0].toUpperCase() + g.slice(1)}</option>`).join('')}</select></div>
+        <div style="flex:1;min-width:160px"><label>Show me (dating)</label><select id="sm" style="width:100%">${o.showMe.map((g) => `<option value="${g}" ${p.showMe === g ? 'selected' : ''}>${SHOW_ME_LABEL[g] || g}</option>`).join('')}</select></div>
         <div style="flex:1;min-width:160px"><label>Ages</label><div class="row" style="flex-wrap:nowrap"><input type="number" id="amin" min="18" max="99" value="${p.ageMin || 18}" style="width:80px"> to <input type="number" id="amax" min="18" max="99" value="${p.ageMax || 99}" style="width:80px"></div></div>
       </div>
     </div>
@@ -268,11 +269,10 @@ function profileEditor() {
     <p class="footer-note">Discover is 18+. Your birth date is never shown, only your age. Your wallet is never shown on your card.</p>
   </div>`;
   const renderPhotos = () => {
-    $('#pg').innerHTML = st.photos.map((k, i) => `<div class="ph" data-k="${k}"><img src="${photoUrl(k)}" alt="">${i === 0 ? '<span class="main-tag">Main</span>' : ''}<button class="ph-x" data-x="${k}" title="Remove">✕</button></div>`).join('')
-      + (st.photos.length < 6 ? '<button class="ph add" id="ph-add">＋<small>Add photo</small></button>' : '');
+    $('#pg').innerHTML = st.photos.map((k, i) => `<div class="ph" data-k="${k}"><img src="${photoUrl(k)}" alt=""><button class="ph-x" data-x="${k}" title="Remove">✕</button></div>`).join('')
+      + `<button class="ph add" id="ph-add">＋<small>${st.photos.length ? 'Change photo' : 'Add photo'}</small></button>`;
     $('#ph-add') && ($('#ph-add').onclick = () => $('#pf').click());
     $$('[data-x]').forEach((b) => b.onclick = guard(async (e) => { e.stopPropagation(); st.photos = (await api('/dating/photos/' + b.dataset.x, { method: 'DELETE' })).photos; renderPhotos(); }));
-    $$('.ph[data-k]').forEach((d) => d.onclick = guard(async () => { st.photos = (await api(`/dating/photos/${d.dataset.k}/main`, { method: 'POST' })).photos; renderPhotos(); }));
   };
   renderPhotos();
   $('#pf').onchange = guard(async () => {
@@ -291,7 +291,7 @@ function profileEditor() {
   toggler('#fg', st.favGames, 6); toggler('#it', st.interests, 8);
   $('#save').onclick = guard(async () => {
     D.profile = await api('/dating/profile', { method: 'PUT', body: {
-      birthDate: p.exists ? undefined : $('#bd').value, gender: $('#gd').value, city: $('#ct').value, prompt: $('#pr').value, about: $('#ab').value,
+      birthDate: p.exists ? undefined : $('#bd').value, gender: $('#gd').value || undefined, city: $('#ct').value, prompt: $('#pr').value, about: $('#ab').value,
       lookingFor, showMe: $('#sm').value, ageMin: $('#amin').value, ageMax: $('#amax').value,
       interests: [...st.interests], favGames: [...st.favGames], visible: $('#vis').checked } });
     toast(p.exists ? 'Saved ✓' : 'Welcome to Discover ❤️', 'ok');

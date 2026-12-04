@@ -240,8 +240,9 @@ const Chat = {
     log.innerHTML = !c ? '' : c.messages.map((m) => m.system ? `<div class="sys">${esc(m.text)}</div>` : `
       <div class="msg"><a class="av" href="#/u/${m.user.id}">${esc(m.user.avatar)}</a>
         <div class="body"><a class="name" href="#/u/${m.user.id}">${esc(m.user.username)}</a>${m.user.holder ? '<span class="badge holder">holder</span> ' : ''}<span class="time">${ago(m.createdAt)}</span>
-        <span class="flag" data-report="${m.id}" title="Report">⚑</span><div>${esc(m.text)}</div></div></div>`).join('') || '<p class="muted" style="text-align:center">No messages yet. Say hi 👋</p>';
+        <span class="flag" data-report="${m.id}" title="Report">⚑</span><div>${callLinks(esc(m.text))}</div></div></div>`).join('') || '<p class="muted" style="text-align:center">No messages yet. Say hi 👋</p>';
     $$('[data-report]', log).forEach((f) => f.onclick = () => reportModal('message', f.dataset.report));
+    $$('[data-join-call]', log).forEach((b) => b.onclick = () => joinCall(b.dataset.joinCall));
     if (atBottom || c?.justOpened !== false) { log.scrollTop = log.scrollHeight; if (c) c.justOpened = false; }
   },
 };
@@ -371,6 +372,35 @@ const Party = {
   },
 };
 $('#party-leave').onclick = () => Party.leave();
+
+// ---------- video calls from chats and games ----------
+// A call is a party room: it stays open while you move between games and chats.
+function callLinks(html) {
+  return html.replace(/(?:https?:\/\/[^\s<]*)?\/#\/rooms\/([A-Z0-9]{6,12})\b/g,
+    (_, code) => `<button class="btn small primary join-call" data-join-call="${code}">📹 Join video call</button>`);
+}
+function joinCall(code) {
+  if (Party.code === code) { setDock(true); return toast("You're already on this call", 'ok'); }
+  Party.join(code);
+}
+// inviteRoom: a chat to post the invite in (a DM). Without one, the call starts and you share the 🔗 link.
+function startCall(inviteRoom) {
+  if (!App.me) return toast('Connect your wallet first', 'err');
+  const invite = (code) => {
+    if (inviteRoom) App.socket.emit('chat:send', { room: inviteRoom, text: `📹 Video call: join me ${location.origin}/#/rooms/${code}` }, () => {});
+    toast(inviteRoom ? 'Calling… invite sent ✓' : 'Call started. Tap 🔗 to invite friends', 'ok');
+  };
+  if (Party.code) { setDock(true); if (inviteRoom) invite(Party.code); else toast("You're on a call. Tap 🔗 to invite friends", 'ok'); return; }
+  Party.create(invite);
+}
+$('#call-btn').onclick = () => {
+  const room = Chat.active || '';
+  if (room.startsWith('party:')) return toast("You're on this call", 'ok');
+  // Only DMs get an automatic invite; public chats (lobby, game chats) never get a call link posted to everyone.
+  startCall(room.startsWith('dm:') ? room : null);
+};
+document.addEventListener('click', (e) => { if (e.target.closest('[data-call]')) { e.preventDefault(); startCall(null); } });
+const callLabel = () => (Party.code ? '📹 On call' : '📹 Video call');
 $('#party-copy').onclick = () => { navigator.clipboard?.writeText(`${location.origin}/#/rooms/${Party.code}`); toast('Invite link copied', 'ok'); };
 $('#mic-btn').onclick = (e) => { const t = Party.stream?.getAudioTracks()[0]; if (!t) return toast('Mic not available'); t.enabled = !t.enabled; e.currentTarget.classList.toggle('off', !t.enabled); };
 $('#cam-btn').onclick = (e) => { const t = Party.stream?.getVideoTracks()[0]; if (!t) return toast('Camera not available'); t.enabled = !t.enabled; e.currentTarget.classList.toggle('off', !t.enabled); };

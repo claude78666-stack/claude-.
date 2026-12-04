@@ -43,12 +43,12 @@ CREATE TABLE IF NOT EXISTS blocks (
 );
 `);
 
-const GENDERS = ['woman', 'man', 'nonbinary', 'other'];
+const GENDERS = ['woman', 'man']; // Female or Male, nothing else
 const SHOW_ME = ['women', 'men', 'everyone'];
 const LOOKING = ['friends', 'dating', 'both'];
 const INTERESTS = ['Gaming nights', 'Teen Patti', 'Esports', 'Anime', 'Music', 'Movies', 'Travel', 'Food', 'Fitness', 'Cricket', 'Football',
   'Basketball', 'Crypto', 'Memes', 'Art', 'Photography', 'Books', 'Coding', 'Fashion', 'Dancing', 'Karaoke', 'Pets', 'Coffee', 'Startups'];
-const LIMITS = { likesPerDay: 100, supersPerDay: 3, photos: 6 };
+const LIMITS = { likesPerDay: 100, supersPerDay: 3, photos: 1 }; // one profile picture
 const err = (msg, status = 400) => Object.assign(new Error(msg), { status });
 
 function ageOf(birth, now = new Date()) {
@@ -69,7 +69,7 @@ function getProfile(userId) {
   return db.prepare('SELECT * FROM dating_profiles WHERE user_id=?').get(userId);
 }
 function photoKeys(userId) {
-  return db.prepare('SELECT key FROM profile_photos WHERE user_id=? ORDER BY idx').all(userId).map((r) => r.key);
+  return db.prepare('SELECT key FROM profile_photos WHERE user_id=? ORDER BY idx LIMIT 1').all(userId).map((r) => r.key); // one profile picture
 }
 function isBlocked(x, y) {
   return !!db.prepare('SELECT 1 FROM blocks WHERE (user_id=? AND target_id=?) OR (user_id=? AND target_id=?)').get(x, y, y, x);
@@ -96,7 +96,8 @@ function saveProfile(user, body, gameIds = []) {
   if (age == null) throw err('Enter your birth date');
   if (age < 18) throw err('Discover is for adults only (18+)');
   if (age > 110) throw err('Check your birth date');
-  const gender = GENDERS.includes(body.gender) ? body.gender : 'other';
+  if (!GENDERS.includes(body.gender)) throw err('Pick Female or Male');
+  const gender = body.gender;
   const showMe = SHOW_ME.includes(body.showMe) ? body.showMe : 'everyone';
   const lookingFor = LOOKING.includes(body.lookingFor) ? body.lookingFor : 'friends';
   let ageMin = Math.max(18, Math.min(99, Number(body.ageMin) || 18));
@@ -117,10 +118,12 @@ function saveProfile(user, body, gameIds = []) {
 
 function addPhoto(userId, dataUrl) {
   const { mime, buf } = require('./media').decodeImage(dataUrl, 1_000_000);
-  const n = db.prepare('SELECT COUNT(*) AS n FROM profile_photos WHERE user_id=?').get(userId).n;
-  if (n >= LIMITS.photos) throw err(`Up to ${LIMITS.photos} photos`);
   const key = crypto.randomBytes(12).toString('hex');
-  db.prepare('INSERT INTO profile_photos (key, user_id, idx, mime, data, created_at) VALUES (?,?,?,?,?,?)').run(key, userId, n, mime, buf, Date.now());
+  // One profile picture: a new one replaces the old one.
+  tx(() => {
+    db.prepare('DELETE FROM profile_photos WHERE user_id=?').run(userId);
+    db.prepare('INSERT INTO profile_photos (key, user_id, idx, mime, data, created_at) VALUES (?,?,?,?,?,?)').run(key, userId, 0, mime, buf, Date.now());
+  });
   return photoKeys(userId);
 }
 function removePhoto(userId, key) {

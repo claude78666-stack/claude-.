@@ -121,7 +121,7 @@ async function gamePage(id) {
   if (!g) return gamesPage();
   if (!App.me) { view.innerHTML = needLogin(); return; }
   window.currentGameName = g.name;
-  view.innerHTML = `<div><div class="spread"><h1>${GAME_ICONS[id]} ${esc(g.name)}</h1><span class="row"><span class="badge">${g.rtp}% RTP</span><button class="btn small" id="fair-btn">⚖️ Fairness</button></span></div><div id="game"></div>${disclaimer()}</div>`;
+  view.innerHTML = `<div><div class="spread"><h1>${GAME_ICONS[id]} ${esc(g.name)}</h1><span class="row"><span class="badge">${g.rtp}% RTP</span><button class="btn small primary" data-call>${callLabel()}</button><button class="btn small" id="fair-btn">⚖️ Fairness</button></span></div><div id="game"></div>${disclaimer()}</div>`;
   App.cleanup = GameUIs[id]($('#game')) || null;
   Chat.open('game:' + id, GAME_ICONS[id] + ' ' + g.name, false);
   api('/tournaments').then(({ list }) => {
@@ -152,7 +152,7 @@ function practice(game) {
 function funGame(game) {
   if (!FunGames[game]) return gamesPage();
   window.currentGameName = { ludo: 'Ludo', rummy: 'Rummy' }[game];
-  view.innerHTML = `<div><div class="spread"><h1>${GAME_ICONS[game]} ${window.currentGameName}</h1><span class="badge">vs computer · free play</span></div><div id="fun"></div></div>`;
+  view.innerHTML = `<div><div class="spread"><h1>${GAME_ICONS[game]} ${window.currentGameName}</h1><span class="row"><span class="badge">vs computer · free play</span><button class="btn small primary" data-call>${callLabel()}</button></span></div><div id="fun"></div></div>`;
   App.cleanup = FunGames[game]($('#fun')) || null;
 }
 
