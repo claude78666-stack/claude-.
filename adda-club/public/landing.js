@@ -63,7 +63,7 @@ function phoneMock() {
 
 function landing() {
   const sym = '$' + esc(App.cfg.tokenSymbol), name = esc(App.cfg.appName);
-  const nGames = App.gameMeta.games.length + 2;
+  const nGames = App.gameMeta.games.length + 4; // + 2048, Math Sprint, Ludo, Rummy
   const phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   const inWallet = walletProviders().length > 0; // already inside Phantom/Solflare's browser, or a desktop extension
   const games = [...App.gameMeta.games.map((g) => [GAME_ICONS[g.id], g.name, g.id]), ['🔢', '2048 Speed Run', 'g2048'], ['🧮', 'Math Sprint', 'math']];
