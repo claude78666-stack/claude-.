@@ -5,8 +5,9 @@
 // paid in the platform's own token (TOKEN_MINT): the server checks the payment on-chain before the
 // cup goes live, and pays the winners from the treasury when it ends.
 //
-// The platform fee is added on top of the prize and is shown to the host before they pay
-// (HOST_FEE_PCT, set it to 0 for no fee).
+// The host pays the prize pool. The platform keeps HOST_FEE_PCT of the pool as its commission and the
+// winners share the rest. Pool, commission and what winners get are shown to the host before they pay
+// and on the cup itself ("after 10% fee"), like every other lobby. Set HOST_FEE_PCT=0 for no commission.
 //
 // Paying: the cup gets a one-off "reference" key. The host's wallet pays with a Solana Pay link
 // (solana:<treasury>?amount=..&spl-token=<mint>&reference=<ref>), and the server finds the payment
@@ -33,10 +34,11 @@ const round6 = (n) => Math.floor(n * 1e6) / 1e6;
 const onChain = () => !!(config.tokenMint && config.solanaRpc && payouts.treasuryAddress());
 const canSimulate = () => !onChain() && config.demoLogin;
 
-function quote(prize) {
-  const p = round6(Number(prize));
-  const fee = round6((p * config.hosted.feePct) / 100);
-  return { prize: p, fee, feePct: config.hosted.feePct, total: round6(p + fee) };
+// pool = what the host pays; fee = the platform's share of it; prize = what the winners share.
+function quote(pool) {
+  const total = round6(Number(pool));
+  const fee = round6((total * config.hosted.feePct) / 100);
+  return { total, fee, feePct: config.hosted.feePct, prize: round6(total - fee) };
 }
 
 function options() {
@@ -60,9 +62,9 @@ function create(user, body = {}) {
   if (!SEATS.includes(max)) throw err('Pick how many players can join');
   const rounds = Number(body.rounds);
   if (!ROUNDS.includes(rounds)) throw err('Pick how many rounds each player gets');
-  const q = quote(body.prize);
-  if (!(q.prize >= config.hosted.minPrize) || q.prize > config.hosted.maxPrize)
-    throw err(`The prize must be ${config.hosted.minPrize.toLocaleString('en-US')}–${config.hosted.maxPrize.toLocaleString('en-US')} $${config.tokenSymbol}`);
+  const q = quote(body.pool ?? body.prize);
+  if (!(q.total >= config.hosted.minPrize) || q.total > config.hosted.maxPrize)
+    throw err(`The prize pool must be ${config.hosted.minPrize.toLocaleString('en-US')}–${config.hosted.maxPrize.toLocaleString('en-US')} $${config.tokenSymbol}`);
   return tx(() => {
     const active = db.prepare("SELECT COUNT(*) AS n FROM tournaments WHERE kind='hosted' AND host_id=? AND status IN ('funding','live')").get(user.id).n;
     if (active >= config.hosted.maxActivePerHost) throw err(`You can run ${config.hosted.maxActivePerHost} cups at a time`);
@@ -89,7 +91,7 @@ function own(user, id) {
 function payInfo(t) {
   const to = payouts.treasuryAddress();
   const p = new URLSearchParams({ amount: String(t.deposit), 'spl-token': config.tokenMint || '', reference: t.funding_ref,
-    label: 'Playmate', message: `Prize for "${t.title}" (${t.prize_amount} + ${t.host_fee} fee)` });
+    label: 'Playmate', message: `Prize pool for "${t.title}" (winners share ${t.prize_amount} after the ${t.fee_pct}% fee)` });
   return {
     status: t.status, title: t.title, prize: t.prize_amount, fee: t.host_fee, feePct: t.fee_pct, total: t.deposit, symbol: config.tokenSymbol,
     mint: config.tokenMint || null, to, reference: t.funding_ref, url: onChain() ? `solana:${to}?${p}` : null,

@@ -6,11 +6,11 @@ const Cups = {
     const sym = '$' + o.symbol;
     const seg = (name, list, label, pick) => `<div class="seg" data-seg="${name}">${list.map((v) => `<button type="button" class="btn small ${v === pick ? 'sel' : ''}" data-v="${v}">${label(v)}</button>`).join('')}</div>`;
     modal(`<h2>🎉 Host a cup</h2>
-      <p class="muted" style="margin-top:0">Players join for free. You put up the prize in <b>${sym}</b>; winners get it straight to their wallets when the cup ends.</p>
+      <p class="muted" style="margin-top:0">Players join for free. You put up the prize pool in <b>${sym}</b>; winners get their share straight to their wallets when the cup ends.</p>
       <form id="cup-form" class="cup-form">
         <label>Cup name<input name="title" maxlength="40" placeholder="Friday night crash" required></label>
         <label>Game<select name="game">${o.games.map((g) => `<option value="${g.id}">${GAME_ICONS[g.id] || '🎮'} ${esc(g.name)}</option>`).join('')}</select></label>
-        <label>Prize (${sym})<input name="prize" type="number" min="${o.minPrize}" max="${o.maxPrize}" step="any" value="${Math.max(o.minPrize, 1000)}" required></label>
+        <label>Prize pool you pay (${sym})<input name="prize" type="number" min="${o.minPrize}" max="${o.maxPrize}" step="any" value="${Math.max(o.minPrize, 1000)}" required></label>
         <div><small class="muted">Runs for</small>${seg('duration', o.durations, (v) => v, '1h')}</div>
         <div><small class="muted">Players</small>${seg('maxPlayers', o.seats, (v) => 'up to ' + v, 50)}</div>
         <div><small class="muted">Rounds each</small>${seg('rounds', o.rounds, (v) => v, 30)}</div>
@@ -18,7 +18,7 @@ const Cups = {
         <div class="cup-quote" id="cup-quote"></div>
         <button class="btn primary" style="width:100%">Create cup and pay prize</button>
       </form>
-      <p class="muted" style="font-size:12px">Only ${sym} is accepted${o.mint ? ` (mint <code>${esc(o.mint.slice(0, 4))}…${esc(o.mint.slice(-4))}</code>)` : ''}. If nobody finishes, or fewer players finish than there are prize places, the rest of the prize is sent back to you. Unpaid cups are dropped after ${o.fundMinutes} minutes.</p>`, (el) => {
+      <p class="muted" style="font-size:12px">Only ${sym} is accepted${o.mint ? ` (mint <code>${esc(o.mint.slice(0, 4))}…${esc(o.mint.slice(-4))}</code>)` : ''}. If nobody finishes, or fewer players finish than there are prize places, the unwon part of the winners' share is sent back to you. Unpaid cups are dropped after ${o.fundMinutes} minutes.</p>`, (el) => {
       const f = $('#cup-form', el);
       const picked = {};
       $$('[data-seg]', el).forEach((s) => {
@@ -26,16 +26,16 @@ const Cups = {
         $$('button', s).forEach((b) => b.onclick = () => { $$('button', s).forEach((x) => x.classList.remove('sel')); b.classList.add('sel'); picked[s.dataset.seg] = b.dataset.v; });
       });
       const showQuote = () => {
-        const p = Math.floor(Number(f.prize.value) * 1e6) / 1e6 || 0;
-        const fee = Math.floor(p * o.feePct / 100 * 1e6) / 1e6;
-        $('#cup-quote', el).innerHTML = `<div class="spread"><span>Prize for players</span><b>${fmt(p)} ${sym}</b></div>
-          <div class="spread"><span>Platform fee (${o.feePct}%)</span><b>${fmt(fee)} ${sym}</b></div>
-          <div class="spread total"><span>You pay</span><b>${fmt(Math.floor((p + fee) * 1e6) / 1e6)} ${sym}</b></div>`;
+        const pool = Math.floor(Number(f.prize.value) * 1e6) / 1e6 || 0;
+        const fee = Math.floor(pool * o.feePct / 100 * 1e6) / 1e6;
+        $('#cup-quote', el).innerHTML = `<div class="spread"><span>You pay (prize pool)</span><b>${fmt(pool)} ${sym}</b></div>
+          <div class="spread"><span>Platform fee (${o.feePct}% of pool)</span><b>−${fmt(fee)} ${sym}</b></div>
+          <div class="spread total"><span>Winners share</span><b>${fmt(Math.floor((pool - fee) * 1e6) / 1e6)} ${sym}</b></div>`;
       };
       f.prize.oninput = showQuote; showQuote();
       f.onsubmit = guard(async (e) => {
         e.preventDefault();
-        const r = await api('/cups', { method: 'POST', body: { title: f.title.value, game: f.game.value, prize: Number(f.prize.value),
+        const r = await api('/cups', { method: 'POST', body: { title: f.title.value, game: f.game.value, pool: Number(f.prize.value),
           duration: picked.duration, maxPlayers: Number(picked.maxPlayers), rounds: Number(picked.rounds), inviteOnly: f.inviteOnly.checked } });
         Cups.pay(r.id);
       });
@@ -47,11 +47,11 @@ const Cups = {
     const p = await api(`/cups/${id}/pay`);
     const sym = '$' + p.symbol;
     if (p.status !== 'funding') { closeModal(); route(); return; }
-    modal(`<h2>💳 Pay the prize</h2>
+    modal(`<h2>💳 Pay the prize pool</h2>
       <p class="muted" style="margin-top:0">“${esc(p.title)}” goes live as soon as your payment is confirmed.</p>
-      <div class="cup-quote"><div class="spread"><span>Prize</span><b>${fmt(p.prize)} ${sym}</b></div>
-        <div class="spread"><span>Platform fee (${p.feePct}%)</span><b>${fmt(p.fee)} ${sym}</b></div>
-        <div class="spread total"><span>Total</span><b>${fmt(p.total)} ${sym}</b></div></div>
+      <div class="cup-quote"><div class="spread"><span>Winners share</span><b>${fmt(p.prize)} ${sym}</b></div>
+        <div class="spread"><span>Platform fee (${p.feePct}% of pool)</span><b>${fmt(p.fee)} ${sym}</b></div>
+        <div class="spread total"><span>You pay</span><b>${fmt(p.total)} ${sym}</b></div></div>
       ${p.url ? `<div class="pay-qr" id="pay-qr"></div>
         <a class="btn primary" style="width:100%" href="${esc(p.url)}">Open in wallet</a>
         <p class="muted" style="font-size:12px">Scan with Phantom or Solflare, or tap the button on your phone. Pay from <b>your signed-in wallet</b>, in ${sym} only: other tokens and other wallets won't count.</p>

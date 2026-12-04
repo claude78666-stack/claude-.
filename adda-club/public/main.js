@@ -82,7 +82,7 @@ function terms() {
     <h3>Age</h3><p>You must be 18 or older. Discover (matching) is 18+ and your birth date can't be changed after you set it.</p>
     <h3>Chips</h3><p>Chips are free play money. They can't be bought, sold, transferred out or exchanged for anything of value.</p>
     <h3>Free ${sym} cups</h3><p>Free to enter. Prizes come from the ${esc(App.cfg.appName)} treasury and are sent to the wallet you logged in with. There is no fee on free cups. We pay the Solana network fee. Accounts must be at least ${TINFO?.minAccountAgeH ?? 24} hours old to receive prizes, and one person may use one account.</p>
-    <h3>Player cups</h3><p>Anyone can host a cup. Players enter free. The host pays the whole prize up front in ${sym} only, plus a platform fee that is shown before paying. Winners are paid from the treasury when the cup ends; any part of the prize nobody won goes back to the host. A paid cup nobody has joined can be cancelled for a full refund.</p>
+    <h3>Player cups</h3><p>Anyone can host a cup. Players enter free. The host pays the prize pool up front in ${sym} only. The platform keeps ${App.cfg.hostFeePct ?? 10}% of the pool as a fee, shown before paying and on every player cup; the winners share the rest. Winners are paid from the treasury when the cup ends; any part of the prize nobody won goes back to the host. A paid cup nobody has joined can be cancelled for a full refund.</p>
     <h3>Tournament fees</h3><p>Chip Sit &amp; Go and chip skill cups keep a platform fee of ${App.cfg.platformFeePct ?? 10}% of entries. The prize pool shown on every lobby is already after this fee. Paid ${sym} entries, if ever offered, are skill-only, where permitted by law, and show the same fee.</p>
     <h3>The token</h3><p>${sym} is a community token on Solana. Only the official contract (${App.cfg.tokenMint ? `<code>${esc(App.cfg.tokenMint)}</code>` : 'announced at launch'}) is used here. It is not an investment and can lose all value.</p>
     <h3>Safety</h3><p>Meet in public, never send money or seed phrases to anyone, and use Block and Report. We remove accounts that harass, scam or post explicit content.</p>
@@ -244,7 +244,7 @@ async function tournaments() {
     free: `<p class="note"><b>Free to enter, real ${sym} prizes.</b> Everyone gets ${fmt(10000)} cup chips and the same number of rounds. Biggest stack when the cup ends wins: top 10 share ${fmt(TINFO.prize)} ${sym}, sent straight to their wallet.
       ${TINFO.eligible ? `<br><span class="lose">You can play, but to receive ${sym} prizes you need ${TINFO.eligible === 'demo account' ? 'to log in with a real wallet' : `an account at least ${TINFO.minAccountAgeH}h old`}.</span>` : ''}
       ${TINFO.payoutsLive ? '' : '<br><i>Prize sending is switched off on this server, so wins are queued until the treasury is connected.</i>'}</p>`,
-    hosted: `<div class="note host-note"><div><b>Cups made by players.</b> Free to enter. The host puts up the prize in ${sym} (only ${sym}, no other coin), and the top finishers get it straight to their wallets.</div>
+    hosted: `<div class="note host-note"><div><b>Cups made by players.</b> Free to enter. The host puts up a prize pool in ${sym} (only ${sym}, no other coin); after a ${App.cfg.hostFeePct ?? 10}% platform fee the top finishers share it, straight to their wallets.</div>
       <button class="btn primary" id="host-cup">＋ Host a cup</button></div>`,
     chips: `<p class="note">Sit &amp; Go lobbies for every game, plus skill cups. Pay a chip entry, everyone gets the same stack and rounds, best finish takes the chip pool. Chips are free and have no cash value.</p>`,
     token: !App.cfg.paidMode ? `<p class="note">${sym} entry fees are only for <b>skill</b> games and only where allowed. Coming soon, once deposits are audited and the legal setup is done.</p>`
@@ -281,7 +281,7 @@ function tCard(t, inviteCode) {
   const playHref = t.kind === 'skill' ? `#/play/${t.id}` : `#/tplay/${t.id}`;
   let action = '';
   if (t.kind === 'hosted' && t.mine) {
-    action = t.status === 'funding' ? `<button class="btn primary" data-pay="${t.id}">💳 Pay ${fmt(t.prizePool + t.hostFee)} ${sym} to start</button>`
+    action = t.status === 'funding' ? `<button class="btn primary" data-pay="${t.id}">💳 Pay ${fmt(t.prizePool + t.hostFee)} ${sym} pool to start</button>`
       : t.status === 'live' ? `<span class="muted">You're hosting · ends in ${timeLeft(t.endsAt)}</span>${t.inviteOnly ? `<button class="btn small" data-invite="${esc(Cups.inviteLink(t))}">🔗 Copy invite link</button>` : ''}${t.playerCount ? '' : `<button class="btn small" data-cancel-cup="${t.id}">Cancel (full refund)</button>`}`
       : t.status === 'settled' ? '<span class="muted">Finished</span>' : `<span class="muted">${esc(t.status)}</span>`;
   } else if (cup && t.status === 'live') {
@@ -306,7 +306,7 @@ function tCard(t, inviteCode) {
     <div class="spread" style="font-size:13px"><span>${count}</span><span>Pool ${fmt(t.prizePool)} ${unit}</span></div>
     ${t.kind === 'freeroll' ? '' : `<div class="progress"><div style="width:${(t.playerCount / t.maxPlayers) * 100}%"></div></div>`}
     <div class="players">${t.players.slice(0, 12).map((p) => `<span title="${esc(p.username)}">${esc(p.avatar)}</span>`).join('')}</div>
-    <div class="muted" style="font-size:12px;margin-bottom:8px">${cup ? 'Prizes' : 'Full lobby pays'}: ${prizes} ${unit}${t.feePct && !cup ? ` <a class="fee-note" href="#/terms" title="The pool shown is after the platform fee">· after ${t.feePct}% fee</a>` : ''}</div>${results}<div class="row">${action}</div></div>`;
+    <div class="muted" style="font-size:12px;margin-bottom:8px">${cup ? 'Prizes' : 'Full lobby pays'}: ${prizes} ${unit}${t.feePct && t.kind !== 'freeroll' ? ` <a class="fee-note" href="#/terms" title="The pool shown is after the platform fee">· after ${t.feePct}% fee</a>` : ''}</div>${results}<div class="row">${action}</div></div>`;
 }
 async function tournamentPlay(id) {
   if (!App.me) { view.innerHTML = needLogin(); return; }

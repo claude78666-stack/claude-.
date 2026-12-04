@@ -47,7 +47,7 @@ with `DEMO_LOGIN=false` (see [`LAUNCH.md`](LAUNCH.md)).
 | Board & table games | Ludo (you vs 3 computer players) and 13-card Rummy (you vs the computer). Free play in the browser: no chips, nothing to win or lose. |
 | Free $MATE cups | Free to enter. Always `FREEROLL_CONCURRENT` cups running, rotating through the games. Everyone gets the same chip stack and number of rounds; when the timer ends the top 10 stacks split `FREEROLL_PRIZE` tokens, paid on-chain from the treasury. |
 | Chip Sit & Go | Every game has 5- and 10-player chip cups (30 rounds, same stack, bet limits). Top places win chips. |
-| Player cups | Anyone signed in with a wallet can host a cup on any house game: name, prize, 30 min to 24 h, up to 5 to 500 players, public or invite-only. Players enter free. The host pays the prize in the token only (`TOKEN_MINT`) with a Solana Pay QR/link; the server finds the payment on-chain (right token, full amount, from the host's wallet, used once) before the cup goes live. Winners are paid from the treasury; any unwon part goes back to the host. `HOST_FEE_PCT` is added on top and shown before paying. |
+| Player cups | Anyone signed in with a wallet can host a cup on any house game: name, prize, 30 min to 24 h, up to 5 to 500 players, public or invite-only. Players enter free. The host pays the prize in the token only (`TOKEN_MINT`) with a Solana Pay QR/link; the server finds the payment on-chain (right token, full amount, from the host's wallet, used once) before the cup goes live. Winners are paid from the treasury; any unwon part goes back to the host. The platform keeps `HOST_FEE_PCT` (10%) of the pool, shown to the host before paying and on the cup as "after 10% fee". |
 | Skill tournaments | 2048 Speed Run and Math Sprint. Lobbies of 5 / 10 / 20, one timed attempt each, the server replays every run to check the score, top places split the pool, platform keeps `PLATFORM_FEE_PCT`. |
 | Rewards & admin | "My rewards" lists every token prize with status and explorer link. Admin page: treasury balance, approve/reject payouts, reports, bans. |
 | Other | Daily free-chip bonus, leaderboards, profiles, admin reports/ban/stats, mobile layout. |
@@ -104,8 +104,8 @@ Before switching `PAID_MODE` on you need: a lawyer's sign-off on skill-gaming ru
 | `PAID_MODE` | false | Enables token tournaments (see above) |
 | `PAID_BLOCKED_COUNTRIES` | IN, some US states, … | Regions where token tournaments are refused |
 | `PLATFORM_FEE_PCT` | 10 | Cut of each tournament pool |
-| `HOST_FEE_PCT` | `PLATFORM_FEE_PCT` | Fee added on top of a hosted cup's prize, shown to the host before paying (0 = none) |
-| `HOST_MIN_PRIZE` / `HOST_MAX_PRIZE` | 100 / 100000000 | Prize limits for hosted cups, in tokens |
+| `HOST_FEE_PCT` | `PLATFORM_FEE_PCT` | Platform's share of a hosted cup's pool, shown before paying and on the cup (0 = none) |
+| `HOST_MIN_PRIZE` / `HOST_MAX_PRIZE` | 100 / 100000000 | Pool limits for hosted cups, in tokens |
 | `TREASURY_ADDRESS` | key's address | Where hosts pay cup prizes |
 | `FREEROLL_CONCURRENT` | 3 | Free $MATE cups running at once |
 | `FREEROLL_MINUTES` / `FREEROLL_ROUNDS` | 60 / 50 | Length of a free cup / rounds per player |

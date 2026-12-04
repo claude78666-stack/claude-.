@@ -93,7 +93,7 @@ app.get('/qr.svg', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 app.get('/api/config', (req, res) => res.json({
-  appName: config.appName, tokenSymbol: config.tokenSymbol, tokenMint: config.tokenMint, demoLogin: config.demoLogin, platformFeePct: config.platformFeePct,
+  appName: config.appName, tokenSymbol: config.tokenSymbol, tokenMint: config.tokenMint, demoLogin: config.demoLogin, platformFeePct: config.platformFeePct, hostFeePct: config.hosted.feePct,
   paidMode: config.paidMode, payoutsLive: payouts.enabled(), explorer: process.env.EXPLORER_TX_URL || 'https://solscan.io/tx/', paidAvailableHere: config.paidMode && !!countryOf(req) && !config.paidBlockedCountries.includes(countryOf(req)),
   iceServers: JSON.parse(process.env.ICE_SERVERS || '[{"urls":"stun:stun.l.google.com:19302"}]'),
 }));

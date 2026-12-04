@@ -39,7 +39,8 @@ const sigOf = () => bs58.encode(crypto.randomBytes(64));
 const raw = (n) => BigInt(Math.round(n * 1e6));
 
 test('the fee is added on top of the prize and shown up front', () => {
-  assert.deepStrictEqual(hosted.quote(1000), { prize: 1000, fee: 100, feePct: 10, total: 1100 });
+  // The host pays the pool; 10% of it is the platform fee, winners share the other 90%.
+  assert.deepStrictEqual(hosted.quote(1000), { total: 1000, fee: 100, feePct: 10, prize: 900 });
   const o = hosted.options();
   assert.equal(o.feePct, 10);
   assert.equal(o.mint, MINT);
@@ -50,7 +51,7 @@ test('creating a cup checks the form', () => {
   const host = user('form');
   assert.throws(() => hosted.create(host, cupBody({ game: 'nope' })), /Pick a game/);
   assert.throws(() => hosted.create(host, cupBody({ title: 'x' })), /3–40/);
-  assert.throws(() => hosted.create(host, cupBody({ prize: 5 })), /prize must be/);
+  assert.throws(() => hosted.create(host, cupBody({ prize: 5 })), /prize pool must be/);
   assert.throws(() => hosted.create(host, cupBody({ duration: '5d' })), /how long/);
   assert.throws(() => hosted.create(host, cupBody({ maxPlayers: 7 })), /how many players/);
   for (let i = 0; i < 3; i++) hosted.create(host, cupBody());
@@ -61,8 +62,10 @@ test('a cup only goes live after a real payment of the token from the host', asy
   const host = user('host'), other = user('other');
   const c = hosted.create(host, cupBody());
   assert.equal(c.status, 'funding');
-  assert.equal(c.total, 1100);
-  assert.match(c.url, new RegExp(`^solana:${TREASURY}\\?amount=1100&spl-token=${MINT}&reference=`));
+  assert.equal(c.total, 1000);
+  assert.equal(c.prize, 900);
+  assert.equal(c.fee, 100);
+  assert.match(c.url, new RegExp(`^solana:${TREASURY}\\?amount=1000&spl-token=${MINT}&reference=`));
   const t = db.prepare('SELECT * FROM tournaments WHERE id=?').get(c.id);
   assert.throws(() => tourn.join(other, c.id, {}), /host has paid/);
   // Not listed for anyone else while unpaid
@@ -71,19 +74,19 @@ test('a cup only goes live after a real payment of the token from the host', asy
   assert.throws(() => hosted.pay(other, c.id), /Only the host/);
 
   const check = (sig) => hosted.checkPayment(fakeConn, sig, t, host.wallet);
-  const s1 = sigOf(); fakeTx(s1, { from: host.wallet, mint: 'OtherCoin11111111111111111111111111111111111', raw: raw(1100) });
-  assert.match(await check(s1), /full 1100/, 'another token does not count');
-  const s2 = sigOf(); fakeTx(s2, { from: host.wallet, raw: raw(1099) });
-  assert.match(await check(s2), /full 1100/, 'short payment does not count');
-  const s3 = sigOf(); fakeTx(s3, { from: other.wallet, raw: raw(1100) });
+  const s1 = sigOf(); fakeTx(s1, { from: host.wallet, mint: 'OtherCoin11111111111111111111111111111111111', raw: raw(1000) });
+  assert.match(await check(s1), /full 1000/, 'another token does not count');
+  const s2 = sigOf(); fakeTx(s2, { from: host.wallet, raw: raw(999) });
+  assert.match(await check(s2), /full 1000/, 'short payment does not count');
+  const s3 = sigOf(); fakeTx(s3, { from: other.wallet, raw: raw(1000) });
   assert.match(await check(s3), /your wallet/, 'someone else paying does not count');
-  const s4 = sigOf(); fakeTx(s4, { from: host.wallet, raw: raw(1100), failed: true });
+  const s4 = sigOf(); fakeTx(s4, { from: host.wallet, raw: raw(1000), failed: true });
   assert.match(await check(s4), /failed/);
-  const s5 = sigOf(); fakeTx(s5, { from: host.wallet, raw: raw(1100), blockTime: Math.floor(Date.now() / 1000) - 3600 });
+  const s5 = sigOf(); fakeTx(s5, { from: host.wallet, raw: raw(1000), blockTime: Math.floor(Date.now() / 1000) - 3600 });
   assert.match(await check(s5), /before this cup/);
 
   await assert.rejects(hosted.verify(host, c.id), /No payment found/);
-  const good = sigOf(); fakeTx(good, { from: host.wallet, raw: raw(1100), ref: c.reference });
+  const good = sigOf(); fakeTx(good, { from: host.wallet, raw: raw(1000), ref: c.reference });
   await new Promise((r) => setTimeout(r, 3100)); // checks are rate-limited per cup
   const r = await hosted.verify(host, c.id);
   assert.equal(r.status, 'live');
@@ -127,9 +130,9 @@ test('winners are paid in the token, the unwon part goes back to the host', () =
   db.prepare('UPDATE tournaments SET ends_at=? WHERE id=?').run(Date.now() - 10000, c.id);
   tourn.settleDue();
   const pays = db.prepare('SELECT user_id, amount, reason FROM payouts WHERE ref=? ORDER BY amount DESC').all(String(c.id));
-  // 10 seats: 50% / 30% / 20%. Only two finished, so 3rd place (400) returns to the host.
+  // Pool 2000, 10% fee -> winners share 1800. 10 seats: 50% / 30% / 20%. Only two finished, so 3rd place (360) returns to the host.
   assert.deepStrictEqual(pays.map((p) => [p.user_id, p.amount, p.reason]),
-    [[a.id, 1000, 'cup_prize'], [b.id, 600, 'cup_prize'], [host.id, 400, 'cup_refund']]);
+    [[a.id, 900, 'cup_prize'], [b.id, 540, 'cup_prize'], [host.id, 360, 'cup_refund']]);
   assert.equal(db.prepare('SELECT status FROM tournaments WHERE id=?').get(c.id).status, 'settled');
 });
 
@@ -137,15 +140,15 @@ test('nobody joined: the host gets the whole payment back; unpaid cups expire; l
   const host = user('h4');
   const c = hosted.create(host, cupBody());
   db.prepare("UPDATE tournaments SET status='live', starts_at=?, ends_at=?, funded_sig=? WHERE id=?").run(Date.now(), Date.now() + 3600e3, 'sig-' + c.id, c.id);
-  assert.deepStrictEqual(hosted.cancel(host, c.id), { ok: true, refunded: 1100 });
-  assert.equal(db.prepare("SELECT amount FROM payouts WHERE reason='cup_refund' AND ref=?").get(String(c.id)).amount, 1100);
+  assert.deepStrictEqual(hosted.cancel(host, c.id), { ok: true, refunded: 1000 });
+  assert.equal(db.prepare("SELECT amount FROM payouts WHERE reason='cup_refund' AND ref=?").get(String(c.id)).amount, 1000);
 
   const late = hosted.create(host, cupBody());
   db.prepare('UPDATE tournaments SET created_at=? WHERE id=?').run(Date.now() - 2 * 3600e3, late.id);
   tourn.settleDue();
   assert.equal(db.prepare('SELECT status FROM tournaments WHERE id=?').get(late.id).status, 'cancelled');
-  const sig = sigOf(); fakeTx(sig, { from: host.wallet, raw: raw(1100), ref: late.reference, blockTime: Math.floor((Date.now() - 2 * 3600e3) / 1000) + 5 });
+  const sig = sigOf(); fakeTx(sig, { from: host.wallet, raw: raw(1000), ref: late.reference, blockTime: Math.floor((Date.now() - 2 * 3600e3) / 1000) + 5 });
   const r = await hosted.verify(host, late.id);
   assert.equal(r.status, 'refunded');
-  assert.equal(db.prepare("SELECT amount FROM payouts WHERE reason='cup_refund' AND ref=?").get(String(late.id)).amount, 1100);
+  assert.equal(db.prepare("SELECT amount FROM payouts WHERE reason='cup_refund' AND ref=?").get(String(late.id)).amount, 1000);
 });
