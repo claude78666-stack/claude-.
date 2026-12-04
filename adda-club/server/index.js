@@ -78,6 +78,19 @@ function clean(text, max) {
 }
 
 // ---------- config & auth ----------
+// QR code on the landing page: scan with a phone camera to open the site (and its "Open in Phantom" buttons).
+// The address comes from PUBLIC_URL in production, so the code always points at the real site.
+const qrCache = new Map();
+app.get('/qr.svg', async (req, res, next) => {
+  try {
+    const url = auth.siteOrigin(req.headers.host, req.protocol).origin + '/?connect=1';
+    if (!qrCache.has(url)) {
+      if (qrCache.size > 20) qrCache.clear();
+      qrCache.set(url, await require('qrcode').toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#0e0a1f', light: '#ffffff' } }));
+    }
+    res.set({ 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=3600', 'X-Content-Type-Options': 'nosniff' }).send(qrCache.get(url));
+  } catch (e) { next(e); }
+});
 app.get('/api/config', (req, res) => res.json({
   appName: config.appName, tokenSymbol: config.tokenSymbol, tokenMint: config.tokenMint, demoLogin: config.demoLogin, platformFeePct: config.platformFeePct,
   paidMode: config.paidMode, payoutsLive: payouts.enabled(), explorer: process.env.EXPLORER_TX_URL || 'https://solscan.io/tx/', paidAvailableHere: config.paidMode && !!countryOf(req) && !config.paidBlockedCountries.includes(countryOf(req)),

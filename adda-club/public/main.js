@@ -69,52 +69,7 @@ function tokenBlock() {
     : `<span class="muted">Contract address</span><code>Announced at launch</code>`}
     <p class="muted" style="font-size:12px;margin:8px 0 0">Only this exact contract is used anywhere on ${esc(App.cfg.appName)}. Any other token with the same name is fake.</p></div>`;
 }
-function landing() {
-  const sym = '$' + esc(App.cfg.tokenSymbol), name = esc(App.cfg.appName);
-  const nGames = App.gameMeta.games.length + 2;
-  const feat = [
-    ['📹', 'Party rooms on video', 'Up to 6 friends face to face. Your call stays open while everyone hops between games.', 'rooms'],
-    ['💘', 'Discover & match', 'Swipe on people who play what you play. Match for friends, dates or both. 18+ only.', 'discover'],
-    ['🎮', `${nGames} games`, 'Teen Patti, Crash, Color Rush, Mines, Plinko, 2048 and more. Every result is provably fair.', 'games'],
-    ['🏆', `Free ${sym} cups`, `Free to enter, every hour. Top 10 share real ${sym}, sent straight to their wallet.`, 'tournaments'],
-    ['📰', 'Feed', 'Share big wins and moments, follow friends, like and comment.', 'feed'],
-    ['💬', 'Chat everywhere', 'Lobby chat, game tables, room chat and private messages with your matches.', 'matches'],
-  ];
-  const faq = [
-    ['Is it free?', `Yes. Logging in, playing with chips, video rooms, Discover and the free ${sym} cups cost nothing. Chips are free, can't be bought and have no cash value.`],
-    ['Do I need SOL?', `No. Logging in is a free signature, not a transaction. Prizes are sent by us and we pay the network fee, even the one-off fee to open your ${sym} account. You only need SOL if you want to buy or trade ${sym} yourself.`],
-    ['Which wallets work?', 'Phantom, Solflare and Backpack. On a phone, open this site inside your wallet app (we give you the link), or install the app and connect from there.'],
-    [`How do I know it's the real ${sym}?`, `Check the contract above. ${name} only ever sends and reads that one contract. Ignore any DM offering "${sym}" from another address.`],
-    ['Is it gambling?', `No money goes in. Chance games use free chips only. ${sym} prizes come from free-to-enter cups. Paid entries, if ever offered, are for skill games only and only where the law allows.`],
-    ['Who can use Discover?', 'Adults 18+ only. You choose friends, dating or both, who you want to see, and you can block or report anyone in one tap.'],
-  ];
-  view.innerHTML = `<div class="landing">
-    <section class="l-hero">
-      <div class="l-hero-text">
-        <span class="eyebrow">❤️ Games are better together</span>
-        <h1>Play. Match.<br><span class="grad-text">Win together.</span></h1>
-        <p>${name} is where you jump on video with friends, play ${nGames} games, meet new people who love the same games, and win free ${sym} in hourly cups.</p>
-        <div class="row"><button class="btn primary big" data-action="connect">Connect wallet. It's free</button><a class="btn big" href="#/games">Browse games</a></div>
-        <div class="l-stats"><div><b>Hourly</b><small>free ${sym} cups</small></div><div><b>${nGames}</b><small>games</small></div><div><b>0 SOL</b><small>needed to join</small></div><div><b>18+</b><small>only</small></div></div>
-      </div>
-      <div class="l-hero-art"><img src="/logo.svg" alt="" class="l-logo"><span class="float f1">🃏</span><span class="float f2">🚀</span><span class="float f3">💋</span><span class="float f4">🎲</span></div>
-    </section>
-    <section class="l-section"><h2 class="l-h">Everything you need for game night</h2>
-      <div class="l-features">${feat.map(([i, t, d, r]) => `<a class="card l-feature" href="#/${r}"><div class="l-ico">${i}</div><h3>${t}</h3><p class="muted">${d}</p></a>`).join('')}</div></section>
-    <section class="l-section"><h2 class="l-h">Start in a minute</h2>
-      <div class="l-steps">
-        <div class="card"><span class="l-num">1</span><h3>Connect your wallet</h3><p class="muted">Phantom, Solflare or Backpack. You sign one free message. No transaction, no SOL, and we never see your keys.</p></div>
-        <div class="card"><span class="l-num">2</span><h3>Pick a name & profile</h3><p class="muted">Choose an avatar, add your favourite games, and turn on Discover if you want to meet people.</p></div>
-        <div class="card"><span class="l-num">3</span><h3>Play & win</h3><p class="muted">Start a video room, swipe for a playmate, or join a free cup. Prizes land in your wallet automatically.</p></div>
-      </div></section>
-    <section class="l-section l-token card"><div><h2 class="l-h" style="text-align:left">${sym}: the only token here</h2>
-      <p class="muted">Prizes are paid in ${sym} and the holder badge reads ${sym}. No other token can be used, sent or received on ${name}.</p>
-      <ul class="l-list"><li>✅ Free to log in: a signature, not a transaction</li><li>✅ We pay the network fee on every prize</li><li>✅ Need SOL only to buy or trade ${sym}</li></ul></div>${tokenBlock()}</section>
-    <section class="l-section l-app card"><div><h2 class="l-h" style="text-align:left">📲 Get the app</h2><p class="muted">Install ${name} on your phone's home screen: full screen, opens instantly, no app store needed. Works on iPhone and Android.</p></div>
-      <a class="btn primary big" href="#/app">How to install</a></section>
-    <section class="l-section"><h2 class="l-h">Questions</h2><div class="l-faq">${faq.map(([q, a]) => `<details class="card"><summary>${q}</summary><p class="muted">${a}</p></details>`).join('')}</div></section>
-    ${siteFooter()}</div>`;
-}
+// landing() lives in landing.js
 function siteFooter() {
   return `<footer class="l-footer"><div class="l-foot-brand"><img src="/logo.svg" alt="" width="28" height="28"><b>${esc(App.cfg.appName)}</b><span class="muted">Play with your people.</span></div>
     <nav><a href="#/games">Games</a><a href="#/tournaments">Tournaments</a><a href="#/discover">Discover</a><a href="#/terms">Terms & fees</a></nav>
@@ -465,6 +420,6 @@ async function profile(id) {
   const params = new URLSearchParams(location.search);
   if (params.has('connect')) {
     history.replaceState(null, '', location.pathname + location.hash);
-    if (!App.me) setTimeout(() => (walletProviders().length ? connectModal() : null), 300);
+    if (!App.me) setTimeout(connectModal, 300); // in a wallet browser: one tap to connect; elsewhere: open-in-wallet buttons
   }
 })();
