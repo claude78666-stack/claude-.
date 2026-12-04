@@ -1,0 +1,22 @@
+{
+  "name": "adda-club",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Social games + chat + video rooms + skill tournaments, Solana wallet login",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "DEMO_LOGIN=true node --watch server/index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "bs58": "^5.0.0",
+    "express": "^4.22.3",
+    "socket.io": "^4.8.4",
+    "tweetnacl": "^1.0.3"
+  }
+}

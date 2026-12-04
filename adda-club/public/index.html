@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Adda Club</title>
+  <meta name="description" content="Hang out with friends: chat, video rooms, free games and skill tournaments.">
+  <meta name="theme-color" content="#120d24">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%B2%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="logo" href="#/"><span class="logo-mark">🎲</span><span class="logo-text" id="app-name">Adda Club</span></a>
+    <div class="top-right">
+      <span class="online" id="online" title="People online">● 0 online</span>
+      <div class="wallet-info hidden" id="wallet-info">
+        <span class="pill chips" id="chip-balance" title="Free chips: no cash value">🪙 0</span>
+        <span class="pill token hidden" id="token-balance" title="Token balance for tournaments"></span>
+        <a class="me-link" id="me-link" href="#/me"><span id="me-avatar">😎</span><span id="me-name"></span></a>
+      </div>
+      <button class="btn primary" id="connect-btn">Connect wallet</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <nav class="sidenav" id="sidenav">
+      <a href="#/" data-nav="home"><span>🏠</span><b>Home</b></a>
+      <a href="#/feed" data-nav="feed"><span>📰</span><b>Feed</b></a>
+      <a href="#/games" data-nav="games"><span>🎮</span><b>Games</b></a>
+      <a href="#/tournaments" data-nav="tournaments"><span>🏆</span><b>Tournaments</b></a>
+      <a href="#/rooms" data-nav="rooms"><span>📹</span><b>Rooms</b></a>
+      <a href="#/leaderboard" data-nav="leaderboard"><span>📊</span><b>Leaders</b></a>
+      <a href="#/me" data-nav="me"><span>👤</span><b>Profile</b></a>
+    </nav>
+
+    <main id="view" class="view"></main>
+
+    <aside class="dock" id="dock">
+      <div class="dock-head">
+        <div class="tabs" id="chat-tabs"></div>
+        <button class="icon-btn dock-toggle" id="dock-toggle" title="Hide chat">⟩</button>
+      </div>
+      <div class="party hidden" id="party">
+        <div class="party-bar">
+          <span>📹 Room <b id="party-code"></b></span>
+          <span class="party-actions">
+            <button class="icon-btn" id="party-copy" title="Copy invite link">🔗</button>
+            <button class="icon-btn" id="mic-btn" title="Mute / unmute">🎤</button>
+            <button class="icon-btn" id="cam-btn" title="Camera on / off">📷</button>
+            <button class="icon-btn danger" id="party-leave" title="Leave room">✕</button>
+          </span>
+        </div>
+        <div class="videos" id="videos"></div>
+        <div class="party-members" id="party-members"></div>
+      </div>
+      <div class="chat-log" id="chat-log"></div>
+      <form class="chat-form" id="chat-form" autocomplete="off">
+        <input id="chat-input" maxlength="500" placeholder="Say something nice…">
+        <button class="btn primary" type="submit">Send</button>
+      </form>
+    </aside>
+  </div>
+  <button class="chat-fab hidden" id="chat-fab" title="Open chat">💬</button>
+
+  <nav class="bottomnav">
+    <a href="#/" data-nav="home">🏠<small>Home</small></a>
+    <a href="#/feed" data-nav="feed">📰<small>Feed</small></a>
+    <a href="#/games" data-nav="games">🎮<small>Games</small></a>
+    <a href="#/tournaments" data-nav="tournaments">🏆<small>Cups</small></a>
+    <a href="#/rooms" data-nav="rooms">📹<small>Rooms</small></a>
+  </nav>
+
+  <div class="modal hidden" id="modal"><div class="modal-card" id="modal-card"></div></div>
+  <div class="toasts" id="toasts"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/shared/skill.js"></script>
+  <script src="/app.js"></script>
+  <script src="/games.js"></script>
+  <script src="/skillgames.js"></script>
+  <script src="/main.js"></script>
+</body>
+</html>

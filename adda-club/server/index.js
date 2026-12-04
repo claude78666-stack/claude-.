@@ -1,0 +1,382 @@
+const path = require('path');
+const http = require('http');
+const express = require('express');
+const { Server } = require('socket.io');
+const config = require('./config');
+const { db, tx, adjust } = require('./db');
+const auth = require('./auth');
+const fair = require('./fair');
+const games = require('./games');
+const tourn = require('./tournaments');
+const { createCrash } = require('./crash');
+
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server, { maxHttpBufferSize: 1e6 });
+
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+app.use((req, res, next) => {
+  res.set({
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Permissions-Policy': 'camera=(self), microphone=(self), geolocation=()',
+    'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; script-src 'self'; frame-ancestors 'none'",
+  });
+  next();
+});
+app.use(express.json({ limit: '2mb' }));
+
+// Simple per-IP rate limit for the API.
+const hits = new Map();
+app.use('/api', (req, res, next) => {
+  const k = req.ip, now = Date.now();
+  const h = hits.get(k) || { n: 0, t: now };
+  if (now - h.t > 10000) { h.n = 0; h.t = now; }
+  h.n++; hits.set(k, h);
+  if (h.n > 200) return res.status(429).json({ error: 'Slow down a little' });
+  next();
+});
+setInterval(() => hits.clear(), 60000).unref();
+
+const wrap = (fn) => async (req, res) => {
+  try { res.json(await fn(req, res)); }
+  catch (e) { res.status(e.status || 500).json({ error: e.status ? e.message : 'Something went wrong' }); if (!e.status) console.error(e); }
+};
+
+function countryOf(req) {
+  const c = String(req.headers[config.countryHeader] || '').toUpperCase();
+  const region = String(req.headers['cf-region-code'] || '').toUpperCase();
+  if (c && config.paidBlockedCountries.includes(`${c}-${region}`)) return `${c}-${region}`;
+  return c || null;
+}
+
+const shortWallet = (w) => w.slice(0, 4) + '…' + w.slice(-4);
+const displayName = (u) => u.username || shortWallet(u.wallet);
+function publicUser(u) {
+  return { id: u.id, username: displayName(u), avatar: u.avatar, bio: u.bio, holder: !!u.is_holder, wallet: shortWallet(u.wallet) };
+}
+function me(u) {
+  return { ...publicUser(u), fullWallet: u.wallet, hasUsername: !!u.username, chips: u.chips, tokenBalance: u.token_balance,
+    admin: auth.isAdmin(u), nextBonusAt: u.last_bonus + 24 * 3600 * 1000 };
+}
+
+const BLOCKED = (process.env.BLOCKED_WORDS || '').split(',').map((w) => w.trim().toLowerCase()).filter(Boolean);
+function clean(text, max) {
+  let t = String(text || '').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, max);
+  for (const w of BLOCKED) t = t.replace(new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '***');
+  return t;
+}
+
+// ---------- config & auth ----------
+app.get('/api/config', (req, res) => res.json({
+  appName: config.appName, tokenSymbol: config.tokenSymbol, tokenMint: config.tokenMint, demoLogin: config.demoLogin,
+  paidMode: config.paidMode, paidAvailableHere: config.paidMode && !!countryOf(req) && !config.paidBlockedCountries.includes(countryOf(req)),
+  iceServers: JSON.parse(process.env.ICE_SERVERS || '[{"urls":"stun:stun.l.google.com:19302"}]'),
+}));
+app.get('/api/auth/nonce', wrap((req) => {
+  const nonce = auth.newNonce();
+  return { nonce, message: auth.loginMessage(nonce, req.headers.host) };
+}));
+app.post('/api/auth/verify', wrap(async (req) => {
+  const wallet = auth.verifyLogin({ ...req.body, domain: req.headers.host });
+  const u = auth.userForWallet(wallet);
+  if (u.banned) throw Object.assign(new Error('This account is banned'), { status: 403 });
+  await auth.refreshHolder(u);
+  return { token: auth.createSession(u.id), me: me(db.prepare('SELECT * FROM users WHERE id=?').get(u.id)) };
+}));
+app.post('/api/auth/demo', wrap((req) => {
+  if (!config.demoLogin) throw Object.assign(new Error('Demo login is off'), { status: 403 });
+  const name = clean(req.body.name, 20).replace(/[^a-zA-Z0-9_]/g, '') || 'guest' + Math.floor(Math.random() * 1e4);
+  const u = auth.userForWallet('DEMO' + name.padEnd(8, '0'));
+  if (!u.username && !db.prepare('SELECT 1 FROM users WHERE username=?').get(name)) db.prepare('UPDATE users SET username=? WHERE id=?').run(name, u.id);
+  return { token: auth.createSession(u.id), me: me(db.prepare('SELECT * FROM users WHERE id=?').get(u.id)) };
+}));
+app.post('/api/auth/logout', auth.requireUser, wrap((req) => {
+  db.prepare('DELETE FROM sessions WHERE token=?').run(req.headers.authorization.slice(7));
+  return { ok: true };
+}));
+
+// ---------- profile ----------
+app.get('/api/me', auth.requireUser, wrap(async (req) => { await auth.refreshHolder(req.user); return me(db.prepare('SELECT * FROM users WHERE id=?').get(req.user.id)); }));
+app.patch('/api/me', auth.requireUser, wrap((req) => {
+  const { username, avatar, bio } = req.body;
+  if (username != null) {
+    const n = String(username).trim();
+    if (!/^[a-zA-Z0-9_]{3,20}$/.test(n)) throw Object.assign(new Error('Username: 3–20 letters, numbers or _'), { status: 400 });
+    const taken = db.prepare('SELECT id FROM users WHERE username = ? COLLATE NOCASE').get(n);
+    if (taken && taken.id !== req.user.id) throw Object.assign(new Error('That username is taken'), { status: 400 });
+    db.prepare('UPDATE users SET username=? WHERE id=?').run(n, req.user.id);
+  }
+  if (avatar != null) db.prepare('UPDATE users SET avatar=? WHERE id=?').run([...String(avatar)].slice(0, 2).join('') || '😎', req.user.id);
+  if (bio != null) db.prepare('UPDATE users SET bio=? WHERE id=?').run(clean(bio, 160), req.user.id);
+  return me(db.prepare('SELECT * FROM users WHERE id=?').get(req.user.id));
+}));
+app.post('/api/bonus', auth.requireUser, wrap((req) => {
+  const u = req.user;
+  if (Date.now() < u.last_bonus + 24 * 3600 * 1000) throw Object.assign(new Error('Come back tomorrow for your next bonus'), { status: 400 });
+  tx(() => { adjust(u.id, 'chips', config.dailyBonus, 'daily_bonus'); db.prepare('UPDATE users SET last_bonus=? WHERE id=?').run(Date.now(), u.id); });
+  return me(db.prepare('SELECT * FROM users WHERE id=?').get(u.id));
+}));
+app.get('/api/users/:id', auth.requireUser, wrap((req) => {
+  const u = db.prepare('SELECT * FROM users WHERE id=?').get(Number(req.params.id));
+  if (!u || u.banned) throw Object.assign(new Error('User not found'), { status: 404 });
+  const stats = db.prepare('SELECT COUNT(*) AS plays, COALESCE(MAX(payout - bet),0) AS bestWin FROM plays WHERE user_id=?').get(u.id);
+  const t = db.prepare('SELECT COUNT(*) AS played, SUM(CASE WHEN rank=1 THEN 1 ELSE 0 END) AS wins FROM entries WHERE user_id=? AND rank IS NOT NULL').get(u.id);
+  return { ...publicUser(u), stats: { ...stats, tournaments: t.played, tournamentWins: t.wins || 0 },
+    followers: db.prepare('SELECT COUNT(*) AS n FROM follows WHERE followee=?').get(u.id).n,
+    following: db.prepare('SELECT COUNT(*) AS n FROM follows WHERE follower=?').get(u.id).n,
+    isFollowing: !!db.prepare('SELECT 1 FROM follows WHERE follower=? AND followee=?').get(req.user.id, u.id),
+    posts: feed(req.user.id, { userId: u.id }) };
+}));
+app.post('/api/users/:id/follow', auth.requireUser, wrap((req) => {
+  const id = Number(req.params.id);
+  if (id === req.user.id) throw Object.assign(new Error("You can't follow yourself"), { status: 400 });
+  const r = db.prepare('DELETE FROM follows WHERE follower=? AND followee=?').run(req.user.id, id);
+  if (!r.changes) db.prepare('INSERT INTO follows (follower, followee) VALUES (?,?)').run(req.user.id, id);
+  return { following: !r.changes };
+}));
+app.get('/api/leaderboard', auth.requireUser, wrap(() => ({
+  chips: db.prepare('SELECT * FROM users WHERE banned=0 ORDER BY chips DESC LIMIT 20').all().map((u) => ({ ...publicUser(u), value: u.chips })),
+  tournaments: db.prepare('SELECT u.*, COUNT(*) AS wins FROM entries e JOIN users u ON u.id=e.user_id WHERE e.rank=1 AND u.banned=0 GROUP BY u.id ORDER BY wins DESC LIMIT 20').all().map((u) => ({ ...publicUser(u), value: u.wins })),
+})));
+app.get('/api/search', auth.requireUser, wrap((req) => db.prepare("SELECT * FROM users WHERE banned=0 AND username LIKE ? LIMIT 10").all('%' + String(req.query.q || '').replace(/[%_]/g, '') + '%').map(publicUser)));
+
+// ---------- feed ----------
+function feed(viewerId, { userId, following, before } = {}) {
+  const where = ['p.hidden = 0', 'u.banned = 0'], args = [];
+  if (userId) { where.push('p.user_id = ?'); args.push(userId); }
+  if (following) { where.push('(p.user_id IN (SELECT followee FROM follows WHERE follower = ?) OR p.user_id = ?)'); args.push(viewerId, viewerId); }
+  if (before) { where.push('p.id < ?'); args.push(Number(before)); }
+  return db.prepare(`SELECT p.*, u.username, u.wallet, u.avatar, u.is_holder,
+      (SELECT COUNT(*) FROM likes l WHERE l.post_id=p.id) AS likes,
+      (SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id) AS comments,
+      EXISTS(SELECT 1 FROM likes l WHERE l.post_id=p.id AND l.user_id=?) AS liked
+    FROM posts p JOIN users u ON u.id = p.user_id WHERE ${where.join(' AND ')} ORDER BY p.id DESC LIMIT 20`).all(viewerId, ...args)
+    .map((p) => ({ id: p.id, text: p.text, image: p.image, kind: p.kind, createdAt: p.created_at, likes: p.likes, comments: p.comments, liked: !!p.liked,
+      user: { id: p.user_id, username: p.username || shortWallet(p.wallet), avatar: p.avatar, holder: !!p.is_holder } }));
+}
+app.get('/api/feed', auth.requireUser, wrap((req) => feed(req.user.id, { following: req.query.scope === 'following', before: req.query.before })));
+app.post('/api/posts', auth.requireUser, wrap((req) => {
+  let { text, image, playId } = req.body, kind = 'post';
+  text = clean(text, 1000);
+  if (playId) {
+    const p = db.prepare('SELECT * FROM plays WHERE id=? AND user_id=?').get(Number(playId), req.user.id);
+    if (!p) throw Object.assign(new Error('Play not found'), { status: 404 });
+    const name = (games.CATALOG.find((g) => g.id === p.game) || {}).name || p.game;
+    kind = 'win';
+    text = `${text ? text + '\n\n' : ''}🏆 Won ${(p.payout - p.bet).toLocaleString('en-US')} chips on ${name} (${(p.payout / p.bet).toFixed(2)}x). Provably fair: nonce ${p.nonce}, seed hash ${p.server_seed_hash.slice(0, 12)}…`;
+  }
+  if (image != null && image !== '') {
+    if (!/^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(image) || image.length > 1_500_000) throw Object.assign(new Error('Image must be PNG, JPG, GIF or WEBP under 1 MB'), { status: 400 });
+  } else image = null;
+  if (!text && !image) throw Object.assign(new Error('Write something or add a photo'), { status: 400 });
+  const r = db.prepare('INSERT INTO posts (user_id, text, image, kind, created_at) VALUES (?,?,?,?,?)').run(req.user.id, text, image, kind, Date.now());
+  const post = feed(req.user.id, { before: Number(r.lastInsertRowid) + 1 })[0];
+  io.emit('feed:new', { id: post.id, user: post.user.username });
+  return post;
+}));
+app.delete('/api/posts/:id', auth.requireUser, wrap((req) => {
+  const p = db.prepare('SELECT * FROM posts WHERE id=?').get(Number(req.params.id));
+  if (!p || (p.user_id !== req.user.id && !auth.isAdmin(req.user))) throw Object.assign(new Error('Not allowed'), { status: 403 });
+  db.prepare('UPDATE posts SET hidden=1 WHERE id=?').run(p.id);
+  return { ok: true };
+}));
+app.post('/api/posts/:id/like', auth.requireUser, wrap((req) => {
+  const id = Number(req.params.id);
+  const r = db.prepare('DELETE FROM likes WHERE post_id=? AND user_id=?').run(id, req.user.id);
+  if (!r.changes) db.prepare('INSERT INTO likes (post_id, user_id) VALUES (?,?)').run(id, req.user.id);
+  return { liked: !r.changes, likes: db.prepare('SELECT COUNT(*) AS n FROM likes WHERE post_id=?').get(id).n };
+}));
+app.get('/api/posts/:id/comments', auth.requireUser, wrap((req) => db.prepare(
+  'SELECT c.*, u.username, u.wallet, u.avatar FROM comments c JOIN users u ON u.id=c.user_id WHERE post_id=? AND u.banned=0 ORDER BY c.id LIMIT 200').all(Number(req.params.id))
+  .map((c) => ({ id: c.id, text: c.text, createdAt: c.created_at, user: { id: c.user_id, username: c.username || shortWallet(c.wallet), avatar: c.avatar } }))));
+app.post('/api/posts/:id/comments', auth.requireUser, wrap((req) => {
+  const text = clean(req.body.text, 500);
+  if (!text) throw Object.assign(new Error('Comment is empty'), { status: 400 });
+  db.prepare('INSERT INTO comments (post_id, user_id, text, created_at) VALUES (?,?,?,?)').run(Number(req.params.id), req.user.id, text, Date.now());
+  return { ok: true };
+}));
+app.post('/api/report', auth.requireUser, wrap((req) => {
+  const { type, id, reason } = req.body;
+  if (!['post', 'user', 'message', 'comment'].includes(type)) throw Object.assign(new Error('Bad report'), { status: 400 });
+  db.prepare('INSERT INTO reports (reporter, target_type, target_id, reason, created_at) VALUES (?,?,?,?,?)').run(req.user.id, type, Number(id), clean(reason, 300), Date.now());
+  return { ok: true };
+}));
+
+// ---------- house games (free chips) ----------
+app.get('/api/games', (req, res) => res.json({ games: games.CATALOG, plinko: games.PLINKO, wheel: games.WHEEL, slots: games.SLOTS }));
+app.get('/api/fair', auth.requireUser, wrap((req) => fair.publicSeeds(req.user.id)));
+app.post('/api/fair/rotate', auth.requireUser, wrap((req) => fair.rotate(req.user.id, req.body.clientSeed)));
+app.get('/api/history', auth.requireUser, wrap((req) => db.prepare('SELECT id, game, bet, payout, server_seed_hash, client_seed, nonce, created_at FROM plays WHERE user_id=? ORDER BY id DESC LIMIT 50').all(req.user.id)));
+app.post('/api/play/:game', auth.requireUser, wrap((req) => {
+  const out = games.playInstant(req.user, req.params.game, req.body);
+  out.playId = db.prepare('SELECT MAX(id) AS id FROM plays WHERE user_id=?').get(req.user.id).id;
+  if (out.profit >= 25000) bigWin(req.user, (games.CATALOG.find((g) => g.id === out.game) || {}).name, out.payout, out.payout / out.bet);
+  return out;
+}));
+app.get('/api/step', auth.requireUser, wrap((req) => games.current(req.user)));
+app.post('/api/step/:game/:action', auth.requireUser, wrap((req) => {
+  const out = games.stepGame(req.user, req.params.game, req.params.action, req.body);
+  if (out.done) {
+    out.playId = db.prepare('SELECT MAX(id) AS id FROM plays WHERE user_id=?').get(req.user.id).id;
+    if (out.payout - out.bet >= 25000) bigWin(req.user, req.params.game === 'mines' ? 'Mines' : 'Blackjack', out.payout, out.payout / out.bet);
+  }
+  return out;
+}));
+app.post('/api/crash/bet', auth.requireUser, wrap((req) => { crash.bet(req.user, req.body.bet, req.body.auto); return { ok: true }; }));
+app.post('/api/crash/cashout', auth.requireUser, wrap((req) => crash.cashout(req.user)));
+
+// ---------- skill tournaments ----------
+app.get('/api/tournaments', auth.requireUser, wrap((req) => ({ list: tourn.list(req.user.id), games: tourn.GAMES })));
+app.get('/api/tournaments/:id', auth.requireUser, wrap((req) => tourn.get(Number(req.params.id), req.user.id)));
+app.post('/api/tournaments/:id/join', auth.requireUser, wrap((req) => { const r = tourn.join(req.user, Number(req.params.id), { country: countryOf(req) }); io.emit('tournaments:update'); return r; }));
+app.post('/api/tournaments/:id/leave', auth.requireUser, wrap((req) => { const r = tourn.leave(req.user, Number(req.params.id)); io.emit('tournaments:update'); return r; }));
+app.post('/api/tournaments/:id/start', auth.requireUser, wrap((req) => tourn.start(req.user, Number(req.params.id))));
+app.post('/api/tournaments/:id/submit', auth.requireUser, wrap((req) => { const r = tourn.submit(req.user, Number(req.params.id), req.body); io.emit('tournaments:update'); return r; }));
+
+// ---------- admin ----------
+function requireAdmin(req, res, next) { if (!auth.isAdmin(req.user)) return res.status(403).json({ error: 'Admins only' }); next(); }
+app.get('/api/admin/reports', auth.requireUser, requireAdmin, wrap(() => db.prepare('SELECT * FROM reports ORDER BY id DESC LIMIT 100').all()));
+app.post('/api/admin/ban', auth.requireUser, requireAdmin, wrap((req) => { db.prepare('UPDATE users SET banned=? WHERE id=?').run(req.body.banned === false ? 0 : 1, Number(req.body.userId)); return { ok: true }; }));
+app.get('/api/admin/stats', auth.requireUser, requireAdmin, wrap(() => ({
+  users: db.prepare('SELECT COUNT(*) AS n FROM users').get().n,
+  plays24h: db.prepare('SELECT COUNT(*) AS n FROM plays WHERE created_at > ?').get(Date.now() - 864e5).n,
+  platformFees: db.prepare("SELECT currency, SUM(amount) AS total FROM ledger WHERE reason='platform_fee' GROUP BY currency").all(),
+})));
+
+app.get('/health', (req, res) => res.json({ ok: true }));
+app.use('/shared', express.static(path.join(__dirname, '..', 'shared')));
+app.use(express.static(path.join(__dirname, '..', 'public')));
+app.get(/^\/(?!api|socket\.io).*/, (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'index.html')));
+
+// ---------- realtime: chat, presence, party rooms with video ----------
+const online = new Map(); // userId -> count of sockets
+const parties = new Map(); // code -> Map(socketId -> member)
+const lastMsg = new Map();
+
+function bigWin(user, gameName, payout, mult) {
+  const text = `🔥 ${displayName(user)} just won ${payout.toLocaleString('en-US')} chips on ${gameName} (${Number(mult).toFixed(2)}x)!`;
+  io.to('chat:lobby').emit('chat:system', { room: 'lobby', text, createdAt: Date.now() });
+}
+const crash = createCrash(io, { onBigWin: (b, g, payout, mult) => bigWin({ username: b.username, wallet: '' }, g, payout, mult) });
+tourn.init((id) => io.emit('tournaments:update', { settled: id }));
+
+function canJoinChat(user, room) {
+  if (room === 'lobby') return true;
+  if (/^game:[a-z0-9]+$/.test(room)) return true;
+  if (/^party:[A-Z0-9]{6}$/.test(room)) return parties.has(room.slice(6)) && [...parties.get(room.slice(6)).values()].some((m) => m.userId === user.id);
+  const dm = /^dm:(\d+)-(\d+)$/.exec(room);
+  if (dm) return Number(dm[1]) < Number(dm[2]) && (Number(dm[1]) === user.id || Number(dm[2]) === user.id);
+  if (/^tourn:\d+$/.test(room)) return !!db.prepare('SELECT 1 FROM entries WHERE tournament_id=? AND user_id=?').get(Number(room.slice(6)), user.id);
+  return false;
+}
+function history(room) {
+  return db.prepare('SELECT m.*, u.username, u.wallet, u.avatar, u.is_holder FROM messages m JOIN users u ON u.id=m.user_id WHERE room=? AND u.banned=0 ORDER BY m.id DESC LIMIT 50').all(room)
+    .reverse().map(msgOut);
+}
+function msgOut(m) { return { id: m.id, room: m.room, text: m.text, createdAt: m.created_at, user: { id: m.user_id, username: m.username || shortWallet(m.wallet), avatar: m.avatar, holder: !!m.is_holder } }; }
+function partyMembers(code) { return [...(parties.get(code) || new Map()).entries()].map(([sid, m]) => ({ socketId: sid, ...m })); }
+function leaveParty(socket) {
+  const code = socket.data.party;
+  if (!code) return;
+  const p = parties.get(code);
+  socket.data.party = null;
+  socket.leave('party:' + code);
+  if (!p) return;
+  p.delete(socket.id);
+  if (!p.size) parties.delete(code);
+  else io.to('party:' + code).emit('party:members', { code, members: partyMembers(code) });
+  io.to('party:' + code).emit('rtc:left', { socketId: socket.id });
+}
+
+io.use((socket, next) => {
+  const u = auth.userFromToken(socket.handshake.auth?.token);
+  if (!u) return next(new Error('unauthorized'));
+  socket.data.userId = u.id;
+  next();
+});
+io.on('connection', (socket) => {
+  const userId = socket.data.userId;
+  const getUser = () => db.prepare('SELECT * FROM users WHERE id=?').get(userId);
+  socket.join('user:' + userId);
+  socket.join('chat:lobby');
+  online.set(userId, (online.get(userId) || 0) + 1);
+  io.emit('presence', { online: online.size });
+  const ack = (cb, v) => typeof cb === 'function' && cb(v);
+
+  socket.on('chat:join', (room, cb) => {
+    room = String(room || '');
+    const u = getUser();
+    if (!u || u.banned || !canJoinChat(u, room)) return ack(cb, { error: 'Not allowed' });
+    socket.join('chat:' + room);
+    if (room === 'game:crash') socket.join('game:crash'), socket.emit('crash:state', crash.state());
+    ack(cb, { room, messages: history(room) });
+  });
+  socket.on('chat:leave', (room) => { socket.leave('chat:' + room); if (room === 'game:crash') socket.leave('game:crash'); });
+  socket.on('chat:send', ({ room, text } = {}, cb) => {
+    const u = getUser();
+    room = String(room || '');
+    if (!u || u.banned || !socket.rooms.has('chat:' + room)) return ack(cb, { error: 'Join the room first' });
+    const now = Date.now();
+    if (now - (lastMsg.get(userId) || 0) < 600) return ack(cb, { error: 'Too fast' });
+    lastMsg.set(userId, now);
+    const t = clean(text, 500);
+    if (!t) return ack(cb, { error: 'Empty' });
+    const r = db.prepare('INSERT INTO messages (room, user_id, text, created_at) VALUES (?,?,?,?)').run(room, userId, t, now);
+    const msg = msgOut({ id: Number(r.lastInsertRowid), room, text: t, created_at: now, user_id: userId, username: u.username, wallet: u.wallet, avatar: u.avatar, is_holder: u.is_holder });
+    io.to('chat:' + room).emit('chat:message', msg);
+    const dm = /^dm:(\d+)-(\d+)$/.exec(room);
+    if (dm) for (const id of [dm[1], dm[2]]) if (Number(id) !== userId) io.to('user:' + id).emit('dm:notify', { room, from: msg.user });
+    ack(cb, { ok: true });
+  });
+
+  // Party rooms: friends hang out with video + chat while each plays any game.
+  socket.on('party:create', (_, cb) => {
+    leaveParty(socket);
+    let code;
+    do code = Math.random().toString(36).slice(2, 8).toUpperCase().replace(/[^A-Z0-9]/g, 'X'); while (parties.has(code) || code.length !== 6);
+    parties.set(code, new Map());
+    joinParty(code, cb);
+  });
+  socket.on('party:join', (code, cb) => joinParty(String(code || '').toUpperCase(), cb));
+  socket.on('party:leave', () => leaveParty(socket));
+  function joinParty(code, cb) {
+    const p = parties.get(code);
+    if (!p) return ack(cb, { error: 'Room not found' });
+    if (p.size >= 6 && !p.has(socket.id)) return ack(cb, { error: 'Room is full (6 max)' });
+    if (socket.data.party && socket.data.party !== code) leaveParty(socket);
+    const u = getUser();
+    const peers = partyMembers(code).filter((m) => m.socketId !== socket.id);
+    p.set(socket.id, { userId, username: displayName(u), avatar: u.avatar, playing: null });
+    socket.data.party = code;
+    socket.join('party:' + code);
+    socket.join('chat:party:' + code);
+    io.to('party:' + code).emit('party:members', { code, members: partyMembers(code) });
+    ack(cb, { code, peers, messages: history('party:' + code) });
+  }
+  socket.on('party:status', (playing) => {
+    const p = parties.get(socket.data.party);
+    if (!p || !p.has(socket.id)) return;
+    p.get(socket.id).playing = String(playing || '').slice(0, 30) || null;
+    io.to('party:' + socket.data.party).emit('party:members', { code: socket.data.party, members: partyMembers(socket.data.party) });
+  });
+  // WebRTC signalling, only between members of the same party room.
+  socket.on('rtc:signal', ({ to, data } = {}) => {
+    const p = parties.get(socket.data.party);
+    if (!p || !p.has(socket.id) || !p.has(to)) return;
+    io.to(to).emit('rtc:signal', { from: socket.id, data });
+  });
+  socket.on('disconnect', () => {
+    leaveParty(socket);
+    const n = (online.get(userId) || 1) - 1;
+    if (n <= 0) online.delete(userId); else online.set(userId, n);
+    io.emit('presence', { online: online.size });
+  });
+});
+
+if (require.main === module) {
+  server.listen(config.port, () => console.log(`${config.appName} running on http://localhost:${config.port}${config.demoLogin ? ' (demo login ON)' : ''}`));
+}
+module.exports = { app, server, io };
