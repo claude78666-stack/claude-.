@@ -170,7 +170,7 @@ function connectSocket() {
   s.on('feed:new', () => window.onFeedNew && window.onFeedNew());
   s.on('tournaments:update', () => window.onTournamentsUpdate && window.onTournamentsUpdate());
   s.on('crash:state', (st) => window.onCrashState && window.onCrashState(st));
-  s.on('crash:cashed', ({ mult, payout, tournamentId }) => { toast(`Cashed out at ${mult}x: +${fmt(payout)}`, 'ok'); tournamentId ? window.TCTX?.refresh() : refreshMe(); });
+  s.on('crash:cashed', ({ mult, payout, tournamentId }) => { toast(`Cashed out at ${mult}x: +${fmt(payout)}`, 'ok'); window.FX && FX.maybeBigWin({ bet: payout / mult, payout, playId: 'crash:' + payout + ':' + mult }); tournamentId ? window.TCTX?.refresh() : refreshMe(); });
   s.on('colors:state', (st) => window.onColorsState && window.onColorsState(st));
   s.on('colors:settled', ({ pick, payout, tournamentId }) => { if (payout) toast(`Color Rush: ${pick} won +${fmt(payout)}`, 'ok'); tournamentId ? window.TCTX?.refresh() : refreshMe(); });
   s.on('tournament:result', (r) => {

@@ -48,6 +48,7 @@ async function play(game, body) {
 function resultHtml(r) {
   const profit = r.payout - r.bet;
   const share = profit > 0 && r.playId ? ` <button class="btn small" data-action="share" data-play="${r.playId}">📣 Share</button>` : '';
+  if (profit > 0) window.FX && FX.maybeBigWin(r);
   if (profit > 0) return `<span class="win">+${fmt(profit)} chips (${(r.payout / r.bet).toFixed(2)}x)</span>${share}`;
   if (profit === 0) return `<span class="muted">Push: bet returned</span>`;
   return `<span class="lose">−${fmt(-profit)} chips</span>`;
