@@ -11,6 +11,7 @@ const routes = {
 async function route() {
   if (App.cleanup) { try { App.cleanup(); } catch {} App.cleanup = null; }
   window.TCTX = null;
+  document.querySelectorAll('.match-overlay, .story-viewer').forEach((o) => o.remove()); // overlays don't follow you to another page
   window.onFeedNew = window.onTournamentsUpdate = null;
   window.currentGameName = '';
   for (const room of [...Chat.rooms.keys()]) if (room.startsWith('game:') || room.startsWith('tourn:')) Chat.close(room);

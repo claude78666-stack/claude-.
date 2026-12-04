@@ -821,3 +821,13 @@ body.guest .chat-fab { display: none !important; }
   .scr *, .bx * { animation: none !important; }
   [data-r] { opacity: 1; transform: none; transition: none; }
 }
+
+/* Discover keeps a phone-shaped card on wide screens; faces sit high in the frame */
+.view > .discover { max-width: 440px; }
+.sc-photos img { object-position: center 22%; }
+/* top bar: the online count steps aside when the nav needs the room */
+@media (max-width: 1500px) { body:not(.guest) .topbar .online { display: none; } }
+@media (min-width: 1101px) and (max-width: 1320px) {
+  .topnav a { padding: 8px 9px; font-size: 13.5px; }
+  body:not(.guest) .me-link span:not(#me-avatar) { display: none; }
+}
