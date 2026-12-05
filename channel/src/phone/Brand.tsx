@@ -56,3 +56,20 @@ export const Banner: React.FC = () => (
     </div>
   </AbsoluteFill>
 );
+
+/** Wordmark logo: the name inside a comment bubble. Transparent background unless `bg` is set. */
+export const Logo: React.FC<{bg?: boolean}> = ({bg}) => (
+  <AbsoluteFill style={{background: bg ? BG : 'transparent', alignItems: 'center', justifyContent: 'center'}}>
+    <div style={{position: 'relative', transform: 'rotate(-4deg)', marginTop: -70}}>
+      <div style={{position: 'absolute', left: 150, bottom: -92, width: 0, height: 0, borderLeft: `70px solid transparent`, borderRight: `70px solid transparent`, borderTop: `130px solid ${INK}`, transform: 'skewX(-24deg)'}} />
+      <div style={{background: '#ffd600', border: `22px solid ${INK}`, borderRadius: 90, boxShadow: `18px 18px 0 ${INK}`, padding: '34px 80px 26px', textAlign: 'center'}}>
+        <div style={{fontFamily: BLOCK, fontSize: 250, lineHeight: 0.98, color: INK, letterSpacing: 2}}>YOU DID</div>
+        <div style={{fontFamily: BLOCK, fontSize: 250, lineHeight: 0.98, color: '#fff8e1', WebkitTextStroke: `20px ${INK}`, paintOrder: 'stroke fill', textShadow: extrude(16), letterSpacing: 6}}>THIS</div>
+      </div>
+      <div style={{position: 'absolute', left: 166, bottom: -62, width: 0, height: 0, borderLeft: `46px solid transparent`, borderRight: `46px solid transparent`, borderTop: `88px solid #ffd600`, transform: 'skewX(-24deg)'}} />
+      <div style={{position: 'absolute', right: 20, bottom: -105, display: 'flex', gap: 18}}>
+        {['A', 'B', 'C'].map((k, i) => <span key={k} style={{fontFamily: BLOCK, fontSize: 100, lineHeight: 1.25, color: '#fff', background: CHIP[i], border: `12px solid ${INK}`, borderRadius: 30, padding: '0 34px', boxShadow: `9px 9px 0 ${INK}`, transform: `rotate(${(i - 1) * 6}deg)`}}>{k}</span>)}
+      </div>
+    </div>
+  </AbsoluteFill>
+);
