@@ -38,7 +38,7 @@ function queue(userId, amount, reason, ref) {
   const now = Date.now();
   let status = amount <= config.payouts.autoApproveMax ? 'approved' : 'pending';
   let error = null;
-  if (u.wallet.startsWith('DEMO')) { status = 'skipped'; error = 'demo account has no real wallet'; }
+  if (/^(DEMO|MAIL)/.test(u.wallet)) { status = 'skipped'; error = 'no wallet linked to this account'; }
   db.prepare('INSERT INTO payouts (user_id, wallet, amount, reason, ref, status, error, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)')
     .run(userId, u.wallet, amount, reason, ref == null ? null : String(ref), status, error, now, now);
 }

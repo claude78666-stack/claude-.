@@ -33,6 +33,8 @@ const sym = () => '$' + config.tokenSymbol;
 const onChain = () => !!(config.tokenMint && config.solanaRpc && payouts.treasuryAddress());
 const canSimulate = () => !onChain() && config.demoLogin;
 const isDemo = (u) => String(u.wallet).startsWith('DEMO');
+const { hasWallet } = require('./accounts');
+const needWallet = (u) => { if (!hasWallet(u) && !(isDemo(u) && canSimulate())) throw err('Link a wallet to your account first (Profile → Edit profile)', 403); };
 const expired = (d) => Date.now() > d.created_at + W.depositMinutes * 60000;
 
 function depositsOpen(country) {
@@ -47,7 +49,7 @@ function info(user, country) {
   const u = db.prepare('SELECT token_balance FROM users WHERE id=?').get(user.id);
   const p = price.get();
   return {
-    balance: u.token_balance, price: p, symbol: config.tokenSymbol, wallet: user.wallet, mint: config.tokenMint || null,
+    balance: u.token_balance, price: p, symbol: config.tokenSymbol, wallet: hasWallet(user) || isDemo(user) ? user.wallet : null, mint: config.tokenMint || null,
     depositsClosed: depositsOpen(country), canSimulate: canSimulate(), payoutsLive: payouts.enabled(),
     minDeposit: W.minDeposit, maxDeposit: W.maxDeposit, minWithdraw: W.minWithdraw, autoApproveMax: config.payouts.autoApproveMax,
     withdrawnToday: withdrawnToday(user.id), withdrawDailyMax: W.withdrawDailyMax,
@@ -59,7 +61,7 @@ function history(userId) {
     .map((d) => ({ type: 'deposit', id: d.id, amount: d.status === 'credited' ? d.credited : d.amount, status: d.status, sig: d.tx_sig && !d.tx_sig.startsWith('demo-') ? d.tx_sig : null, at: d.created_at }));
   const wd = db.prepare("SELECT id, amount, status, tx_sig, error, created_at FROM payouts WHERE user_id=? AND reason='withdrawal' ORDER BY id DESC LIMIT 30").all(userId)
     .map((p) => ({ type: 'withdrawal', id: p.id, amount: p.amount, status: p.status, sig: p.tx_sig, note: p.status === 'sent' && !String(p.error || '').startsWith('demo') ? null : p.error, at: p.created_at }));
-  return [...dep, ...wd].sort((a, b) => b.at - a.at).slice(0, 40);
+  return [...dep, ...wd, ...require('./gifts').history(userId)].sort((a, b) => b.at - a.at).slice(0, 40);
 }
 
 // ----- deposits -----
@@ -77,7 +79,7 @@ function own(user, id) {
 function createDeposit(user, body = {}, { country } = {}) {
   const closed = depositsOpen(country);
   if (closed) throw err(closed, 403);
-  if (isDemo(user) && !canSimulate()) throw err('Sign in with a wallet to deposit', 403);
+  needWallet(user);
   const amount = round6(Number(body.amount));
   if (!(amount >= W.minDeposit) || amount > W.maxDeposit) throw err(`Deposits are ${W.minDeposit.toLocaleString('en-US')}–${W.maxDeposit.toLocaleString('en-US')} ${sym()}`);
   return tx(() => {
@@ -191,7 +193,7 @@ const withdrawnToday = (userId) => db.prepare("SELECT COALESCE(SUM(amount),0) AS
 function withdraw(user, body = {}) {
   const amount = round6(Number(body.amount));
   if (!(amount >= W.minWithdraw)) throw err(`The smallest withdrawal is ${W.minWithdraw.toLocaleString('en-US')} ${sym()}`);
-  if (isDemo(user) && !canSimulate()) throw err('Demo accounts have no wallet to withdraw to', 403);
+  needWallet(user);
   return tx(() => {
     const u = db.prepare('SELECT * FROM users WHERE id=?').get(user.id);
     if (u.banned) throw err('This account is suspended', 403);

@@ -55,7 +55,7 @@ function setMe(me) {
   App.me = me;
   document.body.classList.toggle('guest', !me);
   $('#wallet-info').classList.toggle('hidden', !me);
-  $('#connect-btn').textContent = me ? 'Log out' : 'Connect wallet';
+  $('#connect-btn').textContent = me ? 'Log out' : 'Sign up / Log in';
   $('#connect-btn').classList.toggle('primary', !me);
   $('#connect-btn').classList.toggle('logged', !!me);
   if (!me) return;
@@ -119,18 +119,44 @@ function connectModal() {
   const phantomLink = `https://phantom.app/ul/browse/${here}?ref=${ref}`;
   const solflareLink = `https://solflare.com/ul/v1/browse/${here}?ref=${ref}`;
   const phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-  modal(`
-    <h2>Connect your wallet</h2>
-    <p class="muted">Sign a free message to prove the wallet is yours. No transaction, no fees, and we never see your keys.</p>
-    <div class="stack">
+  const walletHtml = `<p class="muted" style="margin:0">Sign a free message to prove the wallet is yours. No transaction, no fees, and we never see your keys.</p>
       ${ws.map((w, i) => `<button class="btn big" data-w="${i}">${w.icon} ${w.name}</button>`).join('')}
       ${ws.length ? '' : phone
         ? `<p class="muted" style="margin:0">On a phone, ${esc(App.cfg.appName)} opens inside your wallet app and connects in one tap:</p>
            <a class="btn big wallet-link phantom" href="${esc(phantomLink)}">👻 Open in Phantom</a><a class="btn big wallet-link solflare" href="${esc(solflareLink)}">🔆 Open in Solflare</a>
            <button class="btn ghost" data-action="copy-link">🔗 Using another wallet? Copy the link and paste it in its browser</button>`
-        : `<p class="note">No Solana wallet found in this browser. Install <a href="https://phantom.com/download" target="_blank" rel="noopener"><b>Phantom</b></a> or <a href="https://solflare.com/download" target="_blank" rel="noopener"><b>Solflare</b></a>, then reload this page.</p>`}
-      ${App.cfg.demoLogin ? `<div class="row"><input id="demo-name" placeholder="demo name" maxlength="20" style="flex:1"><button class="btn" id="demo-go">Demo login</button></div><p class="muted" style="font-size:12px">Demo login is for testing only and is switched off in production.</p>` : ''}
-    </div>`, (el) => {
+        : `<p class="note">No Solana wallet found in this browser. Install <a href="https://phantom.com/download" target="_blank" rel="noopener"><b>Phantom</b></a> or <a href="https://solflare.com/download" target="_blank" rel="noopener"><b>Solflare</b></a>, then reload this page.</p>`}`;
+  modal(`
+    <div class="auth-tabs"><button class="sel" data-auth="signup">Sign up</button><button data-auth="login">Log in</button></div>
+    <form class="stack auth-pane" id="auth-signup" autocomplete="on">
+      <label>Email<input name="email" type="email" required autocomplete="email" placeholder="you@example.com"></label>
+      <label>Phone number<input name="phone" type="tel" required autocomplete="tel" placeholder="+1 555 123 4567"></label>
+      <label>Username<input name="username" required minlength="3" maxlength="20" pattern="[a-zA-Z0-9_]{3,20}" autocomplete="username" placeholder="3–20 letters, numbers or _">
+        <small class="auth-warn">⚠️ Choose carefully: your username is <b>permanent</b>. It can never be changed, and each email gets only one.</small></label>
+      <label>Password<input name="password" type="password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters"></label>
+      <label class="auth-check"><input name="adult" type="checkbox" required> I am 18 or older and agree to the <a href="#/terms" target="_blank">terms</a></label>
+      <button class="btn primary big">Create account</button>
+    </form>
+    <form class="stack auth-pane hidden" id="auth-login" autocomplete="on">
+      <label>Email<input name="email" type="email" required autocomplete="email" placeholder="you@example.com"></label>
+      <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
+      <button class="btn primary big">Log in</button>
+    </form>
+    <details class="auth-more"${inWalletApp() ? ' open' : ''}><summary>Have a Solana wallet? Connect it instead</summary><div class="stack" style="margin-top:10px">${walletHtml}</div></details>
+    ${App.cfg.demoLogin ? `<details class="auth-more"><summary>Demo login (testing only)</summary><div class="row" style="margin-top:10px"><input id="demo-name" placeholder="demo name" maxlength="20" style="flex:1"><button class="btn" id="demo-go">Demo login</button></div><p class="muted" style="font-size:12px">Switched off in production.</p></details>` : ''}`, (el) => {
+    $$('[data-auth]', el).forEach((t) => t.onclick = () => {
+      $$('[data-auth]', el).forEach((x) => x.classList.toggle('sel', x === t));
+      $('#auth-signup', el).classList.toggle('hidden', t.dataset.auth !== 'signup'); $('#auth-login', el).classList.toggle('hidden', t.dataset.auth !== 'login');
+    });
+    const submit = (form, path, body) => { form.onsubmit = async (e) => {
+      e.preventDefault(); const btn = $('button', form); btn.disabled = true;
+      try { afterLogin(await api(path, { method: 'POST', body: body(form) })); } catch (err) { toast(err.message, 'err'); btn.disabled = false; }
+    }; };
+    submit($('#auth-signup', el), '/auth/signup', (f) => {
+      if (!confirm(`Make "${f.username.value.trim()}" your username forever? It can't be changed later.`)) throw new Error('Pick the username you want to keep');
+      return { email: f.email.value, phone: f.phone.value, username: f.username.value.trim(), password: f.password.value, adult: f.adult.checked };
+    });
+    submit($('#auth-login', el), '/auth/login', (f) => ({ email: f.email.value, password: f.password.value }));
     $$('[data-w]', el).forEach((b) => b.onclick = async () => {
       b.disabled = true;
       try { await loginWith(ws[b.dataset.w].p); } catch (e) { toast(e.message || 'Wallet login cancelled', 'err'); b.disabled = false; }
@@ -138,6 +164,19 @@ function connectModal() {
     const demo = $('#demo-go', el);
     if (demo) demo.onclick = async () => { try { afterLogin(await api('/auth/demo', { method: 'POST', body: { name: $('#demo-name').value } })); } catch (e) { toast(e.message, 'err'); } };
   });
+}
+const inWalletApp = () => walletProviders().length > 0 && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+// Adds a wallet to an email account: same free signature as a wallet login.
+async function linkWallet() {
+  const ws = walletProviders();
+  if (!ws.length) return toast('No Solana wallet found here. Open this site in Phantom or Solflare, log in, and link from there.', 'err');
+  const provider = ws[0].p;
+  const r = await provider.connect();
+  const pk = (r?.publicKey || provider.publicKey).toString();
+  const { nonce, message } = await api('/auth/nonce?wallet=' + encodeURIComponent(pk));
+  const signed = await provider.signMessage(new TextEncoder().encode(message), 'utf8');
+  setMe(await api('/auth/link-wallet', { method: 'POST', body: { wallet: pk, nonce, signature: b64(new Uint8Array(signed?.signature || signed)) } }));
+  toast('Wallet linked ✓', 'ok');
 }
 async function logout(silent) {
   if (!silent) await api('/auth/logout', { method: 'POST' }).catch(() => {});
@@ -157,12 +196,17 @@ function editProfileModal(first) {
     <div class="stack">
       ${me.hasUsername ? `<div><label>Username</label><div class="name-locked">🔒 <b>${esc(me.username)}</b><span class="muted">Yours forever. Usernames can't be changed.</span></div></div>`
         : `<div><label>Username</label><input id="pf-name" placeholder="3–20 letters, numbers or _" maxlength="20" style="width:100%" autocomplete="off">
-          <div class="muted" style="font-size:12px;margin-top:4px">⚠️ Choose carefully: your username is <b>permanent</b>. It stays linked to this wallet and no one else can ever take it.</div></div>`}
+          <div class="muted" style="font-size:12px;margin-top:4px">⚠️ Choose carefully: your username is <b>permanent</b>. It stays with this account and no one else can ever take it.</div></div>`}
       ${first ? '' : `<div><label>Profile picture</label><div class="pf-pic-row"><span class="pf-av lg" id="pf-pic">${me.photo ? `<img src="${esc(me.photo)}" alt="">` : `<span>${esc(me.avatar)}</span>`}</span>
         <label class="btn small">📷 ${me.photo ? 'Change photo' : 'Add a photo'}<input type="file" accept="image/*" hidden id="pf-file"></label>
         ${me.photo ? '<button class="btn small ghost" id="pf-rm">Remove</button>' : ''}</div></div>`}
       <div><label>${first ? 'Avatar' : 'Emoji (shown when you have no photo)'}</label><div class="emoji-pick">${AVATARS.map((a) => `<button data-a="${a}" class="${a === me.avatar ? 'sel' : ''}">${a}</button>`).join('')}</div></div>
       <div><label>Bio</label><textarea id="pf-bio" maxlength="160">${esc(me.bio)}</textarea></div>
+      ${first ? '' : `<div class="acct-box"><label>Account</label>
+        ${me.email ? `<div class="spread"><span class="muted">Email</span><b>${esc(me.email)}</b></div><div class="spread"><span class="muted">Phone</span><b>${esc(me.phone || '')}</b></div>` : ''}
+        <div class="spread"><span class="muted">Wallet</span>${me.hasWallet ? `<b>${esc(me.wallet)}</b>` : `<button class="btn small" id="pf-link" type="button">🔗 Link a Solana wallet</button>`}</div>
+        ${me.hasWallet ? '' : '<small class="muted">Optional. Only needed to deposit or withdraw $' + esc(App.cfg.tokenSymbol) + '.</small>'}
+        ${me.hasPassword ? '<button class="btn small ghost" id="pf-pw" type="button">Change password</button>' : ''}</div>`}
       <button class="btn primary big" id="pf-save">Save</button>
     </div>`, (el) => {
     let avatar = me.avatar;
@@ -172,6 +216,12 @@ function editProfileModal(first) {
       await api('/dating/photos', { method: 'POST', body: { image: await shrinkImage(f) } }); toast('Profile picture updated', 'ok'); await reload();
     }));
     $('#pf-rm', el) && ($('#pf-rm', el).onclick = guard(async () => { await api('/dating/photos/' + me.photo.split('/').pop(), { method: 'DELETE' }); await reload(); }));
+    $('#pf-link', el) && ($('#pf-link', el).onclick = guard(async () => { await linkWallet(); closeModal(); editProfileModal(); }));
+    $('#pf-pw', el) && ($('#pf-pw', el).onclick = guard(async () => {
+      const current = prompt('Your current password'); if (!current) return;
+      const next = prompt('New password (at least 8 characters)'); if (!next) return;
+      await api('/auth/password', { method: 'POST', body: { current, next } }); toast('Password changed', 'ok');
+    }));
     $$('[data-a]', el).forEach((b) => b.onclick = () => { avatar = b.dataset.a; $$('[data-a]', el).forEach((x) => x.classList.toggle('sel', x === b)); });
     $('#pf-save', el).onclick = async () => {
       const nameIn = $('#pf-name', el);
@@ -213,6 +263,7 @@ function connectSocket() {
   });
   s.on('stories:new', () => { clearTimeout(window._st); window._st = setTimeout(() => Stories.refreshBar && Stories.refreshBar(), 800); });
   Streaks.load();
+  s.on('gift:received', (g) => toast(`🎁 ${g.from} sent you ${g.item ? g.item.emoji + ' a ' + g.item.name : 'a gift'}: +${fmt(g.amount)} $${App.cfg.tokenSymbol}${g.note ? ' · “' + g.note + '”' : ''}`, 'ok'));
   s.on('balance:update', async () => { await refreshMe(); window.onBalanceUpdate && window.onBalanceUpdate(); });
   s.on('payout:sent', ({ amount }) => toast(`💸 ${fmt(amount)} $${App.cfg.tokenSymbol} sent to your wallet`, 'ok'));
   Party.bind(s);
@@ -338,7 +389,7 @@ const Party = {
   async create(done) { this.emitJoin('party:create', undefined, done); },
   async join(code) { this.emitJoin('party:join', code); },
   async emitJoin(ev, code, done) {
-    if (!App.socket) return toast('Connect your wallet first', 'err');
+    if (!App.socket) return toast('Log in first', 'err');
     if (!this.stream) {
       try { this.stream = await navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240, facingMode: 'user' }, audio: { echoCancellation: true, noiseSuppression: true } }); }
       catch { toast('Camera/mic not allowed: you can still chat and watch', ''); this.stream = null; }
@@ -431,7 +482,7 @@ function joinCall(code) {
 }
 // inviteRoom: a chat to post the invite in (a DM). Without one, the call starts and you share the 🔗 link.
 function startCall(inviteRoom) {
-  if (!App.me) return toast('Connect your wallet first', 'err');
+  if (!App.me) return toast('Log in first', 'err');
   const invite = (code) => {
     if (inviteRoom) App.socket.emit('chat:send', { room: inviteRoom, text: `📹 Video call: join me ${location.origin}/#/rooms/${code}` }, () => {});
     toast(inviteRoom ? 'Calling… invite sent ✓' : 'Call started. Tap 🔗 to invite friends', 'ok');

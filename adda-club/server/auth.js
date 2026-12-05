@@ -89,7 +89,7 @@ function userFromToken(token) {
 function requireUser(req, res, next) {
   const h = req.headers.authorization || '';
   const u = userFromToken(h.startsWith('Bearer ') ? h.slice(7) : null);
-  if (!u) return res.status(401).json({ error: 'Please connect your wallet' });
+  if (!u) return res.status(401).json({ error: 'Please log in' });
   req.user = u;
   next();
 }
@@ -99,7 +99,7 @@ function isAdmin(u) { return !!u && config.admins.includes(String(u.wallet)); } 
 // Holder badge: read the wallet's balance of TOKEN_MINT from a Solana RPC.
 const holderChecked = new Map(); // userId -> last RPC check (keeps RPC costs down)
 async function refreshHolder(user, { force = false } = {}) {
-  if (!config.tokenMint || !config.solanaRpc || user.wallet.startsWith('DEMO')) return user.is_holder;
+  if (!config.tokenMint || !config.solanaRpc || /^(DEMO|MAIL)/.test(user.wallet)) return user.is_holder;
   if (!force && Date.now() - (holderChecked.get(user.id) || 0) < 10 * 60 * 1000) return user.is_holder;
   holderChecked.set(user.id, Date.now());
   try {

@@ -70,6 +70,13 @@ const cfg = {
     withdrawDailyMax: Number(process.env.WITHDRAW_DAILY_MAX || 1000000), // per player, per 24h
   },
 
+  // Gifts between players, in tokens. The platform keeps feePct of each gift.
+  gifts: {
+    feePct: Number(process.env.GIFT_FEE_PCT ?? 5),
+    min: Number(process.env.GIFT_MIN || 1),
+    dailyMax: Number(process.env.GIFT_DAILY_MAX || 100000), // tokens one player can send in 24h
+  },
+
   startChips: 10000,
   dailyBonus: 5000,
   platformFeePct: Number(process.env.PLATFORM_FEE_PCT || 10),

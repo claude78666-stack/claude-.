@@ -1,6 +1,6 @@
 # Playmate ❤️
 
-A social games platform: Solana wallet login, Instagram-style feed, chat, video party rooms,
+A social games platform: email sign-up (Solana wallet optional), Instagram-style feed, chat, video party rooms,
 48 free-chip house games, Ludo, Spades and Gin Rummy vs the computer, **paid $MATE skill tournaments** (no free tournaments), and
 token prizes straight to winners' wallets.
 
@@ -42,6 +42,8 @@ with `DEMO_LOGIN=false` (see [`LAUNCH.md`](LAUNCH.md)).
 | Stories & streaks | 24-hour photo stories (everyone or friends only), who-viewed list, replies go to DMs, 😘 quick reply. Snapchat-style 🔥 streaks: both people message each day to grow it, ⏳ when it ends tonight, best streak kept. |
 | Feed | Posts with photos, likes, comments, follow, "For you" / "Following", share a win (with its fairness proof), report, delete. |
 | Feed extras | Challenge cards (a shared win becomes a "beat it" card with a Play button), polls, #hashtags with tag pages and an Explore grid, tournament and results cards, a suggested-reels row, and "join my video room" cards from friends (only when the room is opened to friends). |
+| Accounts | **Email is the main way in:** email, phone number, password and a username (`server/accounts.js`). One account per email and per phone, one username per account, and the username can never be changed (said on the sign-up form and confirmed before creating). Passwords are stored as salted scrypt hashes; wrong guesses and new accounts are rate-limited. Connecting a Solana wallet is optional: log in with one instead, or link one to an email account later (Edit profile). Emails and phone numbers are not verified yet and there is no password reset: both need an email/SMS provider. |
+| Gifts | A 🎁 Gift button on every profile sends tokens from your balance to another player: eight preset gifts or any amount, with an optional message. The platform keeps `GIFT_FEE_PCT` (5%) as a transaction fee, shown before sending; the receiver gets the rest and a live notification. Limits: `GIFT_MIN`, `GIFT_DAILY_MAX`; no gifts to yourself or between blocked players. |
 | Wallet (deposits and withdrawals) | `#/wallet`. **Deposit:** enter dollars or tokens, get a Solana Pay QR/link with a one-off reference; the server finds the payment on-chain and credits what actually arrived, only if it is `TOKEN_MINT`, went to the treasury, came from the player's signed-in wallet and wasn't used before. A background sweep credits payments that land after the page is closed. **Withdraw:** the amount leaves the balance at once and is queued as a payout to the signed-in wallet only; up to `PAYOUT_AUTO_APPROVE_MAX` goes automatically, more waits for an admin, `PAYOUT_DAILY_CAP` and `WITHDRAW_DAILY_MAX` apply. A waiting withdrawal can be cancelled; a rejected one is refunded. Deposits need `PAID_MODE=true` and an allowed region. In a local demo with no token set, both are simulated. |
 | Chat | Global lobby, a room per game, tournament rooms, direct messages, big-win announcements, rate limit, word filter. |
 | Party rooms | Video + voice for up to 6 friends (WebRTC). The call stays docked while everyone moves between games, and shows what each person is playing. |
@@ -103,6 +105,8 @@ Before switching `PAID_MODE` on you need: a lawyer's sign-off on skill-gaming ru
 | `DEPOSIT_MIN` / `DEPOSIT_MAX` | 10 / 10000000 | Deposit limits, in tokens |
 | `DEPOSIT_MINUTES` | 60 | How long a deposit request stays open |
 | `WITHDRAW_MIN` / `WITHDRAW_DAILY_MAX` | 10 / 1000000 | Smallest withdrawal / most one player can withdraw in 24h, in tokens |
+| `GIFT_FEE_PCT` | 5 | Platform's share of every gift |
+| `GIFT_MIN` / `GIFT_DAILY_MAX` | 1 / 100000 | Smallest gift / most one player can send in 24h, in tokens |
 | `FREE_TOURNAMENTS` | false | Brings back the retired free cups, player cups and chip tournaments. Leave off. |
 | `TOKEN_PRICE_USD` | (live) | Fixed token price in dollars; leave empty to use the live price |
 | `DEMO_TOKENS` | 20000 | Test tokens given to demo accounts (only with `DEMO_LOGIN=true`) |

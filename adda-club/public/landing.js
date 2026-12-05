@@ -75,8 +75,10 @@ function landing() {
   const solflareLink = `https://solflare.com/ul/v1/browse/${encodeURIComponent(here)}?ref=${encodeURIComponent(location.origin)}`;
   const faq = [
     ['Is it free?', `Yes. Logging in, playing with chips, video rooms, stories, and Discover cost nothing, and every solo game is free to play with chips. Chips can't be bought and have no cash value. Tournaments are the one paid part: each has a ${sym} entry.`],
-    ['Do I need SOL?', `No. Logging in is a free signature, not a transaction. Prizes are sent by us and we pay the network fee, even the one-off fee to open your ${sym} account. You only need SOL if you want to buy or trade ${sym} yourself.`],
-    ['Which wallets work?', 'Phantom, Solflare and Backpack. On a phone, tap "Open in Phantom" (or Solflare) and the site opens inside the wallet app, ready to connect.'],
+    ['Do I need crypto or a wallet?', `No. Sign up with your email, a phone number and a password. A Solana wallet is optional: you only need one if you want to move ${sym} in or out of the app.`],
+    ['Can I change my username?', 'No. You pick it once when you sign up and it is yours forever. Each email gets one account and one username.'],
+    ['How do gifts work?', `Send another player ${sym} from your balance as a gift. A ${App.cfg.giftFeePct ?? 5}% transaction fee is taken and they receive the rest.`],
+    ['Which wallets work?', 'Phantom, Solflare and Backpack, if you want to connect one. On a phone, open the site inside the wallet app to connect.'],
     [`How do I know it's the real ${sym}?`, `Check the contract above. ${name} only ever sends and reads that one contract. Ignore any DM offering "${sym}" from another address.`],
     ['Is it gambling?', `Chance games use free chips only: no money goes in and nothing comes out. ${sym} entries are only for skill tournaments (Math Sprint and 2048), where the best score wins, and only where the law allows paid skill contests.`],
     ['How do streaks work?', 'Message a friend or match every day, both of you, and your 🔥 grows. Miss a day and it resets. ⏳ means it ends in a few hours.'],
@@ -90,8 +92,8 @@ function landing() {
       <div class="lx-copy">
         <a class="lx-badge" href="#/feed"><span class="dot"></span> New: Stories &amp; 🔥 streaks <b>→</b></a>
         <h1>Play. Match.<br><span class="shine">Win together.</span></h1>
-        <p>Jump on video with friends, play ${nGames} games together, swipe for new playmates and race in ${sym} skill tournaments. Straight from your wallet.</p>
-        <div class="lx-cta"><button class="btn primary big glow-btn" data-action="connect">Connect wallet. It's free</button><a class="btn big ghost-btn" href="#/games">Browse games</a></div>
+        <p>Jump on video with friends, play ${nGames} games together, swipe for new playmates and race in ${sym} skill tournaments. No crypto needed: sign up with your email.</p>
+        <div class="lx-cta"><button class="btn primary big glow-btn" data-action="connect">Sign up free</button><a class="btn big ghost-btn" href="#/games">Browse games</a></div>
         <div class="lx-trust"><span>👻 Phantom</span><span>🔆 Solflare</span><span>🎒 Backpack</span><span class="sep"></span><span>0 SOL to join</span></div>
         <div class="lx-stats">
           <div><b data-count="${nGames}">${nGames}</b><small>games</small></div>
@@ -105,7 +107,7 @@ function landing() {
         ${phoneMock()}
         <div class="fchip c1">🔥 <b>12-day streak</b></div>
         <div class="fchip c2">💘 <b>It's a match!</b></div>
-        <div class="fchip c3">🏆 <b>+3,000 ${sym}</b><small>sent to wallet</small></div>
+        <div class="fchip c3">🏆 <b>+3,000 ${sym}</b><small>tournament win</small></div>
         <div class="fchip c4">📹 <b>4 friends live</b></div>
         <div class="ph-dots" role="tablist">${['💘 Discover', '📹 Video rooms', '😘 Stories', '🔥 Streaks'].map((t, i) => `<button role="tab" data-scr="${i}" class="${i ? '' : 'on'}">${t}</button>`).join('')}</div>
         <p class="ph-note">App preview. Photos are illustrative.</p>
@@ -136,16 +138,14 @@ function landing() {
     <section class="l-section lx-mobile card" data-r>
       <div class="lx-mobile-txt">
         <span class="kicker">No app store needed</span>
-        <h2>Best on your phone.<br><span class="shine">Opens right in your wallet.</span></h2>
+        <h2>Best on your phone.<br><span class="shine">Sign up in a minute.</span></h2>
         <ol class="lx-steps">
-          <li><b>${inWallet && phone ? 'You are already in your wallet app' : phone ? 'Tap a button below' : 'Scan the code with your phone'}</b><span>${phone ? '' : 'or open this site in your phone browser'}</span></li>
-          <li><b>${name} opens inside Phantom or Solflare</b><span>Your wallet is built into its browser</span></li>
-          <li><b>Tap Connect and sign</b><span>One free signature. No SOL, no transaction</span></li>
+          <li><b>${phone ? 'Tap Sign up below' : 'Scan the code with your phone'}</b><span>${phone ? '' : 'or open this site in your phone browser'}</span></li>
+          <li><b>Enter your email, phone and a password</b><span>No app to install, no crypto needed</span></li>
+          <li><b>Pick your username</b><span>Choose carefully: it can never be changed</span></li>
         </ol>
-        <div class="lx-cta">${inWallet ? '<button class="btn primary big glow-btn" data-action="connect">Connect wallet</button>' : `
-          <a class="btn big wallet-link phantom" href="${esc(phantomLink)}">👻 Open in Phantom</a>
-          <a class="btn big wallet-link solflare" href="${esc(solflareLink)}">🔆 Open in Solflare</a>`}
-        </div>
+        <div class="lx-cta"><button class="btn primary big glow-btn" data-action="connect">Sign up free</button></div>
+        <p class="muted" style="font-size:13px">Have a Solana wallet? ${inWallet ? 'You can connect it from the sign-up screen.' : `Open in <a href="${esc(phantomLink)}">Phantom</a> or <a href="${esc(solflareLink)}">Solflare</a> to connect it.`}</p>
       </div>
       <div class="lx-qr ${phone ? 'hidden' : ''}"><div class="qr-card"><img src="/qr.svg" alt="QR code to open ${name} on your phone" width="190" height="190"><b>Scan with your camera</b><small>${esc(location.host)}</small></div></div>
     </section>
@@ -153,7 +153,7 @@ function landing() {
     <section class="l-section">
       <div class="lx-head" data-r><span class="kicker">Start in a minute</span><h2>Three taps to game night</h2></div>
       <div class="lx-how">
-        <div class="card" data-r><span class="l-num">1</span><h3>Connect your wallet</h3><p class="muted">Phantom, Solflare or Backpack. Sign one free message. We never see your keys.</p></div>
+        <div class="card" data-r><span class="l-num">1</span><h3>Create your account</h3><p class="muted">Email, phone number and a password. Pick a username: it's yours forever. A wallet is optional.</p></div>
         <div class="card" data-r><span class="l-num">2</span><h3>Make it yours</h3><p class="muted">Pick an avatar, add favorite games, post a story, turn on Discover if you like.</p></div>
         <div class="card" data-r><span class="l-num">3</span><h3>Play &amp; win</h3><p class="muted">Open a video room, swipe for a playmate, play solo for free or enter a ${sym} tournament.</p></div>
       </div>
@@ -168,7 +168,7 @@ function landing() {
 
     <section class="l-section lx-final" data-r>${lpImg('g-group-red', '', 'bg')}<div class="lx-final-in">
       <h2>Your crew is waiting.</h2><p>Free to join. Free to play. Bring your friends.</p>
-      <button class="btn primary big glow-btn" data-action="connect">Connect wallet</button></div></section>
+      <button class="btn primary big glow-btn" data-action="connect">Sign up free</button></div></section>
     ${siteFooter()}</div>`;
 
   App.cleanup = landingMotion(view.querySelector('.lx'));

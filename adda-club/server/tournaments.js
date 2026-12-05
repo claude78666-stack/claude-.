@@ -311,7 +311,7 @@ function submit(user, id, payload = {}) {
 function eligibleForToken(userId) {
   const u = db.prepare('SELECT * FROM users WHERE id=?').get(userId);
   if (!u || u.banned) return 'banned';
-  if (u.wallet.startsWith('DEMO')) return 'demo account';
+  if (/^(DEMO|MAIL)/.test(u.wallet)) return 'demo account';
   if (Date.now() - u.created_at < config.freeroll.minAccountAgeH * 3600e3) return `account younger than ${config.freeroll.minAccountAgeH}h`;
   if (holderRequired() && !u.is_holder) return `hold at least ${config.holderMin} $${config.tokenSymbol}`;
   return null;

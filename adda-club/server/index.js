@@ -11,6 +11,8 @@ const games = require('./games');
 const tourn = require('./tournaments');
 const price = require('./price');
 const wallet = require('./wallet');
+const accounts = require('./accounts');
+const gifts = require('./gifts');
 const hosted = require('./hosted');
 const { createCrash } = require('./crash');
 const { createColors } = require('./colors');
@@ -63,8 +65,8 @@ function countryOf(req) {
   return c || null;
 }
 
-const shortWallet = (w) => w.slice(0, 4) + '…' + w.slice(-4);
-const displayName = (u) => u.username || shortWallet(u.wallet);
+const shortWallet = (w) => (/^(DEMO|MAIL)/.test(w) ? '' : w.slice(0, 4) + '…' + w.slice(-4));
+const displayName = (u) => u.username || shortWallet(u.wallet) || 'player' + u.id;
 const NOTE_MS = 24 * 3600 * 1000;
 function photoOf(userId) {
   const ph = db.prepare('SELECT key FROM profile_photos WHERE user_id=? ORDER BY idx LIMIT 1').get(userId);
@@ -75,7 +77,7 @@ function publicUser(u) {
     note: u.note && u.note_at > Date.now() - NOTE_MS ? u.note : null };
 }
 function me(u) {
-  return { ...publicUser(u), fullWallet: u.wallet, hasUsername: !!u.username, chips: u.chips, tokenBalance: u.token_balance, tokenUsd: price.get()?.usd ?? null,
+  return { ...publicUser(u), fullWallet: accounts.hasWallet(u) ? u.wallet : null, hasWallet: accounts.hasWallet(u), email: accounts.maskEmail(u.email), phone: accounts.maskPhone(u.phone), hasPassword: !!u.pass_hash, hasUsername: !!u.username, chips: u.chips, tokenBalance: u.token_balance, tokenUsd: price.get()?.usd ?? null,
     admin: auth.isAdmin(u), nextBonusAt: u.last_bonus + 24 * 3600 * 1000 };
 }
 
@@ -103,7 +105,7 @@ app.get('/qr.svg', async (req, res, next) => {
 app.get('/api/config', (req, res) => res.json({
   appName: config.appName, tokenSymbol: config.tokenSymbol, tokenMint: config.tokenMint, demoLogin: config.demoLogin, platformFeePct: config.platformFeePct, hostFeePct: config.hosted.feePct,
   paidMode: config.paidMode, payoutsLive: payouts.enabled(), explorer: process.env.EXPLORER_TX_URL || 'https://solscan.io/tx/', paidAvailableHere: config.testMoney || (config.paidMode && !!countryOf(req) && !config.paidBlockedCountries.includes(countryOf(req))),
-  testTokens: config.testMoney,
+  testTokens: config.testMoney, giftFeePct: config.gifts.feePct,
   iceServers: JSON.parse(process.env.ICE_SERVERS || '[{"urls":"stun:stun.l.google.com:19302"}]'),
 }));
 app.get('/api/auth/nonce', wrap((req) => auth.newNonce(req.query.wallet, req.headers.host, req.protocol)));
@@ -113,6 +115,18 @@ app.post('/api/auth/verify', wrap(async (req) => {
   if (u.banned) throw Object.assign(new Error('This account is banned'), { status: 403 });
   await auth.refreshHolder(u, { force: true });
   return { token: auth.createSession(u.id), me: me(db.prepare('SELECT * FROM users WHERE id=?').get(u.id)) };
+}));
+// Email accounts: the main way in. A wallet is optional and can be linked later.
+const grantTestTokens = (u) => { if (config.testMoney && config.demoTokens > 0 && u.token_balance < config.demoTokens / 20) adjust(u.id, 'token', config.demoTokens - u.token_balance, 'demo_tokens', null); };
+const session = (u) => ({ token: auth.createSession(u.id), me: me(db.prepare('SELECT * FROM users WHERE id=?').get(u.id)) });
+app.post('/api/auth/signup', wrap((req) => { const u = accounts.signup(req.body, { ip: clientIp(req) }); grantTestTokens(u); return session(u); }));
+app.post('/api/auth/login', wrap((req) => { const u = accounts.login(req.body, { ip: clientIp(req) }); grantTestTokens(u); return session(u); }));
+app.post('/api/auth/password', auth.requireUser, wrap((req) => accounts.changePassword(req.user, req.body)));
+app.post('/api/auth/link-wallet', auth.requireUser, wrap(async (req) => {
+  const w = auth.verifyLogin(req.body || {});
+  const u = accounts.linkWallet(req.user, w);
+  await auth.refreshHolder(u, { force: true });
+  return me(db.prepare('SELECT * FROM users WHERE id=?').get(u.id));
 }));
 app.post('/api/auth/demo', wrap((req) => {
   if (!config.demoLogin) throw Object.assign(new Error('Demo login is off'), { status: 403 });
@@ -132,7 +146,7 @@ app.post('/api/auth/logout', auth.requireUser, wrap(async (req) => {
 }));
 
 // ---------- usernames: one per wallet, forever ----------
-const RESERVED_NAMES = /^(admin|administrator|mod|moderator|support|help|official|team|staff|system|root|playmate|mate|treasury|dev|developer|owner|null|undefined|me|you)$/i;
+const { RESERVED_NAMES } = accounts;
 function claimUsername(userId, name) {
   const n = String(name || '').trim();
   if (!/^[a-zA-Z0-9_]{3,20}$/.test(n)) throw Object.assign(new Error('Username: 3–20 letters, numbers or _'), { status: 400 });
@@ -603,6 +617,15 @@ app.post('/api/admin/ban', auth.requireUser, requireAdmin, wrap((req) => {
   if (banned) { db.prepare('DELETE FROM sessions WHERE user_id=?').run(id); io.in('user:' + id).disconnectSockets(true); }
   return { ok: true };
 }));
+// ---------- gifts between players (tokens, 5% fee) ----------
+app.get('/api/gifts', auth.requireUser, wrap((req) => gifts.options(req.user)));
+app.post('/api/gifts', auth.requireUser, wrap((req) => {
+  const r = gifts.send(req.user, req.body, { blocked: (a, b) => !!db.prepare('SELECT 1 FROM blocks WHERE (user_id=? AND target_id=?) OR (user_id=? AND target_id=?)').get(a, b, b, a) });
+  io.to('user:' + r.to).emit('gift:received', { from: displayName(req.user), fromId: req.user.id, item: r.item, amount: r.receives, note: r.note });
+  io.to('user:' + r.to).emit('balance:update');
+  return r;
+}));
+
 // ---------- wallet: deposits and withdrawals of the token ----------
 const myBalance = (id) => io.to('user:' + id).emit('balance:update');
 app.get('/api/wallet', auth.requireUser, wrap((req) => wallet.info(req.user, countryOf(req))));

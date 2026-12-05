@@ -1,6 +1,6 @@
 /* Router and pages. */
 const view = $('#view');
-const needLogin = () => `<div class="card" style="text-align:center;padding:40px"><h2>Join the club</h2><p class="muted">Connect your Solana wallet to post, chat, play and join tournaments. It's free.</p><button class="btn primary" data-action="connect">Connect wallet</button></div>`;
+const needLogin = () => `<div class="card" style="text-align:center;padding:40px"><h2>Join the club</h2><p class="muted">Sign up with your email to post, chat, play and join tournaments. It's free.</p><button class="btn primary" data-action="connect">Sign up / Log in</button></div>`;
 const disclaimer = () => `<p class="footer-note">Chips are free and have no cash value: they can't be bought or cashed out. Token tournaments are skill-only and only where allowed. 18+.</p>`;
 
 const routes = {
@@ -41,7 +41,7 @@ async function home() {
       <span class="eyebrow">❤️ Games are better together</span>
       <h1>Play with your people.</h1>
       <p>Jump on video with friends, play ${App.gameMeta.games.length + 5} games together (Ludo, Spades and Gin Rummy too), chat with everyone and race in $${esc(App.cfg.tokenSymbol)} skill tournaments.</p>
-      <div class="row">${App.me ? `<a class="btn primary" href="#/discover">💘 Find a playmate</a><a class="btn" href="#/rooms">📹 Start a room</a>${bonus}` : `<button class="btn primary" data-action="connect">Connect wallet</button><a class="btn" href="#/games">Browse games</a>`}</div>
+      <div class="row">${App.me ? `<a class="btn primary" href="#/discover">💘 Find a playmate</a><a class="btn" href="#/rooms">📹 Start a room</a>${bonus}` : `<button class="btn primary" data-action="connect">Sign up free</button><a class="btn" href="#/games">Browse games</a>`}</div>
     </section>
     <div class="section-title"><h2>🔥 Popular games</h2><a class="muted" href="#/games">All games →</a></div>
     <div class="grid">${meta.games.filter((g) => hot.includes(g.id)).map(gameCard).join('')}</div>
@@ -76,7 +76,9 @@ function terms() {
     <h3>Chips</h3><p>Chips are free play money. They can't be bought, sold, transferred out or exchanged for anything of value.</p>
     <h3>Solo games</h3><p>Every game on the Games page is solo play with free chips. No money goes in and nothing can be cashed out.</p>
     <h3>Tournaments</h3><p>There are no free tournaments. Every tournament has a fixed ${sym} entry fee and is for skill games only (Math Sprint and 2048): everyone gets the same puzzle and the best score wins. The platform keeps ${App.cfg.platformFeePct ?? 10}% of the entries as a fee; the prize pool shown on every lobby is already after this fee and is shared by the top finishers. If a lobby doesn't fill, entries are refunded. Tournaments are only offered where the law allows paid skill contests. Games of chance never take ${sym}.</p>
-    <h3>Deposits and withdrawals</h3><p>Tournament entries are paid from your ${sym} balance. You add to it by sending ${sym} from the wallet you signed in with; only that token and that wallet count, and your balance gets what actually arrives. You can withdraw your balance at any time, only to that same wallet. Small withdrawals go out automatically, larger ones are checked by a moderator first, and we pay the network fee. Dollar values are estimates from the current ${sym} price and change with it.</p>
+    <h3>Accounts</h3><p>You sign up with an email, a phone number, a password and a username. Each email and phone number gets one account and one username, and the username can never be changed. Connecting a Solana wallet is optional.</p>
+    <h3>Gifts</h3><p>You can send ${sym} from your balance to another player as a gift. The platform keeps ${App.cfg.giftFeePct ?? 5}% of each gift as a transaction fee, shown before you send; the receiver gets the rest. Gifts can't be undone.</p>
+    <h3>Deposits and withdrawals</h3><p>Optional, and only for accounts with a linked wallet. Tournament entries are paid from your ${sym} balance. You add to it by sending ${sym} from the wallet you signed in with; only that token and that wallet count, and your balance gets what actually arrives. You can withdraw your balance at any time, only to that same wallet. Small withdrawals go out automatically, larger ones are checked by a moderator first, and we pay the network fee. Dollar values are estimates from the current ${sym} price and change with it.</p>
     <h3>The token</h3><p>${sym} is a community token on Solana. Only the official contract (${App.cfg.tokenMint ? `<code>${esc(App.cfg.tokenMint)}</code>` : 'announced at launch'}) is used here. It is not an investment and can lose all value.</p>
     <h3>Safety</h3><p>Meet in public, never send money or seed phrases to anyone, and use Block and Report. We remove accounts that harass, scam or post explicit content.</p>
     ${siteFooter()}</div>`;
@@ -574,7 +576,7 @@ async function profile(id) {
     ${streakHtml}
     <div class="pf-actions">${mine
       ? `<button class="btn" id="edit">Edit profile</button><button class="btn" id="share">Share profile</button><button class="btn icon" id="pf-people" aria-label="Add people">${PF_ICON.addPerson}</button>`
-      : `<button class="btn ${u.isFollowing ? '' : 'primary'}" id="follow">${u.isFollowing ? 'Following' : 'Follow'}</button><button class="btn" id="dm">Message</button><button class="btn icon" id="call" aria-label="Video call">📹</button>`}</div>
+      : `<button class="btn ${u.isFollowing ? '' : 'primary'}" id="follow">${u.isFollowing ? 'Following' : 'Follow'}</button><button class="btn" id="dm">Message</button><button class="btn" id="gift">🎁 Gift</button><button class="btn icon" id="call" aria-label="Video call">📹</button>`}</div>
     ${mine ? '<div id="pf-vibe" class="pf-vibe"></div>' : ''}
     <div class="pf-tabs" role="tablist">${[['posts', 'grid', 'Posts'], ['reels', 'reels', 'Reels'], ['games', 'games', 'Games'], ['cups', 'cup', 'Tournaments']]
       .map(([k, ic, label]) => `<button class="${tab === k ? 'sel' : ''}" data-pf="${k}" role="tab" aria-label="${label}" title="${label}">${PF_ICON[ic]}</button>`).join('')}</div>
@@ -605,6 +607,7 @@ async function profile(id) {
     $('#pf-back').onclick = () => (history.length > 1 ? history.back() : (location.hash = '#/'));
     $('#follow').onclick = guard(async () => { await api(`/users/${u.id}/follow`, { method: 'POST' }); profile(id); });
     $('#dm').onclick = () => openDM(u);
+    $('#gift').onclick = guard(() => Gifts.open(u));
     $('#call').onclick = () => { const [x, y] = [App.me.id, u.id].sort((m, n) => m - n); Chat.open(`dm:${x}-${y}`, '💬 ' + u.username); startCall(`dm:${x}-${y}`); };
     $('#pf-more').onclick = () => menuSheet([
       ['⚑', 'Report', () => reportModal('user', u.id), 'danger'],

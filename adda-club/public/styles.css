@@ -1606,3 +1606,21 @@ div.pf-note, .pf-note:not([data-note]) { cursor: default; }
   .layout.dock-closed.on-call .vtile .label { font-size: 9px; left: 3px; bottom: 3px; padding: 1px 4px; max-width: 76px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .layout.dock-closed.on-call .view { padding-top: 90px; }
 }
+
+/* sign up / log in */
+.auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; margin-bottom: 14px; border-radius: 14px; background: rgba(255,255,255,.06); }
+.auth-tabs button { border: 0; padding: 10px; border-radius: 10px; background: none; color: var(--muted); font: inherit; font-weight: 700; cursor: pointer; }
+.auth-tabs button.sel { background: var(--grad); color: #fff; }
+.auth-pane label { display: grid; gap: 4px; font-size: 13px; }
+.auth-pane .auth-check { display: flex; gap: 8px; align-items: center; }
+.auth-pane .auth-check input { width: auto; }
+.auth-warn { color: #ffcf6b; font-size: 12px; line-height: 1.35; }
+.auth-more { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+.auth-more summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+.acct-box { display: grid; gap: 8px; padding: 12px; border-radius: 12px; background: rgba(255,255,255,.05); font-size: 14px; }
+/* gifts */
+.gift-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
+.gift-item { display: grid; justify-items: center; gap: 2px; padding: 10px 4px; border-radius: 14px; border: 1px solid var(--line); background: rgba(255,255,255,.04); color: inherit; font: inherit; cursor: pointer; }
+.gift-item span { font-size: 28px; } .gift-item b { font-size: 12px; } .gift-item small { font-size: 11px; opacity: .7; }
+.gift-item.sel { border-color: var(--pink); background: rgba(255,79,139,.15); }
+.gift-custom { display: grid; gap: 4px; font-size: 13px; margin-bottom: 8px; }
