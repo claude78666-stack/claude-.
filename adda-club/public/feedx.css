@@ -1,0 +1,66 @@
+/* Feed extras (feedx.js): challenge cards, polls, hashtags, Explore, cup/result/room cards, reels row */
+.ig-cap a.tag, .fx-q a.tag, .text-card a.tag { color: var(--sky); font-weight: 700; text-decoration: none; }
+.text-card a.tag { color: #fff; text-decoration: underline; }
+.ig-tabs .ig-explore { color: var(--muted); font-weight: 700; text-decoration: none; padding: 10px 2px; }
+.ig-tabs .ig-explore:hover { color: var(--text); }
+
+/* Challenge card: a shared win others can try to beat */
+.fx-challenge { --c1: #ff3d8b; --c2: #ffb43d; position: relative; aspect-ratio: 1 / 1; max-height: 540px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 28px; text-align: center; color: #fff; background: linear-gradient(150deg, var(--c1), var(--c2)); overflow: hidden; }
+.fx-challenge::before { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at 80% 10%, rgba(255,255,255,.28), transparent 45%), linear-gradient(0deg, rgba(0,0,0,.35), transparent 60%); }
+.fx-challenge > * { position: relative; }
+.fx-ch-ic { font-size: 54px; line-height: 1; filter: drop-shadow(0 6px 14px rgba(0,0,0,.35)); }
+.fx-ch-mult { font-size: clamp(54px, 15vw, 92px); line-height: 1; font-weight: 900; letter-spacing: -.04em; text-shadow: 0 6px 24px rgba(0,0,0,.35); }
+.fx-challenge p { margin: 0; font-size: 18px; font-weight: 700; text-shadow: 0 2px 10px rgba(0,0,0,.35); }
+.fx-challenge p small { font-weight: 700; opacity: .9; }
+.fx-ch-go { margin-top: 8px; background: #fff; color: #1b1538; font-weight: 800; border: 0; padding: 10px 22px; border-radius: 999px; text-decoration: none; box-shadow: 0 8px 22px rgba(0,0,0,.3); }
+
+/* Polls */
+.fx-poll { margin: 0 0 6px; padding: 18px; border-radius: 18px; background: linear-gradient(150deg, rgba(139,92,246,.22), rgba(56,189,248,.12)); border: 1px solid var(--line); }
+.fx-q { margin: 0 0 12px; font-size: 19px; font-weight: 800; line-height: 1.3; white-space: pre-wrap; word-break: break-word; }
+.fx-opts { display: flex; flex-direction: column; gap: 8px; }
+.fx-opt { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card2); color: var(--text); font: inherit; font-weight: 700; text-align: left; cursor: pointer; overflow: hidden; }
+.fx-opt i { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(139,92,246,.35); transition: width .4s ease; }
+.fx-opt.lead i { background: rgba(255,61,139,.45); }
+.fx-opt span, .fx-opt b { position: relative; }
+.fx-opt.mine { border-color: var(--pink); }
+.fx-opt.mine span::after { content: ' ✓'; color: var(--pink); }
+.fx-poll-n { display: block; margin-top: 4px; }
+.pl-opt, #pl-q { width: 100%; }
+
+/* Cards between posts */
+.fx-card-in { --c1: #8b5cf6; --c2: #38bdf8; display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 18px; color: #fff; background: linear-gradient(135deg, var(--c1), var(--c2)); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+.fx-card-in h3 { margin: 0; font-size: 20px; }
+.fx-card-in p { margin: 0; }
+.fx-card-in small { opacity: .9; }
+.fx-card-in .btn.small { flex: none; }
+.fx-card-in .btn.small:not(.primary) { background: rgba(255,255,255,.16); color: #fff; border-color: transparent; }
+.fx-kicker { font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; opacity: .92; display: flex; align-items: center; gap: 6px; }
+.fx-dark { background: linear-gradient(135deg, #261d4a, #1b1538); }
+.fx-live { background: linear-gradient(135deg, #be123c, #7c3aed); }
+.fx-dot { width: 9px; height: 9px; border-radius: 50%; background: #fff; animation: fxPulse 1.2s infinite; }
+@keyframes fxPulse { 50% { opacity: .3; } }
+.fx-meter { height: 6px; border-radius: 3px; background: rgba(255,255,255,.25); overflow: hidden; }
+.fx-meter i { display: block; height: 100%; background: #fff; border-radius: 3px; }
+.fx-podium { display: flex; gap: 8px; }
+.fx-podium a { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 6px; border-radius: 14px; background: rgba(255,255,255,.07); color: #fff; text-decoration: none; text-align: center; }
+.fx-podium a b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.fx-podium a small { color: var(--win); font-weight: 700; }
+.fx-medal { font-size: 22px; } .fx-pod-av { font-size: 26px; }
+.fx-row-head { margin-bottom: 8px; } .fx-row-head a { color: var(--sky); font-weight: 700; text-decoration: none; font-size: 13px; }
+.fx-reel-row { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.fx-reel-row::-webkit-scrollbar { display: none; }
+.fx-reel { position: relative; flex: 0 0 118px; aspect-ratio: 9 / 16; border-radius: 14px; overflow: hidden; background: var(--card2); }
+.fx-reel video { width: 100%; height: 100%; object-fit: cover; }
+.fx-reel span { position: absolute; left: 8px; right: 8px; bottom: 6px; color: #fff; font-size: 12px; font-weight: 700; text-shadow: 0 1px 6px rgba(0,0,0,.8); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Tag + Explore pages */
+.fx-tag-head { display: flex; align-items: center; gap: 12px; padding: 6px 0 12px; }
+.fx-tag-head h1 { margin: 0; font-size: 26px; }
+.fx-tag-head .icon-btn { text-decoration: none; }
+.fx-tags { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 12px; }
+.fx-tags .chip { color: var(--text); text-decoration: none; font-size: 13px; padding: 8px 12px; background: var(--card2); }
+.fx-tags .chip small { color: var(--muted); }
+
+#party-open.on { background: var(--mint); color: #0e0a1f; }
+@media (max-width: 760px) { .ig-post.fx-card { padding: 12px 12px 16px; } .ig-post.fx-card > .fx-card-in { padding: 16px; } .ig-post.fx-card > .fx-row-head, .ig-post.fx-card > .fx-reel-row { padding-left: 0; padding-right: 0; } .ig-post > .fx-poll { margin: 0 12px 6px; padding: 18px; } }
+@media (prefers-reduced-motion: reduce) { .fx-dot { animation: none; } .fx-opt i { transition: none; } }

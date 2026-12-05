@@ -5,7 +5,7 @@ const disclaimer = () => `<p class="footer-note">Chips are free and have no cash
 
 const routes = {
   '': () => (App.me ? feed() : home()), feed, games: gamesPage, game: gamePage, tournaments, play: tournamentPlay, tplay: chanceTournament, cup: (id, code) => cupInvite(id, code), join: (id, code) => tInvite(id, code), practice, fun: funGame, rooms, leaderboard, rewards, admin,
-  me: () => profile(App.me?.id), u: (id) => profile(Number(id)), terms,
+  me: () => profile(App.me?.id), u: (id) => profile(Number(id)), terms, tag: (t) => FeedX.tagPage(t), explore: () => FeedX.explore(),
 };
 
 async function route() {
@@ -184,14 +184,14 @@ async function toggleSave(id, btn) {
 // One square in a profile / saved grid.
 function pgTile(p) {
   return `<button class="pg-tile" data-open-post="${p.id}">${p.video ? `<video src="${esc(p.video)}#t=0.5" muted playsinline preload="metadata"></video><span class="pg-badge">▶</span>`
-    : p.image ? `<img src="${esc(p.image)}" loading="lazy" alt="">` : `<span class="pg-text ${p.kind === 'win' ? 'win' : ''}">${esc(p.text.slice(0, 90))}</span>`}
+    : p.image ? `<img src="${esc(p.image)}" loading="lazy" alt="">` : `<span class="pg-text ${p.kind === 'win' ? 'win' : ''}">${p.challenge ? `🏆 ${p.challenge.mult}x on ${esc(p.challenge.gameName)}` : (p.poll ? '📊 ' : '') + esc(p.text.slice(0, 90))}</span>`}
     <span class="pg-hover">♥ ${fmt(p.likes)} · 💬 ${fmt(p.comments)}</span></button>`;
 }
 async function feed() {
   if (!App.me) { view.innerHTML = needLogin(); return; }
   let scope = sessionStorage.getItem('feed_scope') || 'all';
   view.innerHTML = `<div class="ig-feed"><div id="stories-bar"></div>
-    <div class="ig-tabs"><button class="${scope === 'all' ? 'sel' : ''}" data-s="all">For you</button><button class="${scope === 'following' ? 'sel' : ''}" data-s="following">Following</button><span id="new-posts"></span></div>
+    <div class="ig-tabs"><button class="${scope === 'all' ? 'sel' : ''}" data-s="all">For you</button><button class="${scope === 'following' ? 'sel' : ''}" data-s="following">Following</button><a class="ig-explore" href="#/explore">🔍 Explore</a><span id="new-posts"></span></div>
     <div id="posts" class="ig-posts"></div><div style="text-align:center;margin:16px"><button class="btn hidden" id="more">Load more</button></div></div>`;
   Stories.bar($('#stories-bar'));
   $$('[data-s]').forEach((b) => b.onclick = () => { sessionStorage.setItem('feed_scope', b.dataset.s); feed(); });
@@ -203,21 +203,23 @@ async function feed() {
     wirePosts($('#posts'));
     if (posts.length) last = posts[posts.length - 1].id;
     $('#more').classList.toggle('hidden', posts.length < 20);
+    if (reset) FeedX.extras($('#posts'));
   }
   $('#more').onclick = () => load();
   window.onFeedNew = () => { $('#new-posts').innerHTML = '<button class="btn small primary" id="np">New posts ↑</button>'; $('#np').onclick = () => load(true); };
   await load(true);
 }
 function postHtml(p) {
-  const textCard = !p.image && p.text && p.text.length <= 220;
+  const textCard = !p.image && !p.poll && !p.challenge && p.text && p.text.length <= 220;
   const media = p.video ? `<div class="ig-media video" data-dbl><video src="${esc(p.video)}" loop muted playsinline preload="metadata"></video><button class="ig-sound" data-sound aria-label="Sound">🔇</button><span class="ig-pop">${ICON.heart}</span></div>`
     : p.image ? `<div class="ig-media" data-dbl><img src="${esc(p.image)}" loading="lazy" alt=""><span class="ig-pop">${ICON.heart}</span></div>`
-    : textCard ? `<div class="ig-media text-card ${p.kind === 'win' ? 'win' : ''}" data-dbl><p>${esc(p.text)}</p><span class="ig-pop">${ICON.heart}</span></div>` : '';
-  const caption = p.text && !textCard ? `<div class="ig-cap"><a href="#/u/${p.user.id}"><b>${esc(p.user.username)}</b></a> ${esc(p.text)}</div>` : '';
+    : p.poll ? FeedX.pollHtml(p) : p.challenge ? FeedX.challengeHtml(p)
+    : textCard ? `<div class="ig-media text-card ${p.kind === 'win' ? 'win' : ''}" data-dbl><p>${FeedX.caption(p.text)}</p><span class="ig-pop">${ICON.heart}</span></div>` : '';
+  const caption = p.text && !textCard && !p.poll ? `<div class="ig-cap"><a href="#/u/${p.user.id}"><b>${esc(p.user.username)}</b></a> ${FeedX.caption(p.text)}</div>` : '';
   return `<article class="ig-post post ${p.kind === 'win' ? 'win' : ''}" data-id="${p.id}" data-user="${p.user.id}">
     <header class="ig-head"><a class="ig-av" href="#/u/${p.user.id}">${p.user.photo ? `<img src="${esc(p.user.photo)}" alt="">` : `<span>${esc(p.user.avatar)}</span>`}</a>
       <div class="who"><a href="#/u/${p.user.id}"><b>${esc(p.user.username)}</b></a>${p.user.holder ? ' <span class="badge holder" title="Holds the token">holder</span>' : ''}
-        <small class="muted">${p.kind === 'win' ? '🏆 Big win · ' : ''}${ago(p.createdAt)}</small></div>
+        <small class="muted">${p.kind === 'win' ? '🏆 Big win · ' : p.kind === 'poll' ? '📊 Poll · ' : ''}${ago(p.createdAt)}</small></div>
       <button class="ig-more" data-more aria-label="More">⋯</button></header>
     ${media}
     <div class="ig-actions"><button data-like class="${p.liked ? 'liked' : ''}" aria-label="Like">${ICON.heart}</button><button data-comments aria-label="Comments">${ICON.comment}</button><button data-share aria-label="Share">${ICON.share}</button><button data-save class="ig-save ${p.saved ? 'saved' : ''}" aria-label="Save">${ICON.save}</button></div>
@@ -227,6 +229,7 @@ function postHtml(p) {
     <div class="comments hidden"></div></article>`;
 }
 function wirePosts(root) {
+  FeedX.wire(root);
   $$('.post', root).forEach((el) => {
     if (el.dataset.wired) return; el.dataset.wired = 1;
     const id = el.dataset.id, likeBtn = $('[data-like]', el);

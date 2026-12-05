@@ -296,6 +296,7 @@ const Party = {
   bind(s) {
     s.on('party:members', ({ code, members }) => { if (code === this.code) { this.members = members; this.renderMembers(); } });
     s.on('rtc:left', ({ socketId }) => this.dropPeer(socketId));
+    s.on('party:open', ({ code, open }) => { if (code === this.code) this.setOpen(open); });
     s.on('rtc:signal', async ({ from, data }) => {
       let pc = this.peers.get(from);
       if (!pc) pc = this.makePeer(from, false);
@@ -315,6 +316,9 @@ const Party = {
       } catch (e) { console.warn('rtc', e); }
     });
   },
+  // "Friends can join": off by default (the room code is the invite). When on, people you follow who follow you back see a Join card in their feed.
+  setOpen(open) { this.open = open; const b = $('#party-open'); b.classList.toggle('on', open); b.setAttribute('aria-pressed', open); b.title = open ? 'Friends can join from their feed: tap to make the room private' : 'Let friends join from their feed'; },
+  toggleOpen() { App.socket?.emit('party:open', !this.open, (r) => { if (r?.error) return toast(r.error, 'err'); toast(r.open ? 'Friends can now join from their feed 👥' : 'Room is private again: invite link only', 'ok'); }); },
   async create(done) { this.emitJoin('party:create', undefined, done); },
   async join(code) { this.emitJoin('party:join', code); },
   async emitJoin(ev, code, done) {
@@ -330,6 +334,7 @@ const Party = {
       this.code = r.code;
       $('#party').classList.remove('hidden');
       $('#party-code').textContent = r.code;
+      this.setOpen(!!r.open);
       $('#videos').innerHTML = '';
       this.tile('me', App.me.username + ' (you)', this.stream, true);
       const room = 'party:' + r.code;
@@ -418,6 +423,7 @@ $('#call-btn').onclick = () => {
 };
 document.addEventListener('click', (e) => { if (e.target.closest('[data-call]')) { e.preventDefault(); startCall(null); } });
 const callLabel = () => (Party.code ? '📹 On call' : '📹 Video call');
+$('#party-open').onclick = () => Party.toggleOpen();
 $('#party-copy').onclick = () => { navigator.clipboard?.writeText(`${location.origin}/#/rooms/${Party.code}`); toast('Invite link copied', 'ok'); };
 $('#mic-btn').onclick = (e) => { const t = Party.stream?.getAudioTracks()[0]; if (!t) return toast('Mic not available'); t.enabled = !t.enabled; e.currentTarget.classList.toggle('off', !t.enabled); };
 $('#cam-btn').onclick = (e) => { const t = Party.stream?.getVideoTracks()[0]; if (!t) return toast('Camera not available'); t.enabled = !t.enabled; e.currentTarget.classList.toggle('off', !t.enabled); };

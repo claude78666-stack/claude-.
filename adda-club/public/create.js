@@ -12,6 +12,7 @@ const Create = {
         ${item('post', '📷', 'Post', 'Photo or a thought')}
         ${item('story', '✨', 'Story', 'Gone in 24 hours', 'grad')}
         ${item('reel', '🎬', 'Reel', 'Short video')}
+        ${item('poll', '📊', 'Poll', 'Ask your friends')}
         ${item('tournament', '🏆', 'Tournament', 'Name it, same entry for all')}
         ${item('call', '📹', 'Video call', 'Group call, up to 6')}
         ${item('people', '👋', 'Add people', 'Find and follow friends')}
@@ -24,6 +25,7 @@ const Create = {
     on('post', () => Create.post());
     on('story', () => Stories.pick());
     on('reel', () => Create.reel());
+    on('poll', () => FeedX.newPoll());
     on('tournament', guard(() => Cups.create()));
     on('call', guard(() => Create.call()));
     on('people', guard(() => Create.people()));

@@ -87,3 +87,34 @@ test('chats list every DM with its streak, and hides blocked people', async () =
   await call('/block/' + c.id, { method: 'POST', token: a.token });
   assert.deepEqual((await call('/chats', { token: a.token })).json.map((x) => x.user.id), [b.id]);
 });
+
+test('feed: challenge cards, polls, hashtags, explore and extras', async () => {
+  const a = await login('feedA'), b = await login('feedB');
+  // A shared win carries the game and multiplier, so the feed can show a "beat it?" card.
+  const play = db.prepare("INSERT INTO plays (user_id, game, bet, payout, nonce, server_seed_hash, created_at) VALUES (?, 'craps', 100, 250, 1, 'abcdef0123456789', ?)").run(a.id, Date.now());
+  const win = (await call('/posts', { method: 'POST', token: a.token, body: { playId: Number(play.lastInsertRowid) } })).json;
+  assert.deepEqual(win.challenge, { game: 'craps', gameName: 'Craps', mult: 2.5, profit: 150 });
+  // Polls: 2–4 different options, one vote each, and you can change it.
+  assert.equal((await call('/posts', { method: 'POST', token: b.token, body: { text: 'Tonight?', poll: ['Spades'] } })).status, 400);
+  assert.equal((await call('/posts', { method: 'POST', token: b.token, body: { text: 'Tonight?', poll: ['Spades', 'spades'] } })).status, 400);
+  const poll = (await call('/posts', { method: 'POST', token: b.token, body: { text: 'Tonight? #GameNight', poll: ['Spades', 'Craps', 'Bingo'] } })).json;
+  assert.equal(poll.kind, 'poll'); assert.equal(poll.poll.voted, null);
+  assert.equal((await call(`/posts/${poll.id}/vote`, { method: 'POST', token: a.token, body: { choice: 9 } })).status, 400);
+  await call(`/posts/${poll.id}/vote`, { method: 'POST', token: a.token, body: { choice: 0 } });
+  const v = (await call(`/posts/${poll.id}/vote`, { method: 'POST', token: a.token, body: { choice: 2 } })).json;
+  assert.deepEqual([v.total, v.voted, v.options.map((o) => o.votes)], [1, 2, [0, 0, 1]]);
+  assert.equal((await call(`/posts/${win.id}/vote`, { method: 'POST', token: a.token, body: { choice: 0 } })).status, 404);
+  // Hashtags: exact tag only, any letter case.
+  const tagged = (await call('/feed?tag=gamenight', { token: a.token })).json;
+  assert.deepEqual(tagged.map((p) => p.id), [poll.id]);
+  assert.equal((await call('/feed?tag=game', { token: a.token })).json.length, 0);
+  // Explore lists trending tags and posts; liked posts come first.
+  await call(`/posts/${poll.id}/like`, { method: 'POST', token: a.token });
+  const ex = (await call('/explore', { token: a.token })).json;
+  assert.ok(ex.tags.some((t) => t.tag === 'gamenight'));
+  assert.equal(ex.posts[0].id, poll.id);
+  // Extras always answers with its four lists; video rooms stay private unless opened.
+  const extras = (await call('/feed/extras', { token: a.token })).json;
+  assert.deepEqual(Object.keys(extras).sort(), ['cups', 'reels', 'results', 'rooms']);
+  assert.deepEqual(extras.rooms, []);
+});

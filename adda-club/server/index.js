@@ -237,7 +237,24 @@ app.get('/api/search', auth.requireUser, wrap((req) => db.prepare("SELECT * FROM
 
 // ---------- feed ----------
 db.exec('CREATE TABLE IF NOT EXISTS saves (post_id INTEGER NOT NULL, user_id INTEGER NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (post_id, user_id))');
-function feed(viewerId, { userId, following, friends, saved, before, reels } = {}) {
+// Extra data for special posts, as JSON: a win's game and multiplier (challenge cards), or a poll's options.
+try { db.exec('ALTER TABLE posts ADD COLUMN meta TEXT'); } catch { /* already there */ }
+db.exec('CREATE TABLE IF NOT EXISTS poll_votes (post_id INTEGER NOT NULL, user_id INTEGER NOT NULL, choice INTEGER NOT NULL, PRIMARY KEY (post_id, user_id))');
+const TAG_RE = /(^|[^\w&#])#([A-Za-z][A-Za-z0-9_]{1,29})\b/g;
+const tagsOf = (text) => [...new Set([...String(text || '').matchAll(TAG_RE)].map((m) => m[2].toLowerCase()))];
+function pollOf(p, viewerId) {
+  let meta = null; try { meta = p.meta ? JSON.parse(p.meta) : null; } catch { /* ignore bad data */ }
+  if (!meta) return {};
+  if (p.kind === 'poll' && Array.isArray(meta.options)) {
+    const counts = meta.options.map(() => 0);
+    for (const v of db.prepare('SELECT choice, COUNT(*) AS n FROM poll_votes WHERE post_id=? GROUP BY choice').all(p.id)) if (counts[v.choice] != null) counts[v.choice] = v.n;
+    const mine = db.prepare('SELECT choice FROM poll_votes WHERE post_id=? AND user_id=?').get(p.id, viewerId);
+    return { poll: { options: meta.options.map((text, i) => ({ text, votes: counts[i] })), total: counts.reduce((a, b) => a + b, 0), voted: mine ? mine.choice : null } };
+  }
+  if (p.kind === 'win' && meta.game) return { challenge: meta };
+  return {};
+}
+function feed(viewerId, { userId, following, friends, saved, before, reels, tag, ids } = {}) {
   const where = ['p.hidden = 0', 'u.banned = 0'], args = [];
   if (userId) { where.push('p.user_id = ?'); args.push(userId); }
   if (following) { where.push('(p.user_id IN (SELECT followee FROM follows WHERE follower = ?) OR p.user_id = ?)'); args.push(viewerId, viewerId); }
@@ -245,6 +262,8 @@ function feed(viewerId, { userId, following, friends, saved, before, reels } = {
   if (saved) { where.push('p.id IN (SELECT post_id FROM saves WHERE user_id = ?)'); args.push(viewerId); }
   if (before) { where.push('p.id < ?'); args.push(Number(before)); }
   if (reels) where.push('p.video IS NOT NULL');
+  if (tag) { where.push("p.text LIKE ? ESCAPE '\\'"); args.push('%#' + tag + '%'); }
+  if (ids) { where.push(`p.id IN (${ids.map(() => '?').join(',') || 'NULL'})`); args.push(...ids); }
   return db.prepare(`SELECT p.*, u.username, u.wallet, u.avatar, u.is_holder,
       (SELECT key FROM profile_photos pp WHERE pp.user_id=p.user_id ORDER BY idx LIMIT 1) AS photo,
       (SELECT COUNT(*) FROM likes l WHERE l.post_id=p.id) AS likes,
@@ -254,11 +273,52 @@ function feed(viewerId, { userId, following, friends, saved, before, reels } = {
       EXISTS(SELECT 1 FROM follows f WHERE f.follower=? AND f.followee=p.user_id) AS following
     FROM posts p JOIN users u ON u.id = p.user_id WHERE ${where.join(' AND ')} ORDER BY p.id DESC LIMIT 20`).all(viewerId, viewerId, viewerId, ...args)
     .filter((p) => p.user_id === viewerId || !dating.isBlocked(viewerId, p.user_id))
-    .map((p) => ({ id: p.id, text: p.text, image: p.image, video: p.video ? '/api/reels/media/' + p.video : null, kind: p.kind, createdAt: p.created_at,
+    .filter((p) => !tag || tagsOf(p.text).includes(tag))
+    .map((p) => ({ id: p.id, text: p.text, image: p.image, video: p.video ? '/api/reels/media/' + p.video : null, kind: p.kind, createdAt: p.created_at, ...pollOf(p, viewerId),
       likes: p.likes, comments: p.comments, liked: !!p.liked, saved: !!p.saved, following: !!p.following,
       user: { id: p.user_id, username: p.username || shortWallet(p.wallet), avatar: p.avatar, holder: !!p.is_holder, photo: p.photo ? '/api/photos/' + p.photo : null } }));
 }
-app.get('/api/feed', auth.requireUser, wrap((req) => feed(req.user.id, { following: req.query.scope === 'following', before: req.query.before })));
+const tagParam = (q) => { const t = String(q || '').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 30); return t.length >= 2 ? t : null; };
+app.get('/api/feed', auth.requireUser, wrap((req) => feed(req.user.id, { following: req.query.scope === 'following', before: req.query.before, tag: tagParam(req.query.tag) })));
+
+// Cards that sit between posts: cups you can join, fresh results, suggested reels, friends' open video rooms.
+app.get('/api/feed/extras', auth.requireUser, wrap((req) => {
+  const me = req.user.id;
+  const all = tourn.list(me);
+  const cups = all.filter((t) => (t.status === 'live' || t.status === 'open') && !t.joined && t.playerCount < t.maxPlayers && (t.kind === 'freeroll' || t.kind === 'hosted'))
+    .sort((a, b) => b.playerCount - a.playerCount).slice(0, 2)
+    .map((t) => ({ id: t.id, kind: t.kind, game: t.game, gameName: t.gameName, title: t.title || null, players: t.playerCount, max: t.maxPlayers, endsAt: t.endsAt, prize: t.prizePool, unit: t.prizeCurrency === 'token' ? '$' + config.tokenSymbol : 'chips' }));
+  const results = all.filter((t) => t.status === 'settled' && t.playerCount >= 2).slice(0, 2)
+    .map((t) => ({ id: t.id, kind: t.kind, game: t.game, gameName: t.gameName, title: t.title || null, players: t.playerCount, unit: t.prizeCurrency === 'token' ? '$' + config.tokenSymbol : 'chips',
+      top: t.players.filter((p) => p.rank && p.rank <= 3).sort((a, b) => a.rank - b.rank).map((p) => ({ userId: p.userId, username: p.username, avatar: p.avatar, rank: p.rank, prize: p.prize })) }))
+    .filter((r) => r.top.length);
+  const reels = feed(me, { reels: true }).filter((p) => p.user.id !== me).slice(0, 8).map((p) => ({ id: p.id, video: p.video, user: p.user, likes: p.likes }));
+  return { cups, results, reels, rooms: openRooms(me) };
+}));
+
+// Explore: the most liked and talked-about posts of the last 2 weeks, plus trending hashtags.
+app.get('/api/explore', auth.requireUser, wrap((req) => {
+  const since = Date.now() - 14 * 864e5;
+  const rows = db.prepare(`SELECT p.id, p.text, (SELECT COUNT(*) FROM likes l WHERE l.post_id=p.id) * 2 + (SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id) * 3 AS heat
+    FROM posts p JOIN users u ON u.id=p.user_id WHERE p.hidden=0 AND u.banned=0 AND p.created_at>? ORDER BY heat DESC, p.id DESC LIMIT 300`).all(since);
+  const tags = new Map();
+  for (const r of rows) for (const t of tagsOf(r.text)) tags.set(t, (tags.get(t) || 0) + 1);
+  const ids = rows.slice(0, 30).map((r) => r.id);
+  const order = new Map(ids.map((id, i) => [id, i]));
+  const byId = [];
+  for (let i = 0; i < ids.length; i += 20) byId.push(...feed(req.user.id, { ids: ids.slice(i, i + 20) }));
+  return { tags: [...tags].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([tag, posts]) => ({ tag, posts })), posts: byId.sort((a, b) => order.get(a.id) - order.get(b.id)) };
+}));
+
+// Polls: one vote each; you can change it.
+app.post('/api/posts/:id/vote', auth.requireUser, wrap((req) => {
+  const p = db.prepare("SELECT * FROM posts WHERE id=? AND hidden=0 AND kind='poll'").get(Number(req.params.id));
+  if (!p || dating.isBlocked(req.user.id, p.user_id)) throw Object.assign(new Error('Poll not found'), { status: 404 });
+  const n = JSON.parse(p.meta).options.length, choice = Number(req.body.choice);
+  if (!Number.isInteger(choice) || choice < 0 || choice >= n) throw Object.assign(new Error('Pick one of the options'), { status: 400 });
+  db.prepare('INSERT INTO poll_votes (post_id, user_id, choice) VALUES (?,?,?) ON CONFLICT(post_id, user_id) DO UPDATE SET choice=excluded.choice').run(p.id, req.user.id, choice);
+  return pollOf(p, req.user.id).poll;
+}));
 app.get('/api/reels', auth.requireUser, wrap((req) => feed(req.user.id, { reels: true, friends: req.query.scope === 'friends', before: req.query.before })));
 // The faces next to the Friends tab: people you follow with the newest reels.
 app.get('/api/reels/friends', auth.requireUser, wrap((req) => db.prepare(`SELECT u.*, MAX(p.id) AS last FROM posts p JOIN users u ON u.id=p.user_id
@@ -332,13 +392,14 @@ app.post('/api/posts', auth.requireUser, wrap((req) => {
   const last = db.prepare('SELECT created_at FROM posts WHERE user_id=? ORDER BY id DESC LIMIT 1').get(req.user.id);
   if (last && Date.now() - last.created_at < POST_LIMITS.gapMs) throw Object.assign(new Error('Slow down a little'), { status: 429 });
   if (db.prepare('SELECT COUNT(*) AS n FROM posts WHERE user_id=? AND created_at>?').get(req.user.id, Date.now() - 864e5).n >= POST_LIMITS.perDay) throw Object.assign(new Error('Daily post limit reached'), { status: 429 });
-  let { text, image, playId, video } = req.body, kind = 'post';
+  let { text, image, playId, video, poll } = req.body, kind = 'post', meta = null;
   text = clean(text, 1000);
   if (playId) {
     const p = db.prepare('SELECT * FROM plays WHERE id=? AND user_id=?').get(Number(playId), req.user.id);
     if (!p) throw Object.assign(new Error('Play not found'), { status: 404 });
     const name = (games.CATALOG.find((g) => g.id === p.game) || {}).name || p.game;
     kind = 'win';
+    meta = { game: p.game, gameName: name, mult: Math.floor((p.payout / p.bet) * 100) / 100, profit: p.payout - p.bet };
     text = `${text ? text + '\n\n' : ''}🏆 Won ${(p.payout - p.bet).toLocaleString('en-US')} chips on ${name} (${(p.payout / p.bet).toFixed(2)}x). Provably fair: nonce ${p.nonce}, seed hash ${p.server_seed_hash.slice(0, 12)}…`;
   }
   if (image != null && image !== '') {
@@ -355,8 +416,16 @@ app.post('/api/posts', auth.requireUser, wrap((req) => {
     db.prepare('UPDATE post_videos SET used=1 WHERE key=?').run(v.key);
     video = v.key; kind = 'reel';
   } else video = null;
+  if (poll != null) {
+    if (image || video || playId) throw Object.assign(new Error('A poll is just a question and its options'), { status: 400 });
+    const options = (Array.isArray(poll) ? poll : []).map((o) => clean(o, 60)).filter(Boolean);
+    if (!text) throw Object.assign(new Error('Ask a question'), { status: 400 });
+    if (options.length < 2 || options.length > 4) throw Object.assign(new Error('A poll needs 2 to 4 options'), { status: 400 });
+    if (new Set(options.map((o) => o.toLowerCase())).size < options.length) throw Object.assign(new Error('Each option must be different'), { status: 400 });
+    kind = 'poll'; meta = { options };
+  }
   if (!text && !image && !video) throw Object.assign(new Error('Write something or add a photo'), { status: 400 });
-  const r = db.prepare('INSERT INTO posts (user_id, text, image, kind, created_at, video) VALUES (?,?,?,?,?,?)').run(req.user.id, text, image, kind, Date.now(), video);
+  const r = db.prepare('INSERT INTO posts (user_id, text, image, kind, created_at, video, meta) VALUES (?,?,?,?,?,?,?)').run(req.user.id, text, image, kind, Date.now(), video, meta && JSON.stringify(meta));
   const post = feed(req.user.id, { before: Number(r.lastInsertRowid) + 1 })[0];
   io.emit('feed:new', { id: post.id, user: post.user.username });
   return post;
@@ -558,6 +627,22 @@ app.get(/^\/(?!api|socket\.io).*/, (req, res) => res.sendFile(path.join(__dirnam
 // ---------- realtime: chat, presence, party rooms with video ----------
 const online = new Map(); // userId -> count of sockets
 const parties = new Map(); // code -> Map(socketId -> member)
+const openParties = new Set(); // codes whose members chose "friends can join" (off by default: the code is the invite)
+// Video rooms a friend (you follow each other) has opened to friends, with a free spot.
+function openRooms(me) {
+  const out = [];
+  for (const code of openParties) {
+    const p = parties.get(code);
+    if (!p || p.size >= 6) continue;
+    const members = [...p.values()];
+    if (members.some((m) => m.userId === me)) continue;
+    if (members.some((m) => dating.isBlocked(me, m.userId))) continue;
+    const friend = members.find((m) => db.prepare('SELECT 1 FROM follows a JOIN follows b ON b.follower=a.followee AND b.followee=a.follower WHERE a.follower=? AND a.followee=?').get(me, m.userId));
+    if (!friend) continue;
+    out.push({ code, friend: { id: friend.userId, username: friend.username, avatar: friend.avatar }, playing: friend.playing || members.map((m) => m.playing).find(Boolean) || null, people: p.size, spots: 6 - p.size });
+  }
+  return out.slice(0, 3);
+}
 const lastMsg = new Map();
 
 function bigWin(user, gameName, payout, mult) {
@@ -626,7 +711,7 @@ function leaveParty(socket) {
   socket.leave('chat:party:' + code); // leaving the room also ends access to its chat
   if (!p) return;
   p.delete(socket.id);
-  if (!p.size) parties.delete(code);
+  if (!p.size) { parties.delete(code); openParties.delete(code); }
   else io.to('party:' + code).emit('party:members', { code, members: partyMembers(code) });
   io.to('party:' + code).emit('rtc:left', { socketId: socket.id });
 }
@@ -709,8 +794,15 @@ io.on('connection', (socket) => {
     socket.join('party:' + code);
     socket.join('chat:party:' + code);
     io.to('party:' + code).emit('party:members', { code, members: partyMembers(code) });
-    ack(cb, { code, peers, messages: history('party:' + code) });
+    ack(cb, { code, peers, messages: history('party:' + code), open: openParties.has(code) });
   }
+  socket.on('party:open', (on, cb) => {
+    const code = socket.data.party, p = parties.get(code);
+    if (!p || !p.has(socket.id)) return ack(cb, { error: 'Join a room first' });
+    if (on) openParties.add(code); else openParties.delete(code);
+    io.to('party:' + code).emit('party:open', { code, open: openParties.has(code) });
+    ack(cb, { open: openParties.has(code) });
+  });
   socket.on('party:status', (playing) => {
     const p = parties.get(socket.data.party);
     if (!p || !p.has(socket.id)) return;
