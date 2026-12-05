@@ -183,10 +183,13 @@ export const PhoneEpisode: React.FC<{ep: PhoneEp; tl: Timeline}> = ({ep, tl}) =>
       <AbsoluteFill style={{background: INK}}>
         <AbsoluteFill style={{transform: `scale(${punch})`, filter: gray ? `grayscale(${gray}) contrast(${1 + gray * 0.25}) brightness(${1 - gray * 0.12})` : 'none'}}>
           <AbsoluteFill style={{background: bg}} />
-          <ThreeCanvas width={1080} height={1920} camera={{fov: 45, near: 0.1, far: 200}}>
+          <ThreeCanvas width={1080} height={1920} shadows dpr={1.5} camera={{fov: 45, near: 0.1, far: 200}}>
             <C t={local / FPS} dur={(seg.end - seg.start) / FPS} f={frame} milo={talk('milo')} buf={talk('buffer')} since={since} />
           </ThreeCanvas>
           {seg.scene === 'dark' && gray > 0 && <Rain frame={frame} />}
+          {/* soft bloom, then a vignette */}
+          <AbsoluteFill style={{backdropFilter: 'blur(14px) brightness(1.25) saturate(1.3)', opacity: 0.18, mixBlendMode: 'screen'}} />
+          <AbsoluteFill style={{background: 'radial-gradient(75% 60% at 50% 45%, rgba(0,0,0,0) 55%, rgba(10,6,30,0.5) 100%)'}} />
         </AbsoluteFill>
         {seg.scene === 'dark' && local >= 26 && local < 70 && (
           <div style={{position: 'absolute', top: 330, left: 0, right: 0, textAlign: 'center', transform: `scale(${pop(local, 26)})`}}>
