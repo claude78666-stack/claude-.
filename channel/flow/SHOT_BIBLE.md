@@ -65,3 +65,19 @@ which reference mode worked, and anything off-model.
 - `shot1_bedroom.jpg`, `shot2_home.jpg`, `shot3_boss.jpg`, `shot4_dark.jpg`, `shot5_doors.jpg` — one key frame per shot. Use the matching one as the first frame / ingredient image for that shot.
 
 These have softer, more film-like lighting than the `previs/` frames, so they pull Flow toward the film-quality look. The `previs/` start and end frames still show the exact motion for each shot.
+
+## REALISTIC VERSION (chosen by the owner) — use this pipeline
+
+The episode is made live-action realistic. Use STYLE B, and replace the [CHARACTER] line in every shot prompt with:
+
+`Milo: the same 20-year-old young man as in the reference sheet, slim, warm light-brown skin, messy curly dark-brown hair, dark brown eyes, slightly tired friendly face, bright orange pullover hoodie with two white drawstrings and a front pocket, dark navy jeans, red sneakers with white soles. Buffer: a tennis-ball-sized glossy white glowing orb with a simple cute face (two black oval eyes, tiny mouth), circled by a ring of eight small glowing spheres fading white to cyan, floating at shoulder height.`
+
+Steps, all free:
+
+1. **Character sheets (Nano Banana):** `milo_sheet_real.png` and `buffer_real.png`. Owner approves them before anything else.
+2. **One realistic start frame per shot (Nano Banana):** upload `milo_sheet_real.png` + `buffer_real.png` + that shot's layout frame `previs/shotN_start.jpg`, with this prompt:
+   `Recreate the composition of the cartoon layout image as a photorealistic live-action film still, vertical 9:16, cinematic lighting, shallow depth of field. Keep the same camera angle, the same positions and poses, and the same set described here: <paste the set sentence from that shot's prompt>. The person is Milo exactly as in the character sheet (same face, hair, orange hoodie, navy jeans, red sneakers). Buffer exactly as in his sheet when he appears in the layout. Real materials and real light, nothing cartoon. No text, no captions, no watermark.`
+   Save as `flow_ep01/shotN_start_real.png`. Check the face matches the sheet; max 2 retries.
+3. **Flow:** for each shot, use `shotN_start_real.png` as the first frame, attach the character sheets as references if the free model allows, paste the shot prompt (STYLE B + the realistic character line), check the price is 10 credits or less, generate once. Order 5, 1, 2, 4, 3. Stop and report if Milo's face or outfit changes.
+
+The Blender frames in `blender/` and the frames in `previs/` are layout guides only (camera, pose, placement). They are never used directly as Flow frames, because their toy look would carry into the video.
