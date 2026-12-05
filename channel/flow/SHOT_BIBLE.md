@@ -81,3 +81,7 @@ Steps, all free:
 3. **Flow:** for each shot, use `shotN_start_real.png` as the first frame, attach the character sheets as references if the free model allows, paste the shot prompt (STYLE B + the realistic character line), check the price is 10 credits or less, generate once. Order 5, 1, 2, 4, 3. Stop and report if Milo's face or outfit changes.
 
 The Blender frames in `blender/` and the frames in `previs/` are layout guides only (camera, pose, placement). They are never used directly as Flow frames, because their toy look would carry into the video.
+
+### Approved inputs from Nano Banana (in `flow/real/`)
+- `milo_sheet_real.png` — realistic Milo: 4 full-body views + 4 expression close-ups. Attach with every shot.
+- `buffer_real.png` — realistic Buffer, calm and scared. Note: its ring has 12 lights, not 8; that is now canon, keep using this same image.
