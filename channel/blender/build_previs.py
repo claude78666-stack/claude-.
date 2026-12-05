@@ -13,7 +13,7 @@ import sys
 
 import bpy
 import bmesh  # noqa: E402  (must come after bpy)
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 OUT = sys.argv[-1] if len(sys.argv) > 1 and not sys.argv[-1].endswith('.py') else '.'
 
@@ -240,7 +240,7 @@ def reset(world='#101018', strength=1.0, w=1080, h=1920):
     import addon_utils
     addon_utils.enable('cycles', default_set=True)
     sc.render.engine = 'CYCLES'   # CPU path tracing: works on a machine with no graphics card
-    sc.cycles.samples = 32
+    sc.cycles.samples = 64
     sc.cycles.use_denoising = True
     sc.cycles.max_bounces = 4
     wd = bpy.data.worlds.new('w')
@@ -257,6 +257,21 @@ def render(name, blend=False):
     if blend:
         bpy.ops.wm.save_as_mainfile(filepath=f'{OUT}/{name}.blend')
     print('rendered', name)
+
+
+def text(body, color, pos, size, right=(0, 0, 1), up=(0, 1, 0), depth=0.04, **m):
+    """Extruded label. `right` and `up` say how it sits in the kit's coordinates."""
+    bpy.ops.object.text_add()
+    o = bpy.context.object
+    o.data.body, o.data.align_x, o.data.align_y = body, 'CENTER', 'CENTER'
+    o.data.size, o.data.extrude = size, depth
+    r, u = P(right).normalized(), P(up).normalized()
+    n = r.cross(u)
+    mw = Matrix(((r.x, u.x, n.x, 0), (r.y, u.y, n.y, 0), (r.z, u.z, n.z, 0), (0, 0, 0, 1)))
+    mw.translation = P(pos)
+    o.matrix_world = mw
+    o.data.materials.append(mat(color, **m))
+    return o
 
 
 def floor(color, y=0.0, size=60, **m):
@@ -285,7 +300,8 @@ def sheet():
 
 
 # ---------------------------------------------------------------- shots
-def shot1_bedroom():
+# Every shot renders a START and an END key frame, matching the beats in flow/SHOT_BIBLE.md.
+def shot1_bedroom(end=False):
     reset('#060814', 1.0)
     floor('#1a1d33', rough=0.9)
     box(None, '#2b3157', (-0.2, 0.3, 0), (3.2, 0.6, 2.2), bevel=0.12, rough=0.9)      # mattress
@@ -293,13 +309,24 @@ def shot1_bedroom():
     box(None, '#e9ecff', (-1.45, 0.72, 0), (0.5, 0.2, 1.3), bevel=0.09, rough=0.95)   # pillow
     box(None, '#1c2040', (-1.9, 0.9, 0), (0.16, 1.8, 2.4), bevel=0.05)                # headboard
     box(None, '#141732', (-2.1, 2.5, 0), (0.1, 5, 9), rough=0.95)                     # wall
-    box(None, '#f2c94c', (-2.02, 2.7, -1.9), (0.04, 0.9, 0.7), emit=0.5)              # poster
-    milo((-0.75, 0.08, 0), sit=True, sleepy=1, arm_fwd=1.25, phone=True, head_tilt=-0.12)
-    light('AREA', (0.75, 2.0, 0.0), 45, '#a8dcff', 0.5, look=(-0.6, 2.4, 0))
+    box(None, '#f2c94c', (-2.02, 2.9, -1.9), (0.04, 0.9, 0.7), emit=0.4)              # poster
+    box(None, '#0c0e1f', (-2.02, 3.0, 1.9), (0.05, 0.5, 1.2), bevel=0.04)             # wall clock
+    text('3:07', '#ff4d5e', (-1.97, 3.0, 1.9), 0.36, right=(0, 0, -1), emit=5.0)
+    box(None, '#2a2e52', (-1.6, 0.45, 1.7), (0.8, 0.9, 0.8), bevel=0.05)              # bedside table
+    cyl(None, '#ffd98a', (-1.6, 1.15, 1.7), (0.22, 0.4, 0.22), emit=0.25)             # lamp (off)
+    if not end:
+        milo((-0.75, 0.08, 0), sit=True, sleepy=1, arm_fwd=1.25, phone=True, head_tilt=-0.12)
+        light('AREA', (0.75, 2.0, 0.0), 45, '#a8dcff', 0.5, look=(-0.6, 2.4, 0))
+    else:   # the phone flares and drags him in
+        milo((-0.55, 0.08, 0), sit=True, fear=1, arm_fwd=1.45, phone=True, head_tilt=0.05, lean=-0.3)
+        light('AREA', (0.9, 2.0, 0.0), 900, '#c9f1ff', 0.6, look=(-0.6, 2.2, 0))
+        for i in range(7):   # streaks being sucked into the screen
+            a = i / 7 * math.tau
+            box(None, '#c9f1ff', (0.55, 1.6 + math.sin(a) * 0.75, math.cos(a) * 0.75), (0.5, 0.03, 0.03), emit=12.0)
     light('AREA', (3, 5, 5), 60, '#5b6cff', 6)
     light('AREA', (-1, 4, -5), 90, '#ff9ad5', 4)
-    camera((5.6, 2.6, 7.2), (-0.2, 1.2, 0), 26)
-    render('shot1_bedroom')
+    camera((5.6, 2.6, 7.2), (-0.2, 1.3, 0), 27)
+    render('shot1_bedroom_' + ('end' if end else 'start'))
 
 
 def tiles():
@@ -311,57 +338,77 @@ def tiles():
             box(None, cols[(ix * 3 + iz * 5 + n) % 7], (ix * 1.5, -0.2, iz * 1.5), (1.3, 0.4, 1.3), bevel=0.14, rough=0.35)
 
 
-def shot2_home():
+def shot2_home(end=False):
     reset('#6a3df0', 1.0)
     tiles()
-    for i, hgt in enumerate((0.7, 1.4, 2.1)):   # app-icon staircase
-        box(None, ['#ffc93f', '#3ea8ff', '#ff5468'][i], (2.2 + i * 1.5, hgt / 2, -0.4), (1.3, hgt, 1.3), bevel=0.14, rough=0.3)
-    milo((0, 0, 0.3), rot_y=0.25, swing=0.55, fear=0.8, lean=-0.12)
-    buffer((1.9, 2.5, 0.9), 1.0, scared=0.2, face=0.3)
+    steps = ((2.2, 0.7), (3.7, 1.4), (5.2, 2.1))
+    for i, (x, hgt) in enumerate(steps):   # app-icon staircase
+        box(None, ['#ffc93f', '#3ea8ff', '#ff5468'][i], (x, hgt / 2, -0.4), (1.3, hgt, 1.3), bevel=0.14, rough=0.3)
+    for i in range(9):   # floating icons in the distance
+        box(None, ['#57d977', '#ff8a1f', '#2ed6b0', '#a06bff'][i % 4], (-3 + i * 1.9, 3.2 + (i * 37 % 10) * 0.25, -6 - (i % 3)),
+            (0.9, 0.9, 0.9), bevel=0.14, rz=(i % 5) * 0.2, rough=0.3)
+    if not end:   # he has just landed and looks around
+        milo((0, 0, 0.3), rot_y=0.25, swing=0.2, fear=0.9, arm_up=0.3, lean=0.05)
+    else:         # hopping up the icons, Buffer leading the way
+        milo((2.2, 0.7, -0.3), rot_y=0.25, swing=0.6, fear=0.3, lean=-0.14)
+        buffer((3.9, 3.3, 0.5), 1.0, talk=0.6, face=0.3)
     light('AREA', (4, 8, 7), 1500, '#fff1dc', 7)
     light('AREA', (-6, 5, 5), 500, '#b8c8ff', 7)
     light('AREA', (-3, 5, -7), 800, '#ff9df0', 5)
-    camera((-5.2, 3.4, 8.6), (1.9, 1.35, 0), 40)
-    render('shot2_home')
+    camera((-5.2, 3.4, 8.6), (1.9, 1.5, 0), 40)
+    render('shot2_home_' + ('end' if end else 'start'))
 
 
-def shot3_boss():
+def shot3_boss(end=False):
     reset('#3a0a18', 1.0)
     floor('#5a1626', rough=0.5)
-    boss = grp(None, (3.4, 0, 0))
+    boss = grp(None, (3.4, 0.6 if end else 0, 0), rz=-0.45 if end else 0)
     box(boss, '#e23d4b', (0, 2.3, 0), (2.6, 3.6, 2.6), bevel=0.3, rough=0.35)
     for s in (-1, 1):
         ball(1, boss, '#ffffff', (-1.32, 3.0, s * 0.6), (0.1, 0.42, 0.42), rough=0.15)
-        ball(1, boss, INK, (-1.4, 2.95, s * 0.6), (0.06, 0.2, 0.2))
-        box(boss, INK, (-1.36, 3.6, s * 0.6), (0.1, 0.14, 0.75), rx=s * 0.5)
+        if end:   # knocked out: X eyes
+            for r in (-0.8, 0.8):
+                box(boss, INK, (-1.42, 3.0, s * 0.6), (0.06, 0.1, 0.6), rx=r)
+        else:
+            ball(1, boss, INK, (-1.4, 2.95, s * 0.6), (0.06, 0.2, 0.2))
+            box(boss, INK, (-1.36, 3.6, s * 0.6), (0.1, 0.14, 0.75), rx=s * 0.5)
         ball(1, boss, '#b82735', (-1.4, 1.2, s * 2.1), 0.75, rough=0.4)      # fists
     box(boss, '#3a0f18', (-1.33, 1.95, 0), (0.1, 0.5, 1.5), bevel=0.04)       # mouth
     for i in range(5):
         box(boss, '#ffffff', (-1.36, 2.12, -0.6 + i * 0.3), (0.1, 0.16, 0.22))
-    milo((-1.6, 0, 0), fear=1, arm_up=0.75, lean=-0.1)
-    buffer((-2.6, 1.9, 0.7), 0.9, scared=1, face=0.3)
+    if not end:
+        text('STORAGE FULL', '#ffffff', (2.05, 4.75, 0), 0.5, emit=2.0)
+        milo((-1.6, 0, 0), fear=1, arm_up=0.75, lean=-0.1)
+        buffer((-2.6, 1.9, 0.7), 0.9, scared=1, face=0.3)
+    else:
+        milo((-1.6, 0, 0), happy=1, talk=0.7, arm_up=1.0)
+        buffer((-2.6, 2.3, 0.7), 0.9, talk=0.6, face=0.3)
+        cols = ['#ffc93f', '#3ea8ff', '#57d977', '#ffffff', '#a06bff']
+        for i in range(60):   # confetti
+            box(None, cols[i % 5], (-3 + (i * 0.37 % 1) * 8, 0.6 + (i * 0.61 % 1) * 5, -2 + (i * 0.83 % 1) * 4),
+                (0.16, 0.16, 0.03), rz=i * 0.7, rx=i * 0.4, emit=0.6)
     light('AREA', (0, 8, 7), 1600, '#ffe2d0', 7)
     light('AREA', (-6, 4, 4), 500, '#b8c8ff', 6)
     light('AREA', (6, 6, -6), 1200, '#ff3b5c', 5)
-    camera((-8.2, 2.8, 7.6), (0.9, 2.0, 0), 44)
-    render('shot3_boss')
+    camera((-8.2, 2.8, 7.6), (0.9, 2.2, 0), 44)
+    render('shot3_boss_' + ('end' if end else 'start'))
 
 
-def shot4_dark():
+def shot4_dark(end=False):
     reset('#050506', 1.0)
     floor('#1c1c20', rough=0.6)
-    milo((0, 0, 0), rot_y=-0.5, fear=1, arm_up=0.6, head_tilt=0.35)
-    buffer((-1.2, 1.5, 0.6), 0.85, scared=1, face=0.3)
-    finger = grp(None, (1.5, 6.4, -0.6), rz=-0.3)
+    milo((0, 0, 0), rot_y=-0.5, fear=1 if end else 0.5, arm_up=0.6 if end else 0.0, head_tilt=0.35)
+    buffer((-1.2, 1.5, 0.6), 0.85, scared=1 if end else 0.4, face=0.3)
+    finger = grp(None, (1.5, 6.0 if end else 8.4, -0.6), rz=-0.3)
     capsule(1.0, 5.0, finger, SKIN, (0, 0, 0), 1, rough=0.5, sss=0.4)
     box(finger, '#ffe4d2', (-0.75, -2.5, 0), (0.5, 1.1, 1.2), bevel=0.3, rough=0.25)   # nail
     light('AREA', (1.5, 9, 2), 2500, '#ffffff', 2.5, look=(0, 1, 0))
     light('AREA', (-5, 3, 5), 120, '#8aa0c8', 6)
     camera((-1.6, 1.0, 10.5), (0.2, 2.9, 0), 38)
-    render('shot4_dark')
+    render('shot4_dark_' + ('end' if end else 'start'))
 
 
-def shot5_doors():
+def shot5_doors(end=False):
     reset('#2a0f7a', 1.0)
     floor('#3b1aa8', rough=0.35)
     for i, c in enumerate(('#ff5468', '#3ec5ff', '#9be36b')):
@@ -369,19 +416,23 @@ def shot5_doors():
         box(None, '#1b0d4f', (4.0, 1.9, z), (0.3, 3.9, 2.1), bevel=0.08)
         box(None, c, (3.86, 1.8, z), (0.14, 3.4, 1.7), bevel=0.06, rough=0.3, emit=0.6)
         ball(1, None, '#fff3b0', (3.72, 1.7, z + 0.6), 0.1, metal=1.0, rough=0.2)
-        box(None, c, (3.84, 4.3, z), (0.16, 0.8, 0.8), bevel=0.14, emit=1.5)             # A / B / C sign plate
-    milo((0.4, 0, 0), rot_y=0.0, head_tilt=0.12, arm_fwd=0.2)
-    buffer((1.2, 2.35, 0.75), 0.9, face=math.pi / 2)
+        box(None, c, (3.84, 4.3, z), (0.16, 0.8, 0.8), bevel=0.14, emit=0.8)             # sign plate
+        text('ABC'[i], '#ffffff', (3.72, 4.3, z), 0.6, depth=0.05, emit=3.0)
+    if not end:   # walks up and stops in front of the doors
+        milo((0.4, 0, 0), rot_y=0.0, head_tilt=0.12, arm_fwd=0.2)
+        buffer((1.2, 2.35, 0.75), 0.9, face=-math.pi / 2)
+    else:         # turns to the viewer: your choice
+        milo((0.4, 0, 0), rot_y=math.pi, head_tilt=0.05, talk=0.7, happy=0.4, arm_up=0.22)
+        buffer((0.2, 2.45, 0.9), 0.9, talk=0.5, face=-math.pi / 2)
     light('AREA', (-3, 7, 4), 1300, '#fff1dc', 6, look=(3, 1.5, 0))
     light('AREA', (0, 6, -6), 600, '#ff9df0', 5, look=(3, 1.5, 0))
-    camera((-9.5, 3.3, 1.3), (4, 2.1, 0), 36)
-    render('shot5_doors')
+    light('AREA', (-8, 3, 0), 500, '#ffffff', 5, look=(0, 1.5, 0))
+    camera((-10.5, 3.4, 1.2), (4, 2.3, 0), 50)
+    render('shot5_doors_' + ('end' if end else 'start'))
 
 
 if __name__ == '__main__':
     sheet()
-    shot1_bedroom()
-    shot2_home()
-    shot3_boss()
-    shot4_dark()
-    shot5_doors()
+    for shot in (shot1_bedroom, shot2_home, shot3_boss, shot4_dark, shot5_doors):
+        shot(False)
+        shot(True)
