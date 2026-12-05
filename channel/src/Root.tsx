@@ -6,6 +6,7 @@ import {EpisodeData, FPS, buildTimeline} from './timeline';
 import {StyleTest, TEST_FPS, TEST_FRAMES} from './test3d/StyleTest';
 import {PhoneEp, PhoneEpisode} from './phone/PhoneEpisode';
 import {Sheet} from './phone/Sheet';
+import {Avatar, Banner} from './phone/Brand';
 import phone01 from '../episodes/phone01.json';
 import phone01Timing from './episodes/phone01.timing.json';
 import ep01 from '../episodes/ep01.json';
@@ -19,6 +20,8 @@ const PHONE: [PhoneEp, number[]][] = [[phone01 as PhoneEp, phone01Timing]];
 
 export const Root: React.FC = () => (
   <>
+    <Composition id="avatar" component={Avatar} durationInFrames={30} fps={30} width={1080} height={1080} />
+    <Composition id="banner" component={Banner} durationInFrames={30} fps={30} width={2560} height={1440} />
     <Composition id="sheet" component={Sheet} durationInFrames={30} fps={30} width={1920} height={1080} />
     <Composition id="style3d" component={StyleTest} durationInFrames={TEST_FRAMES} fps={TEST_FPS} width={1080} height={1920} />
     {PHONE.map(([ep, timing]) => {
