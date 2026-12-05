@@ -4,7 +4,7 @@ import {AbsoluteFill, random} from 'remotion';
 import {BLOCK, BODY} from '../fonts';
 import {Buffer, Cam, Guy, INK, Rig} from './kit';
 
-/* Channel art for "You Did This": profile picture (1080 square) and YouTube banner (2560x1440, safe area 1546x423). */
+/* Channel art for "You Did This Gang": profile picture (1080 square) and YouTube banner (2560x1440, safe area 1546x423). */
 
 const extrude = (d: number, c = INK) => Array.from({length: d}).map((_, i) => `${i + 1}px ${i + 1}px 0 ${c}`).join(', ');
 const title: React.CSSProperties = {fontFamily: BLOCK, color: '#ffd600', WebkitTextStroke: `14px ${INK}`, paintOrder: 'stroke fill', lineHeight: 0.95, letterSpacing: 2};
@@ -26,7 +26,7 @@ export const Avatar: React.FC = () => (
     <div style={{position: 'absolute', left: -100, right: -100, top: 720, height: 600, background: '#2a0f7a', borderTop: `14px solid ${INK}`, transform: 'rotate(-4deg)'}} />
     <div style={{position: 'absolute', left: 0, right: 0, top: 740, textAlign: 'center', transform: 'rotate(-4deg)'}}>
       <div style={{...title, fontSize: 140, textShadow: extrude(14)}}>YOU DID</div>
-      <div style={{...title, fontSize: 140, color: '#fff8e1', textShadow: extrude(14)}}>THIS</div>
+      <div style={{...title, fontSize: 140, color: '#fff8e1', textShadow: extrude(14)}}>THIS <span style={{color: '#ff5468'}}>GANG</span></div>
     </div>
   </AbsoluteFill>
 );
@@ -46,7 +46,7 @@ export const Banner: React.FC = () => (
       </ThreeCanvas>
     </AbsoluteFill>
     <div style={{position: 'absolute', left: 0, right: 0, top: 545, textAlign: 'center'}}>
-      <div style={{...title, fontSize: 210, textShadow: extrude(18), transform: 'rotate(-2deg)'}}>YOU DID <span style={{color: '#fff8e1'}}>THIS</span></div>
+      <div style={{...title, fontSize: 142, textShadow: extrude(13), transform: 'rotate(-2deg)'}}>YOU DID <span style={{color: '#fff8e1'}}>THIS</span> <span style={{color: '#ff5468'}}>GANG</span></div>
       <div style={{marginTop: 26, fontFamily: BODY, fontWeight: 800, fontSize: 50, color: '#fff'}}>You vote. They suffer.</div>
       <div style={{marginTop: 22, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 18, fontFamily: BODY, fontWeight: 800, fontSize: 40, color: '#fff'}}>
         COMMENT
@@ -64,7 +64,7 @@ export const Logo: React.FC<{bg?: boolean}> = ({bg}) => (
       <div style={{position: 'absolute', left: 150, bottom: -92, width: 0, height: 0, borderLeft: `70px solid transparent`, borderRight: `70px solid transparent`, borderTop: `130px solid ${INK}`, transform: 'skewX(-24deg)'}} />
       <div style={{background: '#ffd600', border: `22px solid ${INK}`, borderRadius: 90, boxShadow: `18px 18px 0 ${INK}`, padding: '34px 80px 26px', textAlign: 'center'}}>
         <div style={{fontFamily: BLOCK, fontSize: 250, lineHeight: 0.98, color: INK, letterSpacing: 2}}>YOU DID</div>
-        <div style={{fontFamily: BLOCK, fontSize: 250, lineHeight: 0.98, color: '#fff8e1', WebkitTextStroke: `20px ${INK}`, paintOrder: 'stroke fill', textShadow: extrude(16), letterSpacing: 6}}>THIS</div>
+        <div style={{fontFamily: BLOCK, fontSize: 200, lineHeight: 1.08, color: '#fff8e1', WebkitTextStroke: `20px ${INK}`, paintOrder: 'stroke fill', textShadow: extrude(14), letterSpacing: 6, whiteSpace: 'nowrap'}}>THIS <span style={{color: '#ff5468'}}>GANG</span></div>
       </div>
       <div style={{position: 'absolute', left: 166, bottom: -62, width: 0, height: 0, borderLeft: `46px solid transparent`, borderRight: `46px solid transparent`, borderTop: `88px solid #ffd600`, transform: 'skewX(-24deg)'}} />
       <div style={{position: 'absolute', right: 20, bottom: -105, display: 'flex', gap: 18}}>
