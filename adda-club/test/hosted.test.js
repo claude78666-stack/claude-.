@@ -1,5 +1,6 @@
 // Cups that players host: token-only prize paid by the host and checked on-chain, free entry, disclosed fee, refunds.
 process.env.DB_FILE = ':memory:';
+process.env.FREE_TOURNAMENTS = 'true'; // these cover the retired free kinds, which only run behind this switch
 process.env.TOKEN_MINT = 'MintMate1111111111111111111111111111111111';
 process.env.SOLANA_RPC_URL = 'http://127.0.0.1:1';
 process.env.TREASURY_ADDRESS = 'Treasury11111111111111111111111111111111111';

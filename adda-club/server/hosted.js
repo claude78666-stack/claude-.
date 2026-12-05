@@ -50,6 +50,7 @@ function options() {
 }
 
 function create(user, body = {}) {
+  if (!config.freeTournaments) throw Object.assign(new Error(`Free cups have ended. Every tournament now has a $${config.tokenSymbol} entry.`), { status: 410 });
   if (!onChain() && !canSimulate()) throw err('Hosting cups opens once the token and treasury are set up');
   if (!config.demoLogin && String(user.wallet).startsWith('DEMO')) throw err('Sign in with a wallet to host a cup', 403);
   const game = G().CATALOG.find((g) => g.id === body.game);

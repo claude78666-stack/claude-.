@@ -1,5 +1,6 @@
 // Player-made chip tournaments: everyone pays the same chip entry, biggest stack wins the pot, no platform fee.
 process.env.DB_FILE = ':memory:';
+process.env.FREE_TOURNAMENTS = 'true'; // these cover the retired free kinds, which only run behind this switch
 const test = require('node:test');
 const assert = require('node:assert');
 const { db } = require('../server/db');

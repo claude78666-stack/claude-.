@@ -23,6 +23,12 @@ module.exports = {
   paidBlockedCountries: list(process.env.PAID_BLOCKED_COUNTRIES, 'IN,US-AZ,US-AR,US-DE,US-LA,US-MT,US-SC,US-SD,CN,PK,BD,AE,SA'),
   countryHeader: (process.env.COUNTRY_HEADER || 'cf-ipcountry').toLowerCase(),
 
+  // Tournaments are token-entry skill contests only. Free cups, player-hosted cups and chip
+  // tournaments are retired; this switch only exists so their old code paths can still be tested.
+  freeTournaments: process.env.FREE_TOURNAMENTS === 'true',
+  // In a local demo (DEMO_LOGIN) every demo account gets this many test tokens so tournaments can be tried. Not real money.
+  demoTokens: Number(process.env.DEMO_TOKENS || 1000),
+
   // Free token cups: free to enter, prizes paid by the treasury in the token.
   freeroll: {
     concurrent: Number(process.env.FREEROLL_CONCURRENT || 3),   // free cups running at once

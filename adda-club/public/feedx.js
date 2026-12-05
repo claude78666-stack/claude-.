@@ -40,13 +40,13 @@ const FeedX = (() => {
   const left = (ms) => { const m = Math.max(0, Math.round((ms - Date.now()) / 60000)); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; };
   const card = (cls, inner) => `<article class="ig-post fx-card ${cls}">${inner}</article>`;
   const cupCard = (t) => card('fx-cup', `<div class="fx-card-in" style="${gameColors(t.game)}">
-    <span class="fx-kicker">🏆 ${t.kind === 'hosted' ? 'Player cup' : 'Free cup'} · live now</span>
-    <h3>${GAME_ICONS[t.game] || '🎮'} ${esc(t.title || t.gameName + ' cup')}</h3>
-    <p><b>${fmt(t.prize)} ${esc(t.unit)}</b> prize pool · free to enter</p>
+    <span class="fx-kicker">🏆 Skill tournament · ${t.players ? 'filling up' : 'open'}</span>
+    <h3>${GAME_ICONS[t.game] || '🎮'} ${esc(t.title || t.gameName)}</h3>
+    <p><b>${fmt(t.prize)} ${esc(t.unit)}</b> prize pool · entry ${fmt(t.entry)} ${esc(t.unit)}</p>
     <div class="fx-meter"><i style="width:${Math.min(100, Math.round((t.players / t.max) * 100))}%"></i></div>
-    <div class="spread"><small>${fmt(t.players)} playing${t.endsAt ? ` · ends in ${left(t.endsAt)}` : ''}</small><a class="btn small primary" href="#/tournaments">Join →</a></div></div>`);
+    <div class="spread"><small>${fmt(t.players)}/${fmt(t.max)} players${t.endsAt ? ` · ends in ${left(t.endsAt)}` : ''}</small><a class="btn small primary" href="#/tournaments">Join →</a></div></div>`);
   const resultCard = (t) => card('fx-result', `<div class="fx-card-in fx-dark">
-    <span class="fx-kicker">🏁 Results · ${esc(t.title || t.gameName + ' cup')}</span>
+    <span class="fx-kicker">🏁 Results · ${esc(t.title || t.gameName)}</span>
     <div class="fx-podium">${t.top.map((p) => `<a href="#/u/${p.userId}"><span class="fx-medal">${['', '🥇', '🥈', '🥉'][p.rank]}</span><span class="fx-pod-av">${esc(p.avatar || '🙂')}</span><b>${esc(p.username)}</b>${p.prize ? `<small>+${fmt(p.prize)} ${esc(t.unit)}</small>` : ''}</a>`).join('')}</div>
     <div class="spread"><small>${fmt(t.players)} players</small><a class="btn small" href="#/tournaments">Play the next one →</a></div></div>`);
   const roomCard = (r) => card('fx-room', `<div class="fx-card-in fx-live">

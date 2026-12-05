@@ -40,10 +40,9 @@ async function home() {
     <section class="hero">
       <span class="eyebrow">❤️ Games are better together</span>
       <h1>Play with your people.</h1>
-      <p>Jump on video with friends, play ${App.gameMeta.games.length + 5} games together (Ludo, Spades and Gin Rummy too), chat with everyone and win free $${esc(App.cfg.tokenSymbol)} tournaments.</p>
+      <p>Jump on video with friends, play ${App.gameMeta.games.length + 5} games together (Ludo, Spades and Gin Rummy too), chat with everyone and race in $${esc(App.cfg.tokenSymbol)} skill tournaments.</p>
       <div class="row">${App.me ? `<a class="btn primary" href="#/discover">💘 Find a playmate</a><a class="btn" href="#/rooms">📹 Start a room</a>${bonus}` : `<button class="btn primary" data-action="connect">Connect wallet</button><a class="btn" href="#/games">Browse games</a>`}</div>
     </section>
-    <div id="free-cups"></div>
     <div class="section-title"><h2>🔥 Popular games</h2><a class="muted" href="#/games">All games →</a></div>
     <div class="grid">${meta.games.filter((g) => hot.includes(g.id)).map(gameCard).join('')}</div>
     <div class="section-title"><h2>🏆 Skill tournaments</h2><a class="muted" href="#/tournaments">See all →</a></div>
@@ -54,13 +53,6 @@ async function home() {
     </div>
     ${disclaimer()}</div>`;
   Stories.bar($('#stories-bar'));
-  if (App.me) api('/tournaments').then(({ list }) => {
-    const free = list.filter((t) => t.kind === 'freeroll' && t.status === 'live');
-    if (!free.length || !$('#free-cups')) return;
-    $('#free-cups').innerHTML = `<div class="section-title"><h2>🎁 Free $${esc(App.cfg.tokenSymbol)} cups: live now</h2><a class="muted" href="#/tournaments">All cups →</a></div>
-      <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">${free.map(tCard).join('')}</div>`;
-    wireTCards($('#free-cups'));
-  }).catch(() => {});
   const b = $('#bonus'); if (b) b.onclick = guard(async () => { setMe(await api('/bonus', { method: 'POST' })); toast('+5,000 chips 🎁', 'ok'); home(); });
 }
 // ---------- Landing (logged out): a proper website front page ----------
@@ -82,9 +74,8 @@ function terms() {
   view.innerHTML = `<div class="card prose"><h1>Terms, fees & safety</h1>
     <h3>Age</h3><p>You must be 18 or older. Discover (matching) is 18+ and your birth date can't be changed after you set it.</p>
     <h3>Chips</h3><p>Chips are free play money. They can't be bought, sold, transferred out or exchanged for anything of value.</p>
-    <h3>Free ${sym} cups</h3><p>Free to enter. Prizes come from the ${esc(App.cfg.appName)} treasury and are sent to the wallet you logged in with. There is no fee on free cups. We pay the Solana network fee. Accounts must be at least ${TINFO?.minAccountAgeH ?? 24} hours old to receive prizes, and one person may use one account.</p>
-    <h3>Player cups</h3><p>Anyone can host a cup. Players enter free. The host pays the prize pool up front in ${sym} only. The platform keeps ${App.cfg.hostFeePct ?? 10}% of the pool as a fee, shown before paying and on every player cup; the winners share the rest. Winners are paid from the treasury when the cup ends; any part of the prize nobody won goes back to the host. A paid cup nobody has joined can be cancelled for a full refund.</p>
-    <h3>Tournament fees</h3><p>Chip Sit &amp; Go and chip skill cups keep a platform fee of ${App.cfg.platformFeePct ?? 10}% of entries. The prize pool shown on every lobby is already after this fee. Paid ${sym} entries, if ever offered, are skill-only, where permitted by law, and show the same fee.</p>
+    <h3>Solo games</h3><p>Every game on the Games page is solo play with free chips. No money goes in and nothing can be cashed out.</p>
+    <h3>Tournaments</h3><p>There are no free tournaments. Every tournament has a fixed ${sym} entry fee and is for skill games only (Math Sprint and 2048): everyone gets the same puzzle and the best score wins. The platform keeps ${App.cfg.platformFeePct ?? 10}% of the entries as a fee; the prize pool shown on every lobby is already after this fee and is shared by the top finishers. If a lobby doesn't fill, entries are refunded. Tournaments are only offered where the law allows paid skill contests. Games of chance never take ${sym}.</p>
     <h3>The token</h3><p>${sym} is a community token on Solana. Only the official contract (${App.cfg.tokenMint ? `<code>${esc(App.cfg.tokenMint)}</code>` : 'announced at launch'}) is used here. It is not an investment and can lose all value.</p>
     <h3>Safety</h3><p>Meet in public, never send money or seed phrases to anyone, and use Block and Report. We remove accounts that harass, scam or post explicit content.</p>
     ${siteFooter()}</div>`;
@@ -108,15 +99,15 @@ function gamesPage() {
   const by = (ids) => ids.map((id) => App.gameMeta.games.find((g) => g.id === id)).filter(Boolean).map(gameCard).join('');
   view.innerHTML = `<div><h1>Games</h1>
     <div class="hub">
-      <a class="hub-card" href="#/tournaments"><span>🏆</span><b>Tournaments</b><small>Free cups &amp; chip cups</small></a>
-      <button class="hub-card" data-hub="make"><span>➕</span><b>Create tournament</b><small>Same entry for everyone</small></button>
+      <a class="hub-card" href="#/tournaments"><span>🏆</span><b>Tournaments</b><small>$${esc(App.cfg.tokenSymbol)} skill contests</small></a>
+      <a class="hub-card" href="#/practice/math"><span>🧮</span><b>Practice</b><small>Math Sprint, free</small></a>
       <button class="hub-card" data-hub="call"><span>📹</span><b>Video call</b><small>Play together, up to 6</small></button>
       <a class="hub-card" href="#/leaderboard"><span>📊</span><b>Leaders</b><small>Top players</small></a>
     </div>
-    <p class="note">Play any game solo with <b>free chips</b>, or enter it as a <a href="#/tournaments"><b>tournament</b></a>: free $${esc(App.cfg.tokenSymbol)} cups and chip Sit &amp; Go lobbies run for every game. RTP = how much of every bet comes back on average. Every result is provably fair.</p>
+    <p class="note">Every game here is solo play with <b>free chips</b>. <a href="#/tournaments"><b>Tournaments</b></a> are separate: skill games only, with a $${esc(App.cfg.tokenSymbol)} entry. RTP = how much of every bet comes back on average. Every result is provably fair.</p>
     <div class="section-title"><h2>Skill games</h2><span class="muted" style="font-size:13px">no luck: your brain vs everyone</span></div><div class="grid">
-      <a class="card game-card" style="${gameColors('math')}" href="#/practice/math"><span class="badge skill">skill</span><div class="icon">🧮</div><h3>Math Sprint</h3><p>60 seconds of mental math. Streaks score extra. Practice free, then race others in a tournament.</p></a>
-      <a class="card game-card" style="${gameColors('g2048')}" href="#/practice/g2048"><span class="badge skill">skill</span><div class="icon">🔢</div><h3>2048 Speed Run</h3><p>Same tiles for everyone. Practice free, then enter a tournament.</p></a></div>
+      <a class="card game-card" style="${gameColors('math')}" href="#/practice/math"><span class="badge skill">skill</span><div class="icon">🧮</div><h3>Math Sprint</h3><p>60 seconds of mental math. Streaks score extra. Practice free, then race others in a paid tournament.</p></a>
+      <a class="card game-card" style="${gameColors('g2048')}" href="#/practice/g2048"><span class="badge skill">skill</span><div class="icon">🔢</div><h3>2048 Speed Run</h3><p>Same tiles for everyone. Practice free, then enter a paid tournament.</p></a></div>
     ${GAME_GROUPS.map(([title, ids]) => `<div class="section-title"><h2>${title}</h2></div><div class="grid">${by(ids)}</div>`).join('')}
     <div class="section-title"><h2>Board &amp; table games</h2><span class="muted" style="font-size:13px">vs the computer · just for fun, no chips</span></div><div class="grid">
       <a class="card game-card" style="${gameColors('ludo')}" href="#/fun/ludo"><span class="badge">free play</span><div class="icon">🎲</div><h3>Ludo</h3><p>Race your 4 tokens home against 3 computer players.</p></a>
@@ -124,7 +115,6 @@ function gamesPage() {
       <a class="card game-card" style="${gameColors('gin')}" href="#/fun/gin"><span class="badge">free play</span><span class="badge hot new-g">new</span><div class="icon">♥️</div><h3>Gin Rummy</h3><p>10 cards. Make sets and runs, knock or go gin. First to 100.</p></a></div>
     <p class="note" style="margin-top:20px">Coming next: Checkers, and Spades and Gin Rummy tables with your friends.</p>
     ${disclaimer()}</div>`;
-  $('[data-hub="make"]').onclick = guard(() => Cups.create());
   $('[data-hub="call"]').onclick = guard(() => Create.call());
 }
 async function gamePage(id) {
@@ -307,32 +297,19 @@ function shrinkImage(file) {
 let TINFO = null;
 async function tournaments() {
   if (!App.me) { view.innerHTML = needLogin(); return; }
-  let tab = sessionStorage.getItem('t_tab') || 'free';
   const data = await api('/tournaments');
   TINFO = data.freeroll;
-  const list = data.list, sym = '$' + App.cfg.tokenSymbol;
-  const tabs = [['free', `🎁 Free ${sym} cups`], ['hosted', '🎉 Made by players'], ['chips', '🪙 Chip cups'], ['token', `💠 ${sym} skill cups`]];
-  const isChipCup = (t) => t.kind === 'sitgo' || (t.kind === 'skill' && t.currency === 'chips');
-  const shown = list.filter((t) => (tab === 'free' ? t.kind === 'freeroll' : tab === 'hosted' ? !!t.host : tab === 'chips' ? isChipCup(t) && !t.host : t.kind === 'skill' && t.currency === 'token'))
-    .sort((a, b) => (tab === 'hosted' ? (b.mine - a.mine) || (b.status === 'live') - (a.status === 'live') : 0));
-  const notes = {
-    free: `<p class="note"><b>Free to enter, real ${sym} prizes.</b> Everyone gets ${fmt(10000)} cup chips and the same number of rounds. Biggest stack when the cup ends wins: top 10 share ${fmt(TINFO.prize)} ${sym}, sent straight to their wallet.
-      ${TINFO.eligible ? `<br><span class="lose">You can play, but to receive ${sym} prizes you need ${TINFO.eligible === 'demo account' ? 'to log in with a real wallet' : `an account at least ${TINFO.minAccountAgeH}h old`}.</span>` : ''}
-      ${TINFO.payoutsLive ? '' : '<br><i>Prize sending is switched off on this server, so wins are queued until the treasury is connected.</i>'}</p>`,
-    hosted: `<div class="note host-note"><div><b>Tournaments made by players.</b> <b>🪙 Chip tournaments:</b> everyone pays the same chip entry and the biggest stack wins the pot.
-      <b>🎉 ${sym} cups:</b> free to enter, the host puts up a ${sym} prize (after a ${App.cfg.hostFeePct ?? 10}% platform fee).</div>
-      <div class="row"><button class="btn primary" id="make-t">＋ Create tournament</button><button class="btn" id="host-cup">🎉 Host a ${sym} cup</button></div></div>`,
-    chips: `<p class="note">Sit &amp; Go lobbies for every game, plus skill cups. Pay a chip entry, everyone gets the same stack and rounds, best finish takes the chip pool. Chips are free and have no cash value.</p>`,
-    token: !App.cfg.paidMode ? `<p class="note">${sym} entry fees are only for <b>skill</b> games and only where allowed. Coming soon, once deposits are audited and the legal setup is done.</p>`
-      : !App.cfg.paidAvailableHere ? `<p class="note">Token skill cups aren't available in your region.</p>` : `<p class="note">Skill only. Fixed entry fee; the platform keeps a fixed cut and the rest goes to winners.</p>`,
-  };
-  view.innerHTML = `<div><div class="spread"><h1>🏆 Tournaments</h1><div class="row"><a class="btn small" href="#/rewards">💸 My rewards</a><a class="btn small" href="#/practice/math">Practice Math</a><a class="btn small" href="#/practice/g2048">Practice 2048</a></div></div>
-    <div class="row kind-tabs" style="margin:12px 0;overflow-x:auto;flex-wrap:nowrap">${tabs.map(([k, l]) => `<button class="btn small ${tab === k ? 'sel' : ''}" data-t="${k}">${l}</button>`).join('')}</div>
-    ${notes[tab]}
+  const sym = '$' + App.cfg.tokenSymbol;
+  const order = { live: 0, open: 1, settled: 2 };
+  const shown = data.list.filter((t) => t.kind === 'skill' && t.currency === 'token')
+    .sort((a, b) => (b.joined - a.joined) || order[a.status] - order[b.status] || (b.playerCount > 0) - (a.playerCount > 0) || a.entryFee - b.entryFee);
+  const note = App.cfg.testTokens ? `<p class="note"><b>Demo mode.</b> You have ${fmt(App.me.tokenBalance)} test ${sym} to try tournaments with. It isn't real money and can't be withdrawn.</p>`
+    : !App.cfg.paidMode ? `<p class="note"><b>Opening soon.</b> Tournaments are paid ${sym} skill contests. Entries open once deposits and the legal setup are done. Until then, practice for free.</p>`
+    : !App.cfg.paidAvailableHere ? `<p class="note">Paid tournaments aren't available in your region. Solo games and practice are free everywhere.</p>` : '';
+  view.innerHTML = `<div><div class="spread"><h1>🏆 Tournaments</h1><div class="row"><a class="btn small" href="#/practice/math">Practice Math</a><a class="btn small" href="#/practice/g2048">Practice 2048</a></div></div>
+    <p class="note"><b>Every tournament has a ${sym} entry. There are no free tournaments.</b> Skill only: everyone gets the same puzzle, the best score wins. The platform keeps ${App.cfg.platformFeePct ?? 10}% of entries; the rest goes to the winners. Solo games on the <a href="#/games">Games</a> page stay free.</p>
+    ${note}
     <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">${shown.map(tCard).join('') || '<p class="muted">No tournaments right now.</p>'}</div>${disclaimer()}</div>`;
-  $$('[data-t]').forEach((b) => b.onclick = () => { sessionStorage.setItem('t_tab', b.dataset.t); tournaments(); });
-  if ($('#host-cup')) $('#host-cup').onclick = guard(() => Cups.host());
-  if ($('#make-t')) $('#make-t').onclick = guard(() => Cups.create());
   wireTCards(view);
   window.onTournamentsUpdate = () => { clearTimeout(window._tt); window._tt = setTimeout(() => location.hash.startsWith('#/tournaments') && tournaments(), 400); };
 }
@@ -649,12 +626,11 @@ async function profileHistory(u, tab, mine) {
     const won = h.tournaments.filter((t) => t.rank === 1).length, podium = h.tournaments.filter((t) => t.rank && t.rank <= 3).length;
     const state = (t) => (t.status === 'open' ? 'Waiting for players' : t.status === 'live' ? 'Playing now' : t.rank ? `${medal(t.rank)} of ${t.players}` : 'Finished');
     box.innerHTML = `<div class="pf-tiles three"><div><b>${fmt(h.tournaments.length)}</b><small>joined</small></div><div><b>🏆 ${fmt(won)}</b><small>won</small></div><div><b>${fmt(podium)}</b><small>top 3</small></div></div>
-      ${mine ? '<div class="pf-cup-actions"><button class="btn primary" id="pf-make-t">＋ Create</button><a class="btn" href="#/tournaments">Find tournaments</a></div>' : ''}
+      ${mine ? '<div class="pf-cup-actions"><a class="btn primary" href="#/tournaments">Find tournaments</a></div>' : ''}
       ${h.tournaments.length ? `<div class="pf-list">${h.tournaments.map((t) => `<${t.open ? 'a href="#/tournaments"' : 'div'} class="pf-row"><span class="pf-row-ic">${t.rank === 1 ? '🏆' : GAME_ICONS[t.game] || '🎮'}</span>
           <span class="pf-row-main"><b>${esc(t.title || gameName(t.game) + ' cup')}</b><small>${esc(gameName(t.game))} · ${t.players} players${t.hosted ? ' · made by ' + (mine ? 'you' : esc(u.username)) : ''} · ${when(t.at)}</small></span>
           <span class="pf-row-end ${t.prize > 0 ? 'win' : ''}">${t.prize > 0 ? `+${fmt(t.prize)} <small>${unitName(t.unit)}</small>` : `<small>${state(t)}</small>`}</span></${t.open ? 'a' : 'div'}>`).join('')}</div>`
-        : `<div class="pf-empty"><p>${mine ? 'No tournaments yet. Make one and invite friends: everyone pays the same entry, the biggest stack wins.' : 'No tournaments yet.'}</p></div>`}`;
-    $('#pf-make-t', box) && ($('#pf-make-t', box).onclick = guard(() => Cups.create()));
+        : `<div class="pf-empty"><p>${mine ? 'No tournaments yet. Practice Math Sprint or 2048 for free, then enter one.' : 'No tournaments yet.'}</p></div>`}`;
   }
 }
 

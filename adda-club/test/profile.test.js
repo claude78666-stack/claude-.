@@ -1,5 +1,6 @@
 // Profile: notes, play streak, game and tournament history, streaks with friends.
 process.env.DB_FILE = ':memory:';
+process.env.FREE_TOURNAMENTS = 'true'; // these cover the retired free kinds, which only run behind this switch
 process.env.DEMO_LOGIN = 'true';
 const test = require('node:test');
 const assert = require('node:assert');

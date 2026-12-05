@@ -65,7 +65,7 @@ function setMe(me) {
   for (const id of ['#bn-av', '#side-av']) { const e = $(id); if (e) e.innerHTML = pic; }
   $('#me-name').textContent = me.username;
   const tb = $('#token-balance');
-  tb.classList.toggle('hidden', !App.cfg.paidMode);
+  tb.classList.toggle('hidden', !App.cfg.paidMode && !App.cfg.testTokens);
   tb.textContent = `${fmt(me.tokenBalance)} $${App.cfg.tokenSymbol}`;
 }
 function setChips(n) { if (App.me && n != null) { App.me.chips = n; $('#chip-balance').textContent = '🪙 ' + fmt(n); } }

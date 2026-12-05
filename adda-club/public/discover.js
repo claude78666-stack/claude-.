@@ -65,8 +65,8 @@ function renderDeck() {
   const deck = $('#deck'); if (!deck) return;
   if (!D.cards.length) {
     deck.innerHTML = `<div class="deck-empty"><div class="radar"><span></span><span></span><span></span><img src="/logo.svg" alt=""></div>
-      <h3>You've seen everyone for now</h3><p class="muted">New people join every day. Meanwhile, hop into a game or a free cup.</p>
-      <div class="row" style="justify-content:center"><a class="btn primary" href="#/tournaments">🏆 Free cups</a><a class="btn" href="#/matches">💬 Your matches</a></div></div>`;
+      <h3>You've seen everyone for now</h3><p class="muted">New people join every day. Meanwhile, hop into a game or a tournament.</p>
+      <div class="row" style="justify-content:center"><a class="btn primary" href="#/tournaments">🏆 Tournaments</a><a class="btn" href="#/matches">💬 Your matches</a></div></div>`;
     $$('.sa').forEach((b) => b.disabled = true);
     return;
   }

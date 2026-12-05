@@ -1,4 +1,6 @@
-// Three kinds of tournament:
+// Tournaments are paid: every one has a token entry fee, and only skill games (2048, Math Sprint)
+// have tournaments. Every other game is solo play with free chips. The free kinds below (sitgo,
+// hosted, freeroll, chip skill) are retired and only run when config.freeTournaments is on.
 //
 //  skill    – 2048 / Math Sprint. Paid entry (chips, or token where legal). Server replays every run.
 //  sitgo    – any house game. 5 or 10 players pay a CHIP entry, each gets the same tournament stack
@@ -26,12 +28,19 @@ const SKILL_GAMES = {
 const err = (m, s = 400) => Object.assign(new Error(m), { status: s });
 const gameName = (id) => SKILL_GAMES[id]?.name || G().CATALOG.find((g) => g.id === id)?.name || id;
 
-const SKILL_TEMPLATES = [
+const CHIP_TEMPLATES = [
   { game: 'g2048', currency: 'chips', fee: 500, max: 5 }, { game: 'math', currency: 'chips', fee: 500, max: 5 },
   { game: 'g2048', currency: 'chips', fee: 2000, max: 10 }, { game: 'math', currency: 'chips', fee: 1000, max: 10 },
-  { game: 'g2048', currency: 'token', fee: 100, max: 5 }, { game: 'math', currency: 'token', fee: 100, max: 10 },
-  { game: 'g2048', currency: 'token', fee: 500, max: 20 },
 ];
+const TOKEN_TEMPLATES = [
+  { game: 'math', currency: 'token', fee: 50, max: 2 }, { game: 'math', currency: 'token', fee: 100, max: 5 },
+  { game: 'math', currency: 'token', fee: 100, max: 10 }, { game: 'math', currency: 'token', fee: 500, max: 10 },
+  { game: 'g2048', currency: 'token', fee: 50, max: 2 }, { game: 'g2048', currency: 'token', fee: 100, max: 5 },
+  { game: 'g2048', currency: 'token', fee: 500, max: 10 }, { game: 'g2048', currency: 'token', fee: 500, max: 20 },
+];
+const free = () => config.freeTournaments;
+const isPaid = (t) => t.kind === 'skill' && t.currency === 'token';
+const gone = () => err(`Free tournaments have ended. Every tournament now has a $${config.tokenSymbol} entry.`, 410);
 const CHANCE_RULES = { start_stack: 10000, min_bet: 100, max_bet: 1000 };
 const SITGO = { rounds: 30, windowMs: 20 * 60 * 1000, fee: 1000, popular: ['crash', 'blackjack', 'craps', 'colors'] };
 const SKILL_WINDOW_MS = 15 * 60 * 1000;
@@ -68,7 +77,8 @@ function insertT(f) {
 
 function ensureOpen() {
   const has = (kind, game, currency, fee, max) => db.prepare("SELECT 1 FROM tournaments WHERE status='open' AND host_id IS NULL AND kind=? AND game=? AND currency=? AND entry_fee=? AND max_players=?").get(kind, game, currency, fee, max);
-  for (const t of SKILL_TEMPLATES) if (!has('skill', t.game, t.currency, t.fee, t.max)) insertT({ kind: 'skill', ...t, window: SKILL_WINDOW_MS });
+  for (const t of [...TOKEN_TEMPLATES, ...(free() ? CHIP_TEMPLATES : [])]) if (!has('skill', t.game, t.currency, t.fee, t.max)) insertT({ kind: 'skill', ...t, window: SKILL_WINDOW_MS });
+  if (!free()) return;
   for (const g of G().CATALOG) {
     for (const max of SITGO.popular.includes(g.id) ? [5, 10] : [5]) {
       if (!has('sitgo', g.id, 'chips', SITGO.fee, max)) insertT({ kind: 'sitgo', game: g.id, currency: 'chips', fee: SITGO.fee, max, window: SITGO.windowMs,
@@ -140,7 +150,7 @@ function list(userId) {
   const rows = db.prepare(`SELECT * FROM tournaments WHERE status IN ('open','live') OR (status='settled' AND settled_at > ?)
     OR (kind='hosted' AND host_id=? AND status='funding')
     ORDER BY kind='freeroll' DESC, status='live' DESC, status='open' DESC, id DESC LIMIT 200`).all(Date.now() - 6 * 3600 * 1000, userId);
-  return rows.filter((t) => visibleTo(t, userId)).map((t) => summary(t, userId));
+  return rows.filter((t) => (free() || isPaid(t)) && visibleTo(t, userId)).map((t) => summary(t, userId));
 }
 function get(id, userId) {
   const t = db.prepare('SELECT * FROM tournaments WHERE id = ?').get(id);
@@ -156,6 +166,7 @@ function join(user, id, { country, ip, code } = {}) {
     if (db.prepare('SELECT 1 FROM entries WHERE tournament_id=? AND user_id=?').get(id, user.id)) throw err('You already joined');
     const n = db.prepare('SELECT COUNT(*) AS n FROM entries WHERE tournament_id=?').get(id).n;
     if (n >= t.max_players) throw err('Tournament is full');
+    if (!free() && !isPaid(t)) throw gone();
 
     if (isCup(t)) {
       if (t.kind === 'hosted') {
@@ -176,8 +187,11 @@ function join(user, id, { country, ip, code } = {}) {
       if (t.invite_code && t.host_id !== user.id && String(code || '') !== t.invite_code) throw err('This tournament is invite-only: open it from the invite link', 403);
       if (t.currency === 'token') {
         if (t.kind !== 'skill') throw err('Only skill games can have token entry fees');
-        if (!config.paidMode) throw err('Token tournaments are not live yet');
-        if (!country || config.paidBlockedCountries.includes(country)) throw err('Token tournaments are not available in your region', 451);
+        // A local demo plays with test tokens, so the launch and region checks don't apply there.
+        if (!config.demoLogin) {
+          if (!config.paidMode) throw err('Token tournaments are not live yet');
+          if (!country || config.paidBlockedCountries.includes(country)) throw err('Token tournaments are not available in your region', 451);
+        }
       }
       if (t.entry_fee > 0) adjust(user.id, t.currency, -t.entry_fee, 'tournament_entry', id);
     }
@@ -342,6 +356,7 @@ function mineOptions() {
     splits: Object.fromEntries(MINE.seats.map((n) => [n, prizeSplit(n)])) };
 }
 function createMine(user, body = {}) {
+  if (!free()) throw gone();
   const game = G().CATALOG.find((g) => g.id === body.game);
   if (!game) throw err('Pick a game');
   const title = String(body.title || '').replace(/\s+/g, ' ').trim();
@@ -421,6 +436,18 @@ function settleDue() {
   } finally { settling = false; }
 }
 
-function init(cb) { onSettled = cb || onSettled; ensureOpen(); setInterval(settleDue, 5000); }
+// Free tournaments were retired: refund and close every lobby that hasn't started. Ones already
+// running finish and settle as normal, so nobody loses an entry or a prize.
+function retireFree() {
+  if (free()) return;
+  tx(() => {
+    for (const t of db.prepare("SELECT * FROM tournaments WHERE status IN ('open','funding') AND NOT (kind='skill' AND currency='token')").all()) {
+      if (t.entry_fee > 0) for (const e of db.prepare('SELECT user_id FROM entries WHERE tournament_id=?').all(t.id)) adjust(e.user_id, t.currency, t.entry_fee, 'tournament_refund', t.id);
+      db.prepare("UPDATE tournaments SET status='cancelled' WHERE id=?").run(t.id);
+    }
+  });
+}
 
-module.exports = { mineOptions, createMine, beginMine, cancelMine, byInviteMine, MINE, insertT, isCup, CHANCE_RULES, SKILL_GAMES, GAMES: SKILL_GAMES, list, get, join, leave, start, submit, useRound, afterPlay, settleDue, settle, init, prizeSplit, eligibleForToken, FREEROLL_SPLIT };
+function init(cb) { onSettled = cb || onSettled; retireFree(); ensureOpen(); setInterval(settleDue, 5000); }
+
+module.exports = { retireFree, isPaid, mineOptions, createMine, beginMine, cancelMine, byInviteMine, MINE, insertT, isCup, CHANCE_RULES, SKILL_GAMES, GAMES: SKILL_GAMES, list, get, join, leave, start, submit, useRound, afterPlay, settleDue, settle, init, prizeSplit, eligibleForToken, FREEROLL_SPLIT };

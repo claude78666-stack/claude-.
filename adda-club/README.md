@@ -1,7 +1,7 @@
 # Playmate ❤️
 
 A social games platform: Solana wallet login, Instagram-style feed, chat, video party rooms,
-48 free-chip house games, Ludo, Spades and Gin Rummy vs the computer, tournaments for every game, and **free $MATE cups** that send
+48 free-chip house games, Ludo, Spades and Gin Rummy vs the computer, **paid $MATE skill tournaments** (no free tournaments), and
 token prizes straight to winners' wallets.
 
 - **Launching? Follow [`LAUNCH.md`](LAUNCH.md)** (domain, hosting, wallets, first payout, safety).
@@ -41,15 +41,12 @@ with `DEMO_LOGIN=false` (see [`LAUNCH.md`](LAUNCH.md)).
 | Landing | Guests see a full website: animated phone preview (Discover, video room, stories, streaks), games marquee, feature grid, "Best on your phone" with Open in Phantom / Solflare and a QR code, token CA box, FAQ. Photos are licensed stock, labelled as illustrative ([credits](docs/photo-credits.md)). |
 | Stories & streaks | 24-hour photo stories (everyone or friends only), who-viewed list, replies go to DMs, 😘 quick reply. Snapchat-style 🔥 streaks: both people message each day to grow it, ⏳ when it ends tonight, best streak kept. |
 | Feed | Posts with photos, likes, comments, follow, "For you" / "Following", share a win (with its fairness proof), report, delete. |
-| Feed extras | Challenge cards (a shared win becomes a "beat it" card with a Play button), polls, #hashtags with tag pages and an Explore grid, live cup and results cards, a suggested-reels row, and "join my video room" cards from friends (only when the room is opened to friends). |
+| Feed extras | Challenge cards (a shared win becomes a "beat it" card with a Play button), polls, #hashtags with tag pages and an Explore grid, tournament and results cards, a suggested-reels row, and "join my video room" cards from friends (only when the room is opened to friends). |
 | Chat | Global lobby, a room per game, tournament rooms, direct messages, big-win announcements, rate limit, word filter. |
 | Party rooms | Video + voice for up to 6 friends (WebRTC). The call stays docked while everyone moves between games, and shows what each person is playing. |
 | House games (free chips) | 48 games. Live rounds: Rocket (crash), Color Rush. Cards: Blackjack, Three Card Poker, Casino War, Red Dog, Casino Hold'em, Video Poker (Jacks or Better), Baccarat, Hi-Lo, Dragon Tiger, Bull Bull, Lucky 7 Card, 32 Cards. Wheels: Roulette, Money Wheel, Car Roulette, Zoo Roulette, Lucky Wheel. Dice & numbers: Craps, Hot Dice, Pick 3, Chuck-a-Luck, Over/Under 7, Sic Bo, Fan Tan, Dice, Keno, Limbo, Coin Flip. Arcade & slots: Speed Bingo, Shell Game, Mines, Tower, Balloon, Road Cross, Plinko, Lucky Fishing, Scratch Card, Gem Match, Fruit Slots, Lucky 777, Lucky Racers. Sports: Home Run Derby, Hot Hand (basketball), Field Goal, Bowling, Penalty Shootout. 96–99.5% RTP, all provably fair, each with its own Sit & Go and cup. |
 | Board & table games | Ludo (you vs 3 computer players), Cutthroat Spades (you vs 3 bots) and Gin Rummy (you vs the computer). Free play in the browser: no chips, nothing to win or lose. |
-| Free $MATE cups | Free to enter. Always `FREEROLL_CONCURRENT` cups running, rotating through the games. Everyone gets the same chip stack and number of rounds; when the timer ends the top 10 stacks split `FREEROLL_PRIZE` tokens, paid on-chain from the treasury. |
-| Chip Sit & Go | Every game has 5- and 10-player chip cups (30 rounds, same stack, bet limits). Top places win chips. |
-| Player cups | Anyone signed in with a wallet can host a cup on any house game: name, prize, 30 min to 24 h, up to 5 to 500 players, public or invite-only. Players enter free. The host pays the prize in the token only (`TOKEN_MINT`) with a Solana Pay QR/link; the server finds the payment on-chain (right token, full amount, from the host's wallet, used once) before the cup goes live. Winners are paid from the treasury; any unwon part goes back to the host. The platform keeps `HOST_FEE_PCT` (10%) of the pool, shown to the host before paying and on the cup as "after 10% fee". |
-| Skill tournaments | 2048 Speed Run and Math Sprint. Lobbies of 5 / 10 / 20, one timed attempt each, the server replays every run to check the score, top places split the pool, platform keeps `PLATFORM_FEE_PCT`. |
+| Tournaments | **Paid only: there are no free tournaments.** Every tournament has a $MATE entry fee and is a skill game (Math Sprint or 2048 Speed Run). Lobbies of 2 / 5 / 10 / 20, one timed attempt each, the server replays every run to check the score, top places split the pool, platform keeps `PLATFORM_FEE_PCT`. All other games are solo play with free chips. With `DEMO_LOGIN=true`, demo accounts get `DEMO_TOKENS` (1000) test tokens to try them. |
 | Rewards & admin | "My rewards" lists every token prize with status and explorer link. Admin page: treasury balance, approve/reject payouts, reports, bans. |
 | Other | Daily free-chip bonus, leaderboards, profiles, admin reports/ban/stats, mobile layout. |
 
@@ -63,8 +60,7 @@ These rules are enforced by the server, not just written down:
 2. **Token entry fees exist only for skill games** (`SKILL_ONLY` in `server/tournaments.js`). Entry fee + prize + chance = gambling, so chance games can never be added there.
 3. **Token tournaments are off** until `PAID_MODE=true`, and are blocked by region (`PAID_BLOCKED_COUNTRIES`, read from Cloudflare's `CF-IPCountry` / `cf-region-code` headers). The default list is a starting point. **Your lawyer decides the real list.**
 4. The platform takes a fixed fee from tournament pools and never plays against users in token games.
-5. **Free cups are the only way chance games pay tokens**, and they are free: entry fee must be 0 (checked on join).
-   The prize comes from the treasury. No stake means no bet. Don't require holding the token to enter: "must buy to enter" can make it a lottery. (`FREEROLL_REQUIRE_HOLDER` exists but is off; only turn it on with legal advice.)
+5. **Chance games never pay or take tokens.** They are solo, free-chip games. The old free cups, player-hosted cups and chip tournaments are retired; their code only runs with `FREE_TOURNAMENTS=true` (used by the tests) and unstarted lobbies are refunded and closed at startup.
 
 ### Token payouts (`server/payouts.js`)
 
@@ -103,6 +99,8 @@ Before switching `PAID_MODE` on you need: a lawyer's sign-off on skill-gaming ru
 | `TRUST_PROXY` | loopback, linklocal, uniquelocal | Proxies allowed to set the client IP |
 | `CLOUDFLARE` | false | Use `CF-Connecting-IP` (only if the server is reachable only via Cloudflare) |
 | `PAID_MODE` | false | Enables token tournaments (see above) |
+| `FREE_TOURNAMENTS` | false | Brings back the retired free cups, player cups and chip tournaments. Leave off. |
+| `DEMO_TOKENS` | 1000 | Test tokens given to demo accounts (only with `DEMO_LOGIN=true`) |
 | `PAID_BLOCKED_COUNTRIES` | IN, some US states, … | Regions where token tournaments are refused |
 | `PLATFORM_FEE_PCT` | 10 | Cut of each tournament pool |
 | `HOST_FEE_PCT` | `PLATFORM_FEE_PCT` | Platform's share of a hosted cup's pool, shown before paying and on the cup (0 = none) |

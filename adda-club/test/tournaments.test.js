@@ -1,5 +1,6 @@
 // Free token cups: only eligible accounts win, prizes become token payouts, chance games can't take token fees.
 process.env.DB_FILE = ':memory:';
+process.env.FREE_TOURNAMENTS = 'true'; // these cover the retired free kinds, which only run behind this switch
 process.env.PAYOUT_AUTO_APPROVE_MAX = '2500';
 const test = require('node:test');
 const assert = require('node:assert');

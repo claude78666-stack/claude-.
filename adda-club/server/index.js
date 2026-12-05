@@ -100,7 +100,8 @@ app.get('/qr.svg', async (req, res, next) => {
 });
 app.get('/api/config', (req, res) => res.json({
   appName: config.appName, tokenSymbol: config.tokenSymbol, tokenMint: config.tokenMint, demoLogin: config.demoLogin, platformFeePct: config.platformFeePct, hostFeePct: config.hosted.feePct,
-  paidMode: config.paidMode, payoutsLive: payouts.enabled(), explorer: process.env.EXPLORER_TX_URL || 'https://solscan.io/tx/', paidAvailableHere: config.paidMode && !!countryOf(req) && !config.paidBlockedCountries.includes(countryOf(req)),
+  paidMode: config.paidMode, payoutsLive: payouts.enabled(), explorer: process.env.EXPLORER_TX_URL || 'https://solscan.io/tx/', paidAvailableHere: config.demoLogin || (config.paidMode && !!countryOf(req) && !config.paidBlockedCountries.includes(countryOf(req))),
+  testTokens: config.demoLogin,
   iceServers: JSON.parse(process.env.ICE_SERVERS || '[{"urls":"stun:stun.l.google.com:19302"}]'),
 }));
 app.get('/api/auth/nonce', wrap((req) => auth.newNonce(req.query.wallet, req.headers.host, req.protocol)));
@@ -116,6 +117,8 @@ app.post('/api/auth/demo', wrap((req) => {
   const name = clean(req.body.name, 20).replace(/[^a-zA-Z0-9_]/g, '') || 'guest' + Math.floor(Math.random() * 1e4);
   const u = auth.userForWallet('DEMO' + name.padEnd(8, '0'));
   if (!u.username) { try { claimUsername(u.id, name); } catch { /* taken: they pick one on first login */ } }
+  // Demo accounts play tournaments with test tokens (no real money); topped up whenever they run low.
+  if (config.demoTokens > 0 && u.token_balance < 50) adjust(u.id, 'token', config.demoTokens - u.token_balance, 'demo_tokens', null);
   return { token: auth.createSession(u.id), me: me(db.prepare('SELECT * FROM users WHERE id=?').get(u.id)) };
 }));
 app.post('/api/auth/logout', auth.requireUser, wrap(async (req) => {
@@ -285,9 +288,9 @@ app.get('/api/feed', auth.requireUser, wrap((req) => feed(req.user.id, { followi
 app.get('/api/feed/extras', auth.requireUser, wrap((req) => {
   const me = req.user.id;
   const all = tourn.list(me);
-  const cups = all.filter((t) => (t.status === 'live' || t.status === 'open') && !t.joined && t.playerCount < t.maxPlayers && (t.kind === 'freeroll' || t.kind === 'hosted'))
+  const cups = all.filter((t) => (t.status === 'live' || t.status === 'open') && !t.joined && t.playerCount < t.maxPlayers && (config.freeTournaments ? t.kind === 'freeroll' || t.kind === 'hosted' : true))
     .sort((a, b) => b.playerCount - a.playerCount).slice(0, 2)
-    .map((t) => ({ id: t.id, kind: t.kind, game: t.game, gameName: t.gameName, title: t.title || null, players: t.playerCount, max: t.maxPlayers, endsAt: t.endsAt, prize: t.prizePool, unit: t.prizeCurrency === 'token' ? '$' + config.tokenSymbol : 'chips' }));
+    .map((t) => ({ id: t.id, kind: t.kind, game: t.game, gameName: t.gameName, title: t.title || null, players: t.playerCount, max: t.maxPlayers, endsAt: t.endsAt, entry: t.entryFee, prize: t.kind === 'skill' ? t.fullPool : t.prizePool, unit: t.prizeCurrency === 'token' ? '$' + config.tokenSymbol : 'chips' }));
   const results = all.filter((t) => t.status === 'settled' && t.playerCount >= 2).slice(0, 2)
     .map((t) => ({ id: t.id, kind: t.kind, game: t.game, gameName: t.gameName, title: t.title || null, players: t.playerCount, unit: t.prizeCurrency === 'token' ? '$' + config.tokenSymbol : 'chips',
       top: t.players.filter((p) => p.rank && p.rank <= 3).sort((a, b) => a.rank - b.rank).map((p) => ({ userId: p.userId, username: p.username, avatar: p.avatar, rank: p.rank, prize: p.prize })) }))

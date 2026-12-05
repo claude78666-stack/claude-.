@@ -74,11 +74,11 @@ function landing() {
   const phantomLink = `https://phantom.app/ul/browse/${encodeURIComponent(here)}?ref=${encodeURIComponent(location.origin)}`;
   const solflareLink = `https://solflare.com/ul/v1/browse/${encodeURIComponent(here)}?ref=${encodeURIComponent(location.origin)}`;
   const faq = [
-    ['Is it free?', `Yes. Logging in, playing with chips, video rooms, stories, Discover and the free ${sym} cups cost nothing. Chips are free, can't be bought and have no cash value.`],
+    ['Is it free?', `Yes. Logging in, playing with chips, video rooms, stories, and Discover cost nothing, and every solo game is free to play with chips. Chips can't be bought and have no cash value. Tournaments are the one paid part: each has a ${sym} entry.`],
     ['Do I need SOL?', `No. Logging in is a free signature, not a transaction. Prizes are sent by us and we pay the network fee, even the one-off fee to open your ${sym} account. You only need SOL if you want to buy or trade ${sym} yourself.`],
     ['Which wallets work?', 'Phantom, Solflare and Backpack. On a phone, tap "Open in Phantom" (or Solflare) and the site opens inside the wallet app, ready to connect.'],
     [`How do I know it's the real ${sym}?`, `Check the contract above. ${name} only ever sends and reads that one contract. Ignore any DM offering "${sym}" from another address.`],
-    ['Is it gambling?', `No money goes in. Chance games use free chips only. ${sym} prizes come from free-to-enter cups. Paid entries, if ever offered, are for skill games only and only where the law allows.`],
+    ['Is it gambling?', `Chance games use free chips only: no money goes in and nothing comes out. ${sym} entries are only for skill tournaments (Math Sprint and 2048), where the best score wins, and only where the law allows paid skill contests.`],
     ['How do streaks work?', 'Message a friend or match every day, both of you, and your 🔥 grows. Miss a day and it resets. ⏳ means it ends in a few hours.'],
     ['Who can use Discover?', 'Adults 18+ only. You choose friends, dating or both, who you want to see, and you can block or report anyone in one tap.'],
     ['Is my wallet safe?', `We never ask for your seed phrase and never ask you to approve a transaction to log in. You only sign a readable "Sign in to ${name}" message for this exact website.`],
@@ -90,12 +90,12 @@ function landing() {
       <div class="lx-copy">
         <a class="lx-badge" href="#/feed"><span class="dot"></span> New: Stories &amp; 🔥 streaks <b>→</b></a>
         <h1>Play. Match.<br><span class="shine">Win together.</span></h1>
-        <p>Jump on video with friends, play ${nGames} games together, swipe for new playmates and win free ${sym} in hourly cups. Straight from your wallet.</p>
+        <p>Jump on video with friends, play ${nGames} games together, swipe for new playmates and race in ${sym} skill tournaments. Straight from your wallet.</p>
         <div class="lx-cta"><button class="btn primary big glow-btn" data-action="connect">Connect wallet. It's free</button><a class="btn big ghost-btn" href="#/games">Browse games</a></div>
         <div class="lx-trust"><span>👻 Phantom</span><span>🔆 Solflare</span><span>🎒 Backpack</span><span class="sep"></span><span>0 SOL to join</span></div>
         <div class="lx-stats">
           <div><b data-count="${nGames}">${nGames}</b><small>games</small></div>
-          <div><b data-count="24">24</b><small>free cups a day</small></div>
+          <div><b data-count="2">2</b><small>skill tournaments</small></div>
           <div><b data-count="6">6</b><small>friends per video room</small></div>
           <div><b>0</b><small>SOL needed</small></div>
         </div>
@@ -122,7 +122,7 @@ function landing() {
           <div class="bx-tiles">${['v-wave', 'v-call', 'v-people'].map((f) => `<span>${lpImg(f)}</span>`).join('')}<span class="more">+3</span></div></a>
         <a class="bx bx-discover" href="#/discover" data-r><div class="fan">${lpImg('w-pink')}${lpImg('m-denim2')}${lpImg('w-table')}</div>
           <div class="bx-txt"><span class="bx-ico">💘</span><h3>Discover</h3><p>Swipe on people who play what you play. Friends, dates or both. 18+.</p></div></a>
-        <a class="bx bx-cups" href="#/tournaments" data-r><div class="bx-txt"><span class="bx-ico">🏆</span><h3>Free ${sym} cups</h3><p>Every hour. Free to enter. Top 10 get ${sym} sent to their wallet.</p></div>
+        <a class="bx bx-cups" href="#/tournaments" data-r><div class="bx-txt"><span class="bx-ico">🏆</span><h3>${sym} tournaments</h3><p>Math Sprint and 2048. Pay the entry, beat the lobby, take the pool.</p></div>
           <div class="podium"><div><span>🥈</span><i style="height:46px"></i></div><div><span>🥇</span><i style="height:66px"></i></div><div><span>🥉</span><i style="height:32px"></i></div></div></a>
         <a class="bx bx-stories" href="#/feed" data-r><div class="bx-txt"><span class="bx-ico">😘</span><h3>Stories &amp; streaks</h3><p>24-hour stories, replies, and a 🔥 that grows every day you both chat.</p></div>
           <div class="rings">${['w-happy2', 'm-denim2', 'w-phone-smile', 'm-green'].map((f, i) => `<span class="rg ${i < 3 ? 'unseen' : ''}">${lpImg(f)}</span>`).join('')}<span class="flame">🔥<b>12</b></span></div></a>
@@ -155,7 +155,7 @@ function landing() {
       <div class="lx-how">
         <div class="card" data-r><span class="l-num">1</span><h3>Connect your wallet</h3><p class="muted">Phantom, Solflare or Backpack. Sign one free message. We never see your keys.</p></div>
         <div class="card" data-r><span class="l-num">2</span><h3>Make it yours</h3><p class="muted">Pick an avatar, add favorite games, post a story, turn on Discover if you like.</p></div>
-        <div class="card" data-r><span class="l-num">3</span><h3>Play &amp; win</h3><p class="muted">Open a video room, swipe for a playmate or join a free cup. Prizes land in your wallet.</p></div>
+        <div class="card" data-r><span class="l-num">3</span><h3>Play &amp; win</h3><p class="muted">Open a video room, swipe for a playmate, play solo for free or enter a ${sym} tournament.</p></div>
       </div>
     </section>
 
