@@ -1558,3 +1558,20 @@ div.pf-note, .pf-note:not([data-note]) { cursor: default; }
 .ck-cage .dice-face.hit { color: #facc15; text-shadow: 0 0 14px rgba(250,204,21,.8); }
 @keyframes ckSpin { 0% { transform: rotate(0); } 60% { transform: rotate(320deg); } 100% { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .ck-cage.spin { animation: none; } }
+
+/* token balance pill + dropdown, dollar-priced tournament entries */
+#token-balance { cursor: pointer; white-space: nowrap; }
+#token-balance small { opacity: .75; font-weight: 500; }
+.tb-caret { font-size: 10px; opacity: .7; }
+.tb-pop { position: fixed; z-index: 900; min-width: 240px; padding: 14px; border-radius: 16px; background: #1d1838; border: 1px solid rgba(255,255,255,.14); box-shadow: 0 18px 50px rgba(0,0,0,.55); display: grid; gap: 8px; }
+.tb-pop .tb-row { display: flex; justify-content: space-between; gap: 16px; font-size: 14px; }
+.tb-pop .tb-row span { opacity: .7; }
+.tb-pop p { margin: 0; font-size: 12px; opacity: .65; }
+.rate-bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; padding: 10px 14px; margin: 0 0 14px; border-radius: 12px; background: rgba(255,200,80,.08); border: 1px solid rgba(255,200,80,.25); font-size: 14px; }
+.rate-bar small { opacity: .65; }
+.entry-box { display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin: 8px 0; border-radius: 12px; background: rgba(255,255,255,.05); }
+.entry-box div { display: grid; }
+.entry-box small { font-size: 11px; opacity: .65; }
+.entry-box b { font-size: 18px; }
+.entry-box .entry-eq { opacity: .5; font-size: 18px; }
+@media (max-width: 760px) { #token-balance small { display: none; } }

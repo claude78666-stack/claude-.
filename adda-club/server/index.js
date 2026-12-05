@@ -9,6 +9,7 @@ const auth = require('./auth');
 const fair = require('./fair');
 const games = require('./games');
 const tourn = require('./tournaments');
+const price = require('./price');
 const hosted = require('./hosted');
 const { createCrash } = require('./crash');
 const { createColors } = require('./colors');
@@ -73,7 +74,7 @@ function publicUser(u) {
     note: u.note && u.note_at > Date.now() - NOTE_MS ? u.note : null };
 }
 function me(u) {
-  return { ...publicUser(u), fullWallet: u.wallet, hasUsername: !!u.username, chips: u.chips, tokenBalance: u.token_balance,
+  return { ...publicUser(u), fullWallet: u.wallet, hasUsername: !!u.username, chips: u.chips, tokenBalance: u.token_balance, tokenUsd: price.get()?.usd ?? null,
     admin: auth.isAdmin(u), nextBonusAt: u.last_bonus + 24 * 3600 * 1000 };
 }
 
@@ -118,7 +119,7 @@ app.post('/api/auth/demo', wrap((req) => {
   const u = auth.userForWallet('DEMO' + name.padEnd(8, '0'));
   if (!u.username) { try { claimUsername(u.id, name); } catch { /* taken: they pick one on first login */ } }
   // Demo accounts play tournaments with test tokens (no real money); topped up whenever they run low.
-  if (config.demoTokens > 0 && u.token_balance < 50) adjust(u.id, 'token', config.demoTokens - u.token_balance, 'demo_tokens', null);
+  if (config.demoTokens > 0 && u.token_balance < config.demoTokens / 20) adjust(u.id, 'token', config.demoTokens - u.token_balance, 'demo_tokens', null);
   return { token: auth.createSession(u.id), me: me(db.prepare('SELECT * FROM users WHERE id=?').get(u.id)) };
 }));
 app.post('/api/auth/logout', auth.requireUser, wrap(async (req) => {
@@ -290,7 +291,7 @@ app.get('/api/feed/extras', auth.requireUser, wrap((req) => {
   const all = tourn.list(me);
   const cups = all.filter((t) => (t.status === 'live' || t.status === 'open') && !t.joined && t.playerCount < t.maxPlayers && (config.freeTournaments ? t.kind === 'freeroll' || t.kind === 'hosted' : true))
     .sort((a, b) => b.playerCount - a.playerCount).slice(0, 2)
-    .map((t) => ({ id: t.id, kind: t.kind, game: t.game, gameName: t.gameName, title: t.title || null, players: t.playerCount, max: t.maxPlayers, endsAt: t.endsAt, entry: t.entryFee, prize: t.kind === 'skill' ? t.fullPool : t.prizePool, unit: t.prizeCurrency === 'token' ? '$' + config.tokenSymbol : 'chips' }));
+    .map((t) => ({ id: t.id, kind: t.kind, game: t.game, gameName: t.gameName, title: t.title || null, players: t.playerCount, max: t.maxPlayers, endsAt: t.endsAt, entry: t.entryFee, entryUsd: t.entryUsd, prize: t.kind === 'skill' ? t.fullPool : t.prizePool, unit: t.prizeCurrency === 'token' ? '$' + config.tokenSymbol : 'chips' }));
   const results = all.filter((t) => t.status === 'settled' && t.playerCount >= 2).slice(0, 2)
     .map((t) => ({ id: t.id, kind: t.kind, game: t.game, gameName: t.gameName, title: t.title || null, players: t.playerCount, unit: t.prizeCurrency === 'token' ? '$' + config.tokenSymbol : 'chips',
       top: t.players.filter((p) => p.rank && p.rank <= 3).sort((a, b) => a.rank - b.rank).map((p) => ({ userId: p.userId, username: p.username, avatar: p.avatar, rank: p.rank, prize: p.prize })) }))
@@ -567,7 +568,7 @@ app.post('/api/colors/bet', auth.requireUser, wrap((req) => colors.bet(req.user,
 app.post('/api/crash/cashout', auth.requireUser, wrap((req) => crash.cashout(req.user)));
 
 // ---------- skill tournaments ----------
-app.get('/api/tournaments', auth.requireUser, wrap((req) => ({ list: tourn.list(req.user.id), games: tourn.GAMES,
+app.get('/api/tournaments', auth.requireUser, wrap((req) => ({ list: tourn.list(req.user.id), games: tourn.GAMES, price: price.get(),
   freeroll: { prize: config.freeroll.prize, minAccountAgeH: config.freeroll.minAccountAgeH, payoutsLive: payouts.enabled(), eligible: tourn.eligibleForToken(req.user.id) } })));
 app.get('/api/tournaments/:id', auth.requireUser, wrap((req) => tourn.get(Number(req.params.id), req.user.id)));
 app.post('/api/tournaments/:id/join', auth.requireUser, wrap((req) => { const r = tourn.join(req.user, Number(req.params.id), { country: countryOf(req), ip: clientIp(req), code: req.body?.code }); io.emit('tournaments:update'); return r; }));

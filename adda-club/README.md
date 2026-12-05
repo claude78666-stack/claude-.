@@ -46,7 +46,7 @@ with `DEMO_LOGIN=false` (see [`LAUNCH.md`](LAUNCH.md)).
 | Party rooms | Video + voice for up to 6 friends (WebRTC). The call stays docked while everyone moves between games, and shows what each person is playing. |
 | House games (free chips) | 48 games. Live rounds: Rocket (crash), Color Rush. Cards: Blackjack, Three Card Poker, Casino War, Red Dog, Casino Hold'em, Video Poker (Jacks or Better), Baccarat, Hi-Lo, Dragon Tiger, Bull Bull, Lucky 7 Card, 32 Cards. Wheels: Roulette, Money Wheel, Car Roulette, Zoo Roulette, Lucky Wheel. Dice & numbers: Craps, Hot Dice, Pick 3, Chuck-a-Luck, Over/Under 7, Sic Bo, Fan Tan, Dice, Keno, Limbo, Coin Flip. Arcade & slots: Speed Bingo, Shell Game, Mines, Tower, Balloon, Road Cross, Plinko, Lucky Fishing, Scratch Card, Gem Match, Fruit Slots, Lucky 777, Lucky Racers. Sports: Home Run Derby, Hot Hand (basketball), Field Goal, Bowling, Penalty Shootout. 96–99.5% RTP, all provably fair, each with its own Sit & Go and cup. |
 | Board & table games | Ludo (you vs 3 computer players), Cutthroat Spades (you vs 3 bots) and Gin Rummy (you vs the computer). Free play in the browser: no chips, nothing to win or lose. |
-| Tournaments | **Paid only: there are no free tournaments.** Every tournament has a $MATE entry fee and is a skill game (Math Sprint or 2048 Speed Run). Lobbies of 2 / 5 / 10 / 20, one timed attempt each, the server replays every run to check the score, top places split the pool, platform keeps `PLATFORM_FEE_PCT`. All other games are solo play with free chips. With `DEMO_LOGIN=true`, demo accounts get `DEMO_TOKENS` (1000) test tokens to try them. |
+| Tournaments | **Paid only: there are no free tournaments.** Every tournament has a $MATE entry fee and is a skill game (Math Sprint or 2048 Speed Run). Entries are priced in dollars ($1 / $5 / $10 / $50) and converted to tokens at the live price (DexScreener, deepest pool for `TOKEN_MINT`, refreshed every minute; `TOKEN_PRICE_USD` overrides it). The token amount locks when a lobby's first player joins, so everyone in it pays the same. The balance pill opens a dropdown with tokens, dollar value and price. Lobbies of 2 / 5 / 10 / 20, one timed attempt each, the server replays every run to check the score, top places split the pool, platform keeps `PLATFORM_FEE_PCT`. All other games are solo play with free chips. With `DEMO_LOGIN=true`, demo accounts get `DEMO_TOKENS` (20000) test tokens at a made-up demo price of $0.01 to try them. |
 | Rewards & admin | "My rewards" lists every token prize with status and explorer link. Admin page: treasury balance, approve/reject payouts, reports, bans. |
 | Other | Daily free-chip bonus, leaderboards, profiles, admin reports/ban/stats, mobile layout. |
 
@@ -100,7 +100,8 @@ Before switching `PAID_MODE` on you need: a lawyer's sign-off on skill-gaming ru
 | `CLOUDFLARE` | false | Use `CF-Connecting-IP` (only if the server is reachable only via Cloudflare) |
 | `PAID_MODE` | false | Enables token tournaments (see above) |
 | `FREE_TOURNAMENTS` | false | Brings back the retired free cups, player cups and chip tournaments. Leave off. |
-| `DEMO_TOKENS` | 1000 | Test tokens given to demo accounts (only with `DEMO_LOGIN=true`) |
+| `TOKEN_PRICE_USD` | (live) | Fixed token price in dollars; leave empty to use the live price |
+| `DEMO_TOKENS` | 20000 | Test tokens given to demo accounts (only with `DEMO_LOGIN=true`) |
 | `PAID_BLOCKED_COUNTRIES` | IN, some US states, … | Regions where token tournaments are refused |
 | `PLATFORM_FEE_PCT` | 10 | Cut of each tournament pool |
 | `HOST_FEE_PCT` | `PLATFORM_FEE_PCT` | Platform's share of a hosted cup's pool, shown before paying and on the cup (0 = none) |

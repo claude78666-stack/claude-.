@@ -299,7 +299,11 @@ async function tournaments() {
   if (!App.me) { view.innerHTML = needLogin(); return; }
   const data = await api('/tournaments');
   TINFO = data.freeroll;
+  App.tokenUsd = data.price ? data.price.usd : null;
   const sym = '$' + App.cfg.tokenSymbol;
+  const rate = App.tokenUsd ? `<div class="rate-bar"><span><b>1 ${sym} = ${usdFmt(App.tokenUsd, true)}</b>${data.price.source === 'demo' ? ' <small>demo price</small>' : data.price.source === 'live' ? ' <small>live price</small>' : ''}</span>
+      <span>You have <b>${fmt(App.me.tokenBalance)} ${sym}</b> ≈ ${usdOf(App.me.tokenBalance)}</span></div>`
+    : `<p class="note">The ${sym} price isn't available right now, so entries can't be converted. Try again in a minute.</p>`;
   const order = { live: 0, open: 1, settled: 2 };
   const shown = data.list.filter((t) => t.kind === 'skill' && t.currency === 'token')
     .sort((a, b) => (b.joined - a.joined) || order[a.status] - order[b.status] || (b.playerCount > 0) - (a.playerCount > 0) || a.entryFee - b.entryFee);
@@ -307,8 +311,8 @@ async function tournaments() {
     : !App.cfg.paidMode ? `<p class="note"><b>Opening soon.</b> Tournaments are paid ${sym} skill contests. Entries open once deposits and the legal setup are done. Until then, practice for free.</p>`
     : !App.cfg.paidAvailableHere ? `<p class="note">Paid tournaments aren't available in your region. Solo games and practice are free everywhere.</p>` : '';
   view.innerHTML = `<div><div class="spread"><h1>🏆 Tournaments</h1><div class="row"><a class="btn small" href="#/practice/math">Practice Math</a><a class="btn small" href="#/practice/g2048">Practice 2048</a></div></div>
-    <p class="note"><b>Every tournament has a ${sym} entry. There are no free tournaments.</b> Skill only: everyone gets the same puzzle, the best score wins. The platform keeps ${App.cfg.platformFeePct ?? 10}% of entries; the rest goes to the winners. Solo games on the <a href="#/games">Games</a> page stay free.</p>
-    ${note}
+    <p class="note"><b>Entries are priced in dollars and paid in ${sym}.</b> The number of ${sym} is worked out from the current price and locks for a lobby when its first player joins, so everyone in it pays the same. There are no free tournaments. Skill only: everyone gets the same puzzle, the best score wins. The platform keeps ${App.cfg.platformFeePct ?? 10}% of entries; the rest goes to the winners. Solo games on the <a href="#/games">Games</a> page stay free.</p>
+    ${note}${rate}
     <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">${shown.map(tCard).join('') || '<p class="muted">No tournaments right now.</p>'}</div>${disclaimer()}</div>`;
   wireTCards(view);
   window.onTournamentsUpdate = () => { clearTimeout(window._tt); window._tt = setTimeout(() => location.hash.startsWith('#/tournaments') && tournaments(), 400); };
@@ -331,6 +335,9 @@ function wireTCards(root) {
     try { await navigator.clipboard.writeText(link); toast('Invite link copied', 'ok'); } catch { prompt('Copy your invite link', link); }
   }));
 }
+// Dollar value of a token amount at the current price.
+const usdFmt = (v, fine) => '$' + (fine && v < 1 ? Number(v.toPrecision(4)).toString() : v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+const usdOf = (tokens) => { const p = App.tokenUsd ?? App.me?.tokenUsd; return p ? usdFmt(tokens * p) : ''; };
 function timeLeft(ts) { const s = Math.max(0, Math.floor((ts - Date.now()) / 1000)); return s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`; }
 function tCard(t, inviteCode) {
   const sym = '$' + App.cfg.tokenSymbol;
@@ -351,7 +358,7 @@ function tCard(t, inviteCode) {
     action = !t.joined ? `<button class="btn primary" data-join="${t.id}"${inviteCode ? ` data-code="${esc(inviteCode)}"` : ''}>Join free</button>`
       : !t.myEntry.submitted ? `<a class="btn primary" href="${playHref}">▶ Play · ${t.myEntry.roundsLeft} rounds left</a>`
       : `<span class="muted">Finished with <b>${fmt(t.myEntry.stack)}</b> · place #${t.myPlace}</span>`;
-  } else if (t.status === 'open') action = t.joined ? `<button class="btn small" data-leave="${t.id}">Leave (refund)</button><span class="muted">Waiting for players…</span>` : `<button class="btn primary" data-join="${t.id}"${inviteCode ? ` data-code="${esc(inviteCode)}"` : ''} ${tokenLocked ? 'disabled' : ''}>Join · ${fmt(t.entryFee)} ${t.currency === 'chips' ? 'chips' : sym}</button>`;
+  } else if (t.status === 'open') action = t.joined ? `<button class="btn small" data-leave="${t.id}">Leave (refund)</button><span class="muted">Waiting for players…</span>` : `<button class="btn primary" data-join="${t.id}"${inviteCode ? ` data-code="${esc(inviteCode)}"` : ''} ${tokenLocked || (t.entryUsd && !t.entryFee) ? 'disabled' : ''}>Join · ${t.entryUsd ? usdFmt(t.entryUsd).replace('.00', '') : fmt(t.entryFee) + ' ' + (t.currency === 'chips' ? 'chips' : sym)}</button>`;
   else if (t.status === 'live') action = t.joined && !t.myEntry.submitted ? `<a class="btn primary" href="${playHref}">▶ Play your ${t.kind === 'skill' ? 'run' : 'rounds'}</a>` : t.joined ? `<span class="muted">Your score: <b>${fmt(t.kind === 'skill' ? t.myEntry.score : t.myEntry.stack)}</b>. Waiting for others…</span>` : '<span class="muted">In progress</span>';
   const results = t.status === 'settled' ? `<table>${t.players.slice(0, 5).map((p) => `<tr><td>#${p.rank}</td><td>${esc(p.avatar)} ${esc(p.username)}</td><td>${fmt(p.score)}</td><td class="${p.prize ? 'win' : 'muted'}">${p.prize ? '+' + fmt(p.prize) : ''}</td></tr>`).join('')}</table>` : '';
   const medals = ['🥇', '🥈', '🥉'];
@@ -366,11 +373,12 @@ function tCard(t, inviteCode) {
     : `<h3 style="margin:0">${GAME_ICONS[t.game] || '🎮'} ${esc(t.gameName)}</h3>`;
   return `<div class="card t-card ${cup ? 'free' : ''} ${t.host ? 'hosted' : ''}"><div class="spread">${head}${label}</div>
     <div class="muted" style="font-size:13px;margin:4px 0">${sub}</div>
-    <div class="spread" style="font-size:13px"><span>${count}</span><span>Pool ${fmt(t.prizePool)} ${unit}</span></div>
+    ${t.entryUsd ? `<div class="entry-box"><div><small>Entry</small><b>${usdFmt(t.entryUsd).replace('.00', '')}</b></div><span class="entry-eq">=</span><div><small>${t.locked ? 'Locked for this lobby' : 'At the current price'}</small><b>${t.entryFee ? fmt(t.entryFee) + ' ' + sym : 'price unavailable'}</b></div></div>` : ''}
+    <div class="spread" style="font-size:13px"><span>${count}</span><span>Pool ${fmt(t.prizePool)} ${unit}${t.entryUsd && t.prizePool ? ` <small class="muted">≈ ${usdOf(t.prizePool)}</small>` : ''}</span></div>
     ${t.kind === 'freeroll' ? '' : `<div class="progress"><div style="width:${(t.playerCount / t.maxPlayers) * 100}%"></div></div>`}
     <div class="players">${t.players.slice(0, 12).map((p) => `<span title="${esc(p.username)}">${esc(p.avatar)}</span>`).join('')}</div>
     ${t.kind === 'skill' ? '' : `<div class="how">🏆 Everyone starts with ${fmt(t.rules.startStack)} chips and gets ${t.rules.rounds} rounds. <b>Biggest stack at the end wins</b>; a tie goes to whoever finished first.</div>`}
-    <div class="muted" style="font-size:12px;margin-bottom:8px">${cup ? 'Prizes' : mineChip && t.status === 'open' ? 'If it fills up' : 'Full lobby pays'}: ${prizes} ${unit}${t.feePct && t.kind !== 'freeroll' ? ` <a class="fee-note" href="#/terms" title="The pool shown is after the platform fee">· after ${t.feePct}% fee</a>` : ''}</div>${results}<div class="row">${action}</div></div>`;
+    <div class="muted" style="font-size:12px;margin-bottom:8px">${cup ? 'Prizes' : mineChip && t.status === 'open' ? 'If it fills up' : 'Full lobby pays'}: ${prizes} ${unit}${t.entryUsd && usdOf(1) ? ` (≈ ${usdOf(Math.floor(t.fullPool * t.split[0]))} for 1st)` : ''}${t.feePct && t.kind !== 'freeroll' ? ` <a class="fee-note" href="#/terms" title="The pool shown is after the platform fee">· after ${t.feePct}% fee</a>` : ''}</div>${results}<div class="row">${action}</div></div>`;
 }
 async function tournamentPlay(id) {
   if (!App.me) { view.innerHTML = needLogin(); return; }

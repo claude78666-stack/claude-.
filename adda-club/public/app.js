@@ -66,7 +66,22 @@ function setMe(me) {
   $('#me-name').textContent = me.username;
   const tb = $('#token-balance');
   tb.classList.toggle('hidden', !App.cfg.paidMode && !App.cfg.testTokens);
-  tb.textContent = `${fmt(me.tokenBalance)} $${App.cfg.tokenSymbol}`;
+  const usdVal = me.tokenUsd ? '$' + (me.tokenBalance * me.tokenUsd).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : null;
+  tb.innerHTML = `${fmt(me.tokenBalance)} $${esc(App.cfg.tokenSymbol)}${usdVal ? ` <small>≈ ${usdVal}</small>` : ''} <span class="tb-caret">▾</span>`;
+  tb.onclick = (e) => {
+    e.stopPropagation();
+    const old = $('#tb-pop'); if (old) { old.remove(); return; }
+    const pop = document.createElement('div'); pop.id = 'tb-pop'; pop.className = 'tb-pop';
+    pop.innerHTML = `<div class="tb-row"><span>Your tokens</span><b>${fmt(me.tokenBalance)} $${esc(App.cfg.tokenSymbol)}</b></div>
+      <div class="tb-row"><span>Worth now</span><b>${usdVal || 'price unavailable'}</b></div>
+      <div class="tb-row"><span>Price</span><b>${me.tokenUsd ? '1 $' + esc(App.cfg.tokenSymbol) + ' = $' + Number(me.tokenUsd.toPrecision(4)) : 'unavailable'}</b></div>
+      ${App.cfg.testTokens ? '<p>Demo test tokens. Not real money.</p>' : ''}<a class="btn small primary" href="#/tournaments">🏆 Tournaments</a>`;
+    const r = tb.getBoundingClientRect();
+    pop.style.top = r.bottom + 8 + 'px'; pop.style.right = Math.max(8, window.innerWidth - r.right) + 'px';
+    document.body.appendChild(pop);
+    const close = () => { pop.remove(); document.removeEventListener('click', close); };
+    setTimeout(() => document.addEventListener('click', close), 0);
+  };
 }
 function setChips(n) { if (App.me && n != null) { App.me.chips = n; $('#chip-balance').textContent = '🪙 ' + fmt(n); } }
 async function refreshMe() { if (App.token) setMe(await api('/me')); }

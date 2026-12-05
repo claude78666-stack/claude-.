@@ -20,6 +20,7 @@ const Skill = require('../shared/skill');
 const config = require('./config');
 const G = () => require('./games');
 const payouts = () => require('./payouts');
+const price = require('./price');
 
 const SKILL_GAMES = {
   g2048: { name: '2048 Speed Run', limitMs: 180000, desc: '3 minutes. Merge tiles, highest score wins. Everyone gets the same tiles.' },
@@ -32,11 +33,11 @@ const CHIP_TEMPLATES = [
   { game: 'g2048', currency: 'chips', fee: 500, max: 5 }, { game: 'math', currency: 'chips', fee: 500, max: 5 },
   { game: 'g2048', currency: 'chips', fee: 2000, max: 10 }, { game: 'math', currency: 'chips', fee: 1000, max: 10 },
 ];
+// Paid lobbies are priced in dollars. The token entry is worked out from the live price and locks
+// when the first player joins, so everyone in a lobby pays the same number of tokens.
 const TOKEN_TEMPLATES = [
-  { game: 'math', currency: 'token', fee: 50, max: 2 }, { game: 'math', currency: 'token', fee: 100, max: 5 },
-  { game: 'math', currency: 'token', fee: 100, max: 10 }, { game: 'math', currency: 'token', fee: 500, max: 10 },
-  { game: 'g2048', currency: 'token', fee: 50, max: 2 }, { game: 'g2048', currency: 'token', fee: 100, max: 5 },
-  { game: 'g2048', currency: 'token', fee: 500, max: 10 }, { game: 'g2048', currency: 'token', fee: 500, max: 20 },
+  { game: 'math', usd: 1, max: 2 }, { game: 'math', usd: 5, max: 5 }, { game: 'math', usd: 10, max: 10 }, { game: 'math', usd: 50, max: 10 },
+  { game: 'g2048', usd: 1, max: 2 }, { game: 'g2048', usd: 5, max: 5 }, { game: 'g2048', usd: 10, max: 10 }, { game: 'g2048', usd: 50, max: 20 },
 ];
 const free = () => config.freeTournaments;
 const isPaid = (t) => t.kind === 'skill' && t.currency === 'token';
@@ -61,7 +62,7 @@ for (const sql of [
   'ALTER TABLE tournaments ADD COLUMN host_id INTEGER', 'ALTER TABLE tournaments ADD COLUMN title TEXT',
   'ALTER TABLE tournaments ADD COLUMN invite_code TEXT', 'ALTER TABLE tournaments ADD COLUMN funding_ref TEXT',
   'ALTER TABLE tournaments ADD COLUMN deposit REAL NOT NULL DEFAULT 0', 'ALTER TABLE tournaments ADD COLUMN host_fee REAL NOT NULL DEFAULT 0',
-  'ALTER TABLE tournaments ADD COLUMN funded_sig TEXT',
+  'ALTER TABLE tournaments ADD COLUMN funded_sig TEXT', 'ALTER TABLE tournaments ADD COLUMN entry_usd REAL NOT NULL DEFAULT 0',
 ]) { try { db.exec(sql); } catch { /* already there */ } }
 // One on-chain payment can fund one cup, never two.
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_tournaments_funded_sig ON tournaments(funded_sig) WHERE funded_sig IS NOT NULL');
@@ -77,7 +78,13 @@ function insertT(f) {
 
 function ensureOpen() {
   const has = (kind, game, currency, fee, max) => db.prepare("SELECT 1 FROM tournaments WHERE status='open' AND host_id IS NULL AND kind=? AND game=? AND currency=? AND entry_fee=? AND max_players=?").get(kind, game, currency, fee, max);
-  for (const t of [...TOKEN_TEMPLATES, ...(free() ? CHIP_TEMPLATES : [])]) if (!has('skill', t.game, t.currency, t.fee, t.max)) insertT({ kind: 'skill', ...t, window: SKILL_WINDOW_MS });
+  for (const t of TOKEN_TEMPLATES) {
+    if (db.prepare("SELECT 1 FROM tournaments WHERE status='open' AND kind='skill' AND currency='token' AND game=? AND entry_usd=? AND max_players=?").get(t.game, t.usd, t.max)) continue;
+    const id = insertT({ kind: 'skill', game: t.game, currency: 'token', fee: price.tokensFor(t.usd) || 0, max: t.max, window: SKILL_WINDOW_MS });
+    db.prepare('UPDATE tournaments SET entry_usd=? WHERE id=?').run(t.usd, id);
+  }
+  requote();
+  for (const t of free() ? CHIP_TEMPLATES : []) if (!has('skill', t.game, t.currency, t.fee, t.max)) insertT({ kind: 'skill', ...t, window: SKILL_WINDOW_MS });
   if (!free()) return;
   for (const g of G().CATALOG) {
     for (const max of SITGO.popular.includes(g.id) ? [5, 10] : [5]) {
@@ -97,6 +104,14 @@ function ensureOpen() {
     insertT({ kind: 'freeroll', game, currency: 'chips', fee: 0, max: config.freeroll.maxPlayers, window: config.freeroll.minutes * 60000, status: 'live', feePct: 0,
       startsAt: now, endsAt: now + config.freeroll.minutes * 60000, prize: config.freeroll.prize, prizeCurrency: 'token',
       stack: CHANCE_RULES.start_stack, rounds: config.freeroll.rounds, minBet: CHANCE_RULES.min_bet, maxBet: CHANCE_RULES.max_bet });
+  }
+}
+
+// Empty dollar-priced lobbies follow the live price; one with a player in it keeps its locked amount.
+function requote() {
+  for (const t of db.prepare("SELECT id, entry_usd, entry_fee FROM tournaments t WHERE status='open' AND entry_usd > 0 AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.tournament_id = t.id)").all()) {
+    const fee = price.tokensFor(t.entry_usd);
+    if (fee && fee !== t.entry_fee) db.prepare('UPDATE tournaments SET entry_fee=? WHERE id=?').run(fee, t.id);
   }
 }
 
@@ -122,7 +137,7 @@ function summary(t, userId, { full } = {}) {
   });
   return {
     id: t.id, kind: t.kind, game: t.game, gameName: gameName(t.game), desc: SKILL_GAMES[t.game]?.desc || '',
-    limitMs: SKILL_GAMES[t.game]?.limitMs, currency: t.currency, entryFee: t.entry_fee, maxPlayers: t.max_players, status: t.status,
+    limitMs: SKILL_GAMES[t.game]?.limitMs, currency: t.currency, entryFee: t.entry_fee, entryUsd: t.entry_usd || null, locked: t.status !== 'open' || n > 0, maxPlayers: t.max_players, status: t.status,
     startsAt: t.starts_at, endsAt: t.ends_at, feePct: t.fee_pct, playerCount: n,
     pool, prizePool, fullPool, prizeCurrency: isCup(t) ? 'token' : t.currency, split: splitFor(t),
     ...(t.host_id ? hostedInfo(t, userId) : {}),
@@ -192,6 +207,14 @@ function join(user, id, { country, ip, code } = {}) {
           if (!config.paidMode) throw err('Token tournaments are not live yet');
           if (!country || config.paidBlockedCountries.includes(country)) throw err('Token tournaments are not available in your region', 451);
         }
+      }
+      if (t.entry_usd > 0) {
+        if (n === 0) { // first player in: lock the token amount at the price right now
+          const fee = price.tokensFor(t.entry_usd);
+          if (!fee) throw err('The token price is not available right now. Try again in a minute.', 503);
+          t.entry_fee = fee; db.prepare('UPDATE tournaments SET entry_fee=? WHERE id=?').run(fee, id);
+        }
+        if (!(t.entry_fee > 0)) throw err('The token price is not available right now. Try again in a minute.', 503);
       }
       if (t.entry_fee > 0) adjust(user.id, t.currency, -t.entry_fee, 'tournament_entry', id);
     }
@@ -439,15 +462,15 @@ function settleDue() {
 // Free tournaments were retired: refund and close every lobby that hasn't started. Ones already
 // running finish and settle as normal, so nobody loses an entry or a prize.
 function retireFree() {
-  if (free()) return;
+  // Token lobbies from before dollar pricing are closed too (refunded), whatever the switch says.
   tx(() => {
-    for (const t of db.prepare("SELECT * FROM tournaments WHERE status IN ('open','funding') AND NOT (kind='skill' AND currency='token')").all()) {
+    for (const t of db.prepare(`SELECT * FROM tournaments WHERE status IN ('open','funding') AND (${free() ? '0' : "NOT (kind='skill' AND currency='token')"} OR (kind='skill' AND currency='token' AND entry_usd = 0))`).all()) {
       if (t.entry_fee > 0) for (const e of db.prepare('SELECT user_id FROM entries WHERE tournament_id=?').all(t.id)) adjust(e.user_id, t.currency, t.entry_fee, 'tournament_refund', t.id);
       db.prepare("UPDATE tournaments SET status='cancelled' WHERE id=?").run(t.id);
     }
   });
 }
 
-function init(cb) { onSettled = cb || onSettled; retireFree(); ensureOpen(); setInterval(settleDue, 5000); }
+function init(cb) { onSettled = cb || onSettled; price.start(); retireFree(); ensureOpen(); setInterval(settleDue, 5000); }
 
 module.exports = { retireFree, isPaid, mineOptions, createMine, beginMine, cancelMine, byInviteMine, MINE, insertT, isCup, CHANCE_RULES, SKILL_GAMES, GAMES: SKILL_GAMES, list, get, join, leave, start, submit, useRound, afterPlay, settleDue, settle, init, prizeSplit, eligibleForToken, FREEROLL_SPLIT };

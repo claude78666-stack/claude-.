@@ -42,7 +42,7 @@ const FeedX = (() => {
   const cupCard = (t) => card('fx-cup', `<div class="fx-card-in" style="${gameColors(t.game)}">
     <span class="fx-kicker">🏆 Skill tournament · ${t.players ? 'filling up' : 'open'}</span>
     <h3>${GAME_ICONS[t.game] || '🎮'} ${esc(t.title || t.gameName)}</h3>
-    <p><b>${fmt(t.prize)} ${esc(t.unit)}</b> prize pool · entry ${fmt(t.entry)} ${esc(t.unit)}</p>
+    <p><b>${fmt(t.prize)} ${esc(t.unit)}</b> prize pool · entry ${t.entryUsd ? '$' + t.entryUsd + ' (' + fmt(t.entry) + ' ' + esc(t.unit) + ')' : fmt(t.entry) + ' ' + esc(t.unit)}</p>
     <div class="fx-meter"><i style="width:${Math.min(100, Math.round((t.players / t.max) * 100))}%"></i></div>
     <div class="spread"><small>${fmt(t.players)}/${fmt(t.max)} players${t.endsAt ? ` · ends in ${left(t.endsAt)}` : ''}</small><a class="btn small primary" href="#/tournaments">Join →</a></div></div>`);
   const resultCard = (t) => card('fx-result', `<div class="fx-card-in fx-dark">

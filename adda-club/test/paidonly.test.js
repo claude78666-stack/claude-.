@@ -1,6 +1,7 @@
 // Tournaments are paid only: token entry, skill games only. Everything else is solo play with free chips.
 process.env.DB_FILE = ':memory:';
 process.env.PAID_MODE = 'true';
+process.env.TOKEN_PRICE_USD = '0.01';
 const test = require('node:test');
 const assert = require('node:assert');
 const { db, adjust } = require('../server/db');
@@ -21,7 +22,7 @@ test('only token-entry skill tournaments exist', () => {
   const list = tourn.list(0);
   assert.ok(list.length >= 6);
   for (const t of list) {
-    assert.equal(t.kind, 'skill'); assert.equal(t.currency, 'token'); assert.ok(t.entryFee > 0, 'no free entry');
+    assert.equal(t.kind, 'skill'); assert.equal(t.currency, 'token'); assert.ok(t.entryFee > 0, 'no free entry'); assert.equal(t.entryFee, t.entryUsd / 0.01, 'dollars converted at the price');
     assert.ok(['math', 'g2048'].includes(t.game));
   }
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM tournaments WHERE kind IN ('freeroll','sitgo','hosted') OR currency='chips'").get().n, 0);
@@ -61,4 +62,16 @@ test('a paid math tournament: entry taken, fee kept, winner paid', () => {
   assert.equal(bal(a).t, 200 - t.entryFee + prize, 'winner takes the pool after the fee');
   assert.equal(bal(b).t, 200 - t.entryFee);
   assert.equal(db.prepare("SELECT amount FROM ledger WHERE reason='platform_fee' AND ref=?").get(String(t.id)).amount, pool - prize);
+});
+
+test('dollar entries follow the price until the first player locks the lobby', () => {
+  const price = require('../server/price');
+  assert.equal(price.tokensFor(50), 5000);
+  const t = tourn.list(0).find((x) => x.game === 'g2048' && x.entryUsd === 5 && x.status === 'open');
+  assert.equal(t.entryFee, 500); assert.equal(t.locked, false);
+  const a = user('cat', 2000);
+  tourn.join(a, t.id, { country: 'GB' });
+  const after = tourn.get(t.id, a.id);
+  assert.equal(after.entryFee, 500); assert.equal(after.locked, true);
+  assert.equal(bal(a).t, 1500);
 });
