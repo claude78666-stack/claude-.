@@ -349,6 +349,7 @@ const Party = {
       this.peers.clear();
       this.code = r.code;
       $('#party').classList.remove('hidden');
+      $('.layout').classList.add('on-call');
       $('#party-code').textContent = r.code;
       this.setOpen(!!r.open);
       $('#videos').innerHTML = '';
@@ -405,11 +406,18 @@ const Party = {
     if (Chat.active.startsWith('party:')) Chat.active = 'lobby';
     this.code = null; this.members = [];
     $('#party').classList.add('hidden'); $('#videos').innerHTML = '';
+    $('.layout').classList.remove('on-call');
     Chat.render();
     window.route && window.route();
   },
 };
 $('#party-leave').onclick = () => Party.leave();
+// On a phone the call panel fills the screen. While you're on a call and it is closed, your friends'
+// videos stay as a small strip above the game: tap it to open the full panel again.
+const phoneCall = () => !!Party.code && matchMedia('(max-width: 760px)').matches;
+$('#videos').addEventListener('click', () => { if (phoneCall() && $('.layout').classList.contains('dock-closed')) setDock(true); });
+// Opening a game (or any other page) on a phone tucks the panel away so the page can be used.
+window.addEventListener('hashchange', () => { if (phoneCall() && !location.hash.startsWith('#/rooms')) setDock(false); });
 
 // ---------- video calls from chats and games ----------
 // A call is a party room: it stays open while you move between games and chats.

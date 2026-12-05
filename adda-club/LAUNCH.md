@@ -15,11 +15,11 @@ Plan for about 1–2 hours. Do the steps in order. Nothing here needs code chang
 
 > ❌ Not Vercel/Netlify: they can't keep websockets (chat, video, live games) or the database running.
 
-## 1. The treasury wallet (prizes)
+## 1. The treasury wallet (deposits and withdrawals)
 
 1. In Phantom: **Add account → Create new**. Name it "Playmate treasury". Use it for nothing else.
 2. Send it **0.5–1 SOL** (network fees: ~0.000005 SOL per prize, plus ~0.002 SOL the first time a winner has no $MATE account yet. We pay that, not the player).
-3. Send it **a few days of prizes only** (e.g. 3 cups × 24 per day × 10,000 = 720,000 $MATE/day). Keep the rest in your main/cold wallet and top up by hand.
+3. Players' deposits arrive in this wallet and withdrawals are paid from it. Keep **only a few days of withdrawals** in it; move the rest to your main/cold wallet and top up by hand.
 4. Export its private key (Phantom → Settings → the account → Show private key). It goes **only** into the host's secret settings as `TREASURY_SECRET_KEY`. Never in chat, GitHub, screenshots or a file in the repo.
 
 ## 2. Deploy on Render (easiest)
@@ -63,12 +63,16 @@ On your phone (on **mobile data**, not Wi-Fi):
 - [ ] Join the video room from your laptop's link. You should see each other. (If video fails only on mobile data, the TURN server in `ICE_SERVERS` is wrong.)
 - [ ] Post a story, message a friend, check the 🔥 streak.
 
-## 5. First real payout (do this before announcing prizes)
+## 5. First real deposit and withdrawal (do this before opening to players)
 
-1. Set `PAYOUTS_ENABLED=true`, `PAYOUT_AUTO_APPROVE_MAX=0` (everything waits for you), `FREEROLL_PRIZE=100` for the first hour. Redeploy.
-2. When the first cup ends, open `#/admin` → Payouts → **Approve** one.
-3. Open the transaction link → Solscan: it must show **your $MATE contract**, the right amount, to the winner.
-4. All good? Set `FREEROLL_PRIZE` to your real amount and `PAYOUT_AUTO_APPROVE_MAX=2000`. Redeploy.
+The deposit and withdrawal code has only been tested against a fake Solana connection. Test it for real, with small amounts, before anyone else uses it.
+
+1. Set `PAID_MODE=true`, `PAYOUTS_ENABLED=true`, `PAYOUT_AUTO_APPROVE_MAX=0` (every withdrawal waits for you). Redeploy.
+2. Sign in with a second wallet that holds a little $MATE. Open **Wallet → Deposit**, pay a small amount, and check your balance goes up by what you sent.
+3. Join a $1 tournament with a friend and finish it. Check the winner's balance and the 10% fee.
+4. Withdraw a small amount. Open `#/admin` → Payouts → **Approve** it.
+5. Open the transaction link → Solscan: it must show **your $MATE contract**, the right amount, to your own wallet.
+6. All good? Set `PAYOUT_AUTO_APPROVE_MAX=2000` (or your own limit). Redeploy.
 
 If a payout says "check explorer", **look on Solscan first** before approving it again. It may already have landed.
 
@@ -88,4 +92,4 @@ If a payout says "check explorer", **look on Solscan first** before approving it
 
 ## Fees
 
-`PLATFORM_FEE_PCT` (default 10%) is taken automatically from chip Sit & Go and skill pools. It's shown as "after 10% fee" on every lobby and explained in Terms. Free $MATE cups have **no fee**. Player-hosted cups keep `HOST_FEE_PCT` (default: same as `PLATFORM_FEE_PCT`) of the pool the host pays; the host sees pool, fee and winners' share before paying, and the cup shows "after 10% fee". Set it to 0 if you don't want a fee. Keep the fee disclosed: an undisclosed cut on prize pools is what regulators and app stores treat as deceptive.
+`PLATFORM_FEE_PCT` (default 10%) is taken automatically from every tournament's entries. It's shown as "after 10% fee" on every lobby and explained in Terms. There are no free tournaments and no fee on deposits or withdrawals (you pay the small Solana network fee on withdrawals).

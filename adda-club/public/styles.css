@@ -1595,3 +1595,14 @@ div.pf-note, .pf-note:not([data-note]) { cursor: default; }
 .wl-end { display: grid; justify-items: end; text-align: right; }
 .wl-end a { margin-left: 6px; }
 .status-pill.credited { background: #183a2e; color: var(--win); } .status-pill.cancelled { background: var(--card2); color: var(--muted); }
+
+/* phone: on a call with the panel closed, keep the videos as a strip above the page */
+@media (max-width: 760px) {
+  .layout.dock-closed.on-call .dock { display: block; inset: var(--top) 0 auto 0; height: 76px; background: rgba(14,10,31,.92); border: 0; border-bottom: 1px solid var(--line); z-index: 20; }
+  .layout.dock-closed.on-call .dock > :not(.party), .layout.dock-closed.on-call .party > :not(.videos) { display: none; }
+  .layout.dock-closed.on-call .party { border: 0; padding: 6px 8px; }
+  .layout.dock-closed.on-call .videos { display: flex; gap: 6px; overflow-x: auto; cursor: pointer; }
+  .layout.dock-closed.on-call .vtile { flex: 0 0 auto; height: 64px; aspect-ratio: 4/3; }
+  .layout.dock-closed.on-call .vtile .label { font-size: 9px; left: 3px; bottom: 3px; padding: 1px 4px; max-width: 76px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .layout.dock-closed.on-call .view { padding-top: 90px; }
+}
