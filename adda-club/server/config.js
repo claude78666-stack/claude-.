@@ -1,7 +1,7 @@
 // All settings come from environment variables. See README.md.
 const list = (v, d) => (v || d).split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
 
-module.exports = {
+const cfg = {
   port: Number(process.env.PORT || 3000),
   appName: process.env.APP_NAME || 'Playmate',
   tokenSymbol: process.env.TOKEN_SYMBOL || 'MATE',
@@ -61,7 +61,20 @@ module.exports = {
     maxActivePerHost: Number(process.env.HOST_MAX_ACTIVE || 3),
   },
 
+  // Deposits into and withdrawals out of the in-app token balance.
+  wallet: {
+    minDeposit: Number(process.env.DEPOSIT_MIN || 10),
+    maxDeposit: Number(process.env.DEPOSIT_MAX || 10000000),
+    depositMinutes: Number(process.env.DEPOSIT_MINUTES || 60),          // how long a payment request stays open
+    minWithdraw: Number(process.env.WITHDRAW_MIN || 10),
+    withdrawDailyMax: Number(process.env.WITHDRAW_DAILY_MAX || 1000000), // per player, per 24h
+  },
+
   startChips: 10000,
   dailyBonus: 5000,
   platformFeePct: Number(process.env.PLATFORM_FEE_PCT || 10),
 };
+// Test money: a local demo with no real token configured. Only then do demo accounts get test tokens and
+// skip the paid-mode checks, so test tokens can never be won from and withdrawn as real ones.
+cfg.testMoney = cfg.demoLogin && !cfg.tokenMint;
+module.exports = cfg;

@@ -42,6 +42,7 @@ with `DEMO_LOGIN=false` (see [`LAUNCH.md`](LAUNCH.md)).
 | Stories & streaks | 24-hour photo stories (everyone or friends only), who-viewed list, replies go to DMs, 😘 quick reply. Snapchat-style 🔥 streaks: both people message each day to grow it, ⏳ when it ends tonight, best streak kept. |
 | Feed | Posts with photos, likes, comments, follow, "For you" / "Following", share a win (with its fairness proof), report, delete. |
 | Feed extras | Challenge cards (a shared win becomes a "beat it" card with a Play button), polls, #hashtags with tag pages and an Explore grid, tournament and results cards, a suggested-reels row, and "join my video room" cards from friends (only when the room is opened to friends). |
+| Wallet (deposits and withdrawals) | `#/wallet`. **Deposit:** enter dollars or tokens, get a Solana Pay QR/link with a one-off reference; the server finds the payment on-chain and credits what actually arrived, only if it is `TOKEN_MINT`, went to the treasury, came from the player's signed-in wallet and wasn't used before. A background sweep credits payments that land after the page is closed. **Withdraw:** the amount leaves the balance at once and is queued as a payout to the signed-in wallet only; up to `PAYOUT_AUTO_APPROVE_MAX` goes automatically, more waits for an admin, `PAYOUT_DAILY_CAP` and `WITHDRAW_DAILY_MAX` apply. A waiting withdrawal can be cancelled; a rejected one is refunded. Deposits need `PAID_MODE=true` and an allowed region. In a local demo with no token set, both are simulated. |
 | Chat | Global lobby, a room per game, tournament rooms, direct messages, big-win announcements, rate limit, word filter. |
 | Party rooms | Video + voice for up to 6 friends (WebRTC). The call stays docked while everyone moves between games, and shows what each person is playing. |
 | House games (free chips) | 48 games. Live rounds: Rocket (crash), Color Rush. Cards: Blackjack, Three Card Poker, Casino War, Red Dog, Casino Hold'em, Video Poker (Jacks or Better), Baccarat, Hi-Lo, Dragon Tiger, Bull Bull, Lucky 7 Card, 32 Cards. Wheels: Roulette, Money Wheel, Car Roulette, Zoo Roulette, Lucky Wheel. Dice & numbers: Craps, Hot Dice, Pick 3, Chuck-a-Luck, Over/Under 7, Sic Bo, Fan Tan, Dice, Keno, Limbo, Coin Flip. Arcade & slots: Speed Bingo, Shell Game, Mines, Tower, Balloon, Road Cross, Plinko, Lucky Fishing, Scratch Card, Gem Match, Fruit Slots, Lucky 777, Lucky Racers. Sports: Home Run Derby, Hot Hand (basketball), Field Goal, Bowling, Penalty Shootout. 96–99.5% RTP, all provably fair, each with its own Sit & Go and cup. |
@@ -73,11 +74,11 @@ These rules are enforced by the server, not just written down:
 - Works with classic SPL Token and Token-2022 mints; creates the winner's token account if needed.
 - ⚠️ **The on-chain transfer has not been tested yet** (the devnet faucet was closed when this was built). Before mainnet: create a test token on devnet, set `SOLANA_RPC_URL` to devnet, fund the treasury, run one free cup, and check the transaction on the explorer.
 
-Before switching `PAID_MODE` on you need: a lawyer's sign-off on skill-gaming rules where you operate, terms of service, age checks, KYC above set thresholds, and the deposit/withdrawal system below, audited.
+Before switching `PAID_MODE` on you need: a lawyer's sign-off on skill-gaming rules where you operate, terms of service, age checks, KYC above set thresholds, and the deposit/withdrawal system (`server/wallet.js`) tested on-chain and audited.
 
 ## Not built yet (next milestones)
 
-- **On-chain deposits and withdrawals of the token.** `token_balance` is an internal ledger only. Plan: an Anchor vault program that accepts only `TOKEN_MINT`, Helius webhooks to credit deposits, withdrawals signed by a Squads multisig with daily limits, most funds in cold storage, audit before launch.
+- **Hardening deposits and withdrawals before real money.** They are built (`server/wallet.js`) but have only been tested against a fake RPC, never on devnet or mainnet. Before `PAID_MODE`: test a real deposit and withdrawal on devnet, get the code audited, keep only a few days of funds in the hot treasury (rest in cold storage or a Squads multisig), and add KYC above set thresholds.
 - **Multiplayer tables**: Ludo, Spades and Gin Rummy with friends (today they are vs the computer), Poker between players (chips only), and Checkers.
 - **TURN server** for video (`ICE_SERVERS`). Without one, roughly 10–20% of users on strict networks can't connect video. Use coturn, Twilio, or switch to LiveKit for larger rooms.
 - Server-authoritative 2048 moves and bot detection for high-stakes tournaments (today the client knows the tile seed).
@@ -99,6 +100,9 @@ Before switching `PAID_MODE` on you need: a lawyer's sign-off on skill-gaming ru
 | `TRUST_PROXY` | loopback, linklocal, uniquelocal | Proxies allowed to set the client IP |
 | `CLOUDFLARE` | false | Use `CF-Connecting-IP` (only if the server is reachable only via Cloudflare) |
 | `PAID_MODE` | false | Enables token tournaments (see above) |
+| `DEPOSIT_MIN` / `DEPOSIT_MAX` | 10 / 10000000 | Deposit limits, in tokens |
+| `DEPOSIT_MINUTES` | 60 | How long a deposit request stays open |
+| `WITHDRAW_MIN` / `WITHDRAW_DAILY_MAX` | 10 / 1000000 | Smallest withdrawal / most one player can withdraw in 24h, in tokens |
 | `FREE_TOURNAMENTS` | false | Brings back the retired free cups, player cups and chip tournaments. Leave off. |
 | `TOKEN_PRICE_USD` | (live) | Fixed token price in dollars; leave empty to use the live price |
 | `DEMO_TOKENS` | 20000 | Test tokens given to demo accounts (only with `DEMO_LOGIN=true`) |

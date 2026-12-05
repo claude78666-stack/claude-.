@@ -156,8 +156,13 @@ function setStatus(id, status, { checkedExplorer = false } = {}) {
     throw Object.assign(new Error('This one may already have been sent. Check the treasury on the explorer first, then confirm.'), { status: 409 });
   const allowed = { pending: ['approved', 'rejected'], failed: ['approved', 'rejected', 'sent'], sending: ['sent', 'failed'] };
   if (!(allowed[p.status] || []).includes(status)) throw Object.assign(new Error(`Can't change ${p.status} to ${status}`), { status: 400 });
-  db.prepare('UPDATE payouts SET status=?, updated_at=? WHERE id=?').run(status, Date.now(), id);
-  return db.prepare('SELECT * FROM payouts WHERE id=?').get(id);
+  const { tx, adjust } = require('./db');
+  return tx(() => {
+    db.prepare('UPDATE payouts SET status=?, updated_at=? WHERE id=?').run(status, Date.now(), id);
+    // A rejected withdrawal was already taken out of the player's balance: put it back.
+    if (status === 'rejected' && p.reason === 'withdrawal') adjust(p.user_id, 'token', p.amount, 'withdrawal_refund', id);
+    return db.prepare('SELECT * FROM payouts WHERE id=?').get(id);
+  });
 }
 
 module.exports = { treasuryAddress, connection, libs, queue, processQueue, start, sendToken, buildTransfer, toRaw, getMintInfo, treasuryStatus, setStatus, enabled };

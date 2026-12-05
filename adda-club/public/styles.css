@@ -1575,3 +1575,23 @@ div.pf-note, .pf-note:not([data-note]) { cursor: default; }
 .entry-box b { font-size: 18px; }
 .entry-box .entry-eq { opacity: .5; font-size: 18px; }
 @media (max-width: 760px) { #token-balance small { display: none; } }
+
+/* wallet page */
+.wl { max-width: 860px; display: grid; gap: 14px; }
+.wl-bal { display: grid; gap: 2px; }
+.wl-bal b { font-size: 30px; }
+.wl-bal small, .wl-bal span { opacity: .7; font-size: 14px; }
+.wl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.wl-grid form { display: grid; gap: 10px; align-content: start; }
+.wl-grid h3 { margin: 0; }
+.wl-grid p { margin: 0; font-size: 13px; }
+.wl-grid label { display: grid; gap: 4px; font-size: 13px; }
+.wl-quick { gap: 6px; }
+.wl-hist { display: grid; }
+.wl-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid rgba(255,255,255,.07); }
+.wl-row:first-child { border-top: 0; }
+.wl-main { display: grid; flex: 1; min-width: 0; }
+.wl-main small, .wl-end small { opacity: .7; font-size: 12px; }
+.wl-end { display: grid; justify-items: end; text-align: right; }
+.wl-end a { margin-left: 6px; }
+.status-pill.credited { background: #183a2e; color: var(--win); } .status-pill.cancelled { background: var(--card2); color: var(--muted); }

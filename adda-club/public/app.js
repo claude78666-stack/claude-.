@@ -75,7 +75,7 @@ function setMe(me) {
     pop.innerHTML = `<div class="tb-row"><span>Your tokens</span><b>${fmt(me.tokenBalance)} $${esc(App.cfg.tokenSymbol)}</b></div>
       <div class="tb-row"><span>Worth now</span><b>${usdVal || 'price unavailable'}</b></div>
       <div class="tb-row"><span>Price</span><b>${me.tokenUsd ? '1 $' + esc(App.cfg.tokenSymbol) + ' = $' + Number(me.tokenUsd.toPrecision(4)) : 'unavailable'}</b></div>
-      ${App.cfg.testTokens ? '<p>Demo test tokens. Not real money.</p>' : ''}<a class="btn small primary" href="#/tournaments">🏆 Tournaments</a>`;
+      ${App.cfg.testTokens ? '<p>Demo test tokens. Not real money.</p>' : ''}<div class="row"><a class="btn small primary" href="#/wallet">⬇️ Deposit</a><a class="btn small" href="#/wallet">⬆️ Withdraw</a></div>`;
     const r = tb.getBoundingClientRect();
     pop.style.top = r.bottom + 8 + 'px'; pop.style.right = Math.max(8, window.innerWidth - r.right) + 'px';
     document.body.appendChild(pop);
@@ -213,6 +213,7 @@ function connectSocket() {
   });
   s.on('stories:new', () => { clearTimeout(window._st); window._st = setTimeout(() => Stories.refreshBar && Stories.refreshBar(), 800); });
   Streaks.load();
+  s.on('balance:update', async () => { await refreshMe(); window.onBalanceUpdate && window.onBalanceUpdate(); });
   s.on('payout:sent', ({ amount }) => toast(`💸 ${fmt(amount)} $${App.cfg.tokenSymbol} sent to your wallet`, 'ok'));
   Party.bind(s);
 }

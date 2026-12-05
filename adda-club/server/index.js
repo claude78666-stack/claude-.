@@ -10,6 +10,7 @@ const fair = require('./fair');
 const games = require('./games');
 const tourn = require('./tournaments');
 const price = require('./price');
+const wallet = require('./wallet');
 const hosted = require('./hosted');
 const { createCrash } = require('./crash');
 const { createColors } = require('./colors');
@@ -101,8 +102,8 @@ app.get('/qr.svg', async (req, res, next) => {
 });
 app.get('/api/config', (req, res) => res.json({
   appName: config.appName, tokenSymbol: config.tokenSymbol, tokenMint: config.tokenMint, demoLogin: config.demoLogin, platformFeePct: config.platformFeePct, hostFeePct: config.hosted.feePct,
-  paidMode: config.paidMode, payoutsLive: payouts.enabled(), explorer: process.env.EXPLORER_TX_URL || 'https://solscan.io/tx/', paidAvailableHere: config.demoLogin || (config.paidMode && !!countryOf(req) && !config.paidBlockedCountries.includes(countryOf(req))),
-  testTokens: config.demoLogin,
+  paidMode: config.paidMode, payoutsLive: payouts.enabled(), explorer: process.env.EXPLORER_TX_URL || 'https://solscan.io/tx/', paidAvailableHere: config.testMoney || (config.paidMode && !!countryOf(req) && !config.paidBlockedCountries.includes(countryOf(req))),
+  testTokens: config.testMoney,
   iceServers: JSON.parse(process.env.ICE_SERVERS || '[{"urls":"stun:stun.l.google.com:19302"}]'),
 }));
 app.get('/api/auth/nonce', wrap((req) => auth.newNonce(req.query.wallet, req.headers.host, req.protocol)));
@@ -119,7 +120,7 @@ app.post('/api/auth/demo', wrap((req) => {
   const u = auth.userForWallet('DEMO' + name.padEnd(8, '0'));
   if (!u.username) { try { claimUsername(u.id, name); } catch { /* taken: they pick one on first login */ } }
   // Demo accounts play tournaments with test tokens (no real money); topped up whenever they run low.
-  if (config.demoTokens > 0 && u.token_balance < config.demoTokens / 20) adjust(u.id, 'token', config.demoTokens - u.token_balance, 'demo_tokens', null);
+  if (config.testMoney && config.demoTokens > 0 && u.token_balance < config.demoTokens / 20) adjust(u.id, 'token', config.demoTokens - u.token_balance, 'demo_tokens', null);
   return { token: auth.createSession(u.id), me: me(db.prepare('SELECT * FROM users WHERE id=?').get(u.id)) };
 }));
 app.post('/api/auth/logout', auth.requireUser, wrap(async (req) => {
@@ -602,6 +603,18 @@ app.post('/api/admin/ban', auth.requireUser, requireAdmin, wrap((req) => {
   if (banned) { db.prepare('DELETE FROM sessions WHERE user_id=?').run(id); io.in('user:' + id).disconnectSockets(true); }
   return { ok: true };
 }));
+// ---------- wallet: deposits and withdrawals of the token ----------
+const myBalance = (id) => io.to('user:' + id).emit('balance:update');
+app.get('/api/wallet', auth.requireUser, wrap((req) => wallet.info(req.user, countryOf(req))));
+app.post('/api/wallet/deposits', auth.requireUser, wrap((req) => wallet.createDeposit(req.user, req.body, { country: countryOf(req) })));
+app.get('/api/wallet/deposits/:id', auth.requireUser, wrap((req) => wallet.getDeposit(req.user, Number(req.params.id))));
+app.get('/api/wallet/deposits/:id/qr', auth.requireUser, wrap(async (req) => ({ svg: await wallet.qrSvg(req.user, Number(req.params.id)) })));
+app.post('/api/wallet/deposits/:id/verify', auth.requireUser, wrap(async (req) => wallet.verifyDeposit(req.user, Number(req.params.id), { signature: req.body?.signature })));
+app.post('/api/wallet/deposits/:id/simulate', auth.requireUser, wrap((req) => wallet.simulateDeposit(req.user, Number(req.params.id))));
+app.post('/api/wallet/deposits/:id/cancel', auth.requireUser, wrap((req) => wallet.cancelDeposit(req.user, Number(req.params.id))));
+app.post('/api/wallet/withdrawals', auth.requireUser, wrap((req) => wallet.withdraw(req.user, req.body)));
+app.post('/api/wallet/withdrawals/:id/cancel', auth.requireUser, wrap((req) => wallet.cancelWithdrawal(req.user, Number(req.params.id))));
+
 app.get('/api/rewards', auth.requireUser, wrap((req) => db.prepare('SELECT id, amount, reason, ref, status, tx_sig, error, created_at FROM payouts WHERE user_id=? ORDER BY id DESC LIMIT 100').all(req.user.id)
   .map((p) => ({ ...p, error: p.error ? (p.status === 'skipped' ? p.error : 'Being checked by the team') : null }))));
 app.get('/api/admin/payouts', auth.requireUser, requireAdmin, wrap((req) => db.prepare(
@@ -667,6 +680,7 @@ tourn.init((t, results) => {
     io.to('chat:lobby').emit('chat:system', { room: 'lobby', text: `🏆 ${displayName(u)} won ${top.prize.toLocaleString('en-US')} $${config.tokenSymbol} in the ${cup}!`, createdAt: Date.now() });
   }
 });
+wallet.start({ onCredited: (d) => myBalance(d.user_id) });
 payouts.start({ onSent: (p) => io.to('user:' + p.user_id).emit('payout:sent', { amount: p.amount, sig: p.tx_sig }) });
 
 function canJoinChat(user, room) {

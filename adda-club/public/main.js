@@ -4,7 +4,7 @@ const needLogin = () => `<div class="card" style="text-align:center;padding:40px
 const disclaimer = () => `<p class="footer-note">Chips are free and have no cash value: they can't be bought or cashed out. Token tournaments are skill-only and only where allowed. 18+.</p>`;
 
 const routes = {
-  '': () => (App.me ? feed() : home()), feed, games: gamesPage, game: gamePage, tournaments, play: tournamentPlay, tplay: chanceTournament, cup: (id, code) => cupInvite(id, code), join: (id, code) => tInvite(id, code), practice, fun: funGame, rooms, leaderboard, rewards, admin,
+  '': () => (App.me ? feed() : home()), feed, games: gamesPage, game: gamePage, tournaments, play: tournamentPlay, tplay: chanceTournament, cup: (id, code) => cupInvite(id, code), join: (id, code) => tInvite(id, code), practice, fun: funGame, rooms, leaderboard, rewards, admin, wallet: () => WalletPage.page(),
   me: () => profile(App.me?.id), u: (id) => profile(Number(id)), terms, tag: (t) => FeedX.tagPage(t), explore: () => FeedX.explore(),
 };
 
@@ -76,6 +76,7 @@ function terms() {
     <h3>Chips</h3><p>Chips are free play money. They can't be bought, sold, transferred out or exchanged for anything of value.</p>
     <h3>Solo games</h3><p>Every game on the Games page is solo play with free chips. No money goes in and nothing can be cashed out.</p>
     <h3>Tournaments</h3><p>There are no free tournaments. Every tournament has a fixed ${sym} entry fee and is for skill games only (Math Sprint and 2048): everyone gets the same puzzle and the best score wins. The platform keeps ${App.cfg.platformFeePct ?? 10}% of the entries as a fee; the prize pool shown on every lobby is already after this fee and is shared by the top finishers. If a lobby doesn't fill, entries are refunded. Tournaments are only offered where the law allows paid skill contests. Games of chance never take ${sym}.</p>
+    <h3>Deposits and withdrawals</h3><p>Tournament entries are paid from your ${sym} balance. You add to it by sending ${sym} from the wallet you signed in with; only that token and that wallet count, and your balance gets what actually arrives. You can withdraw your balance at any time, only to that same wallet. Small withdrawals go out automatically, larger ones are checked by a moderator first, and we pay the network fee. Dollar values are estimates from the current ${sym} price and change with it.</p>
     <h3>The token</h3><p>${sym} is a community token on Solana. Only the official contract (${App.cfg.tokenMint ? `<code>${esc(App.cfg.tokenMint)}</code>` : 'announced at launch'}) is used here. It is not an investment and can lose all value.</p>
     <h3>Safety</h3><p>Meet in public, never send money or seed phrases to anyone, and use Block and Report. We remove accounts that harass, scam or post explicit content.</p>
     ${siteFooter()}</div>`;
@@ -308,9 +309,9 @@ async function tournaments() {
   const shown = data.list.filter((t) => t.kind === 'skill' && t.currency === 'token')
     .sort((a, b) => (b.joined - a.joined) || order[a.status] - order[b.status] || (b.playerCount > 0) - (a.playerCount > 0) || a.entryFee - b.entryFee);
   const note = App.cfg.testTokens ? `<p class="note"><b>Demo mode.</b> You have ${fmt(App.me.tokenBalance)} test ${sym} to try tournaments with. It isn't real money and can't be withdrawn.</p>`
-    : !App.cfg.paidMode ? `<p class="note"><b>Opening soon.</b> Tournaments are paid ${sym} skill contests. Entries open once deposits and the legal setup are done. Until then, practice for free.</p>`
+    : !App.cfg.paidMode ? `<p class="note"><b>Opening soon.</b> Tournaments are paid ${sym} skill contests. Entries open once the legal setup is done. Until then, practice for free.</p>`
     : !App.cfg.paidAvailableHere ? `<p class="note">Paid tournaments aren't available in your region. Solo games and practice are free everywhere.</p>` : '';
-  view.innerHTML = `<div><div class="spread"><h1>🏆 Tournaments</h1><div class="row"><a class="btn small" href="#/practice/math">Practice Math</a><a class="btn small" href="#/practice/g2048">Practice 2048</a></div></div>
+  view.innerHTML = `<div><div class="spread"><h1>🏆 Tournaments</h1><div class="row"><a class="btn small primary" href="#/wallet">💰 Deposit</a><a class="btn small" href="#/practice/math">Practice Math</a><a class="btn small" href="#/practice/g2048">Practice 2048</a></div></div>
     <p class="note"><b>Entries are priced in dollars and paid in ${sym}.</b> The number of ${sym} is worked out from the current price and locks for a lobby when its first player joins, so everyone in it pays the same. There are no free tournaments. Skill only: everyone gets the same puzzle, the best score wins. The platform keeps ${App.cfg.platformFeePct ?? 10}% of entries; the rest goes to the winners. Solo games on the <a href="#/games">Games</a> page stay free.</p>
     ${note}${rate}
     <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">${shown.map(tCard).join('') || '<p class="muted">No tournaments right now.</p>'}</div>${disclaimer()}</div>`;

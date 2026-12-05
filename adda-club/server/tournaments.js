@@ -203,7 +203,7 @@ function join(user, id, { country, ip, code } = {}) {
       if (t.currency === 'token') {
         if (t.kind !== 'skill') throw err('Only skill games can have token entry fees');
         // A local demo plays with test tokens, so the launch and region checks don't apply there.
-        if (!config.demoLogin) {
+        if (!config.testMoney) {
           if (!config.paidMode) throw err('Token tournaments are not live yet');
           if (!country || config.paidBlockedCountries.includes(country)) throw err('Token tournaments are not available in your region', 451);
         }
