@@ -197,10 +197,10 @@ function editProfileModal(first) {
       ${me.hasUsername ? `<div><label>Username</label><div class="name-locked">🔒 <b>${esc(me.username)}</b><span class="muted">Yours forever. Usernames can't be changed.</span></div></div>`
         : `<div><label>Username</label><input id="pf-name" placeholder="3–20 letters, numbers or _" maxlength="20" style="width:100%" autocomplete="off">
           <div class="muted" style="font-size:12px;margin-top:4px">⚠️ Choose carefully: your username is <b>permanent</b>. It stays with this account and no one else can ever take it.</div></div>`}
-      ${first ? '' : `<div><label>Profile picture</label><div class="pf-pic-row"><span class="pf-av lg" id="pf-pic">${me.photo ? `<img src="${esc(me.photo)}" alt="">` : `<span>${esc(me.avatar)}</span>`}</span>
-        <label class="btn small">📷 ${me.photo ? 'Change photo' : 'Add a photo'}<input type="file" accept="image/*" hidden id="pf-file"></label>
-        ${me.photo ? '<button class="btn small ghost" id="pf-rm">Remove</button>' : ''}</div></div>`}
-      <div><label>${first ? 'Avatar' : 'Emoji (shown when you have no photo)'}</label><div class="emoji-pick">${AVATARS.map((a) => `<button data-a="${a}" class="${a === me.avatar ? 'sel' : ''}">${a}</button>`).join('')}</div></div>
+      <div><label>Profile photo <span class="muted">(optional)</span></label><div class="pf-pic-row"><span class="pf-av lg" id="pf-pic"></span>
+        <label class="btn small">📷 <span id="pf-add">Add a photo</span><input type="file" accept="image/*" hidden id="pf-file"></label>
+        <button class="btn small ghost" id="pf-rm" type="button">Remove</button></div></div>
+      <div><label>Emoji <span class="muted">(shown when you have no photo)</span></label><div class="emoji-pick">${AVATARS.map((a) => `<button data-a="${a}" class="${a === me.avatar ? 'sel' : ''}">${a}</button>`).join('')}</div></div>
       <div><label>Bio</label><textarea id="pf-bio" maxlength="160">${esc(me.bio)}</textarea></div>
       ${first ? '' : `<div class="acct-box"><label>Account</label>
         ${me.email ? `<div class="spread"><span class="muted">Email</span><b>${esc(me.email)}</b></div><div class="spread"><span class="muted">Phone</span><b>${esc(me.phone || '')}</b></div>` : ''}
@@ -210,19 +210,28 @@ function editProfileModal(first) {
       <button class="btn primary big" id="pf-save">Save</button>
     </div>`, (el) => {
     let avatar = me.avatar;
-    const reload = async () => { setMe(await api('/me')); closeModal(); editProfileModal(); window.route(); };
-    $('#pf-file', el) && ($('#pf-file', el).onchange = guard(async (e) => {
-      const f = e.target.files[0]; if (!f) return;
-      await api('/dating/photos', { method: 'POST', body: { image: await shrinkImage(f) } }); toast('Profile picture updated', 'ok'); await reload();
-    }));
-    $('#pf-rm', el) && ($('#pf-rm', el).onclick = guard(async () => { await api('/dating/photos/' + me.photo.split('/').pop(), { method: 'DELETE' }); await reload(); }));
-    $('#pf-link', el) && ($('#pf-link', el).onclick = guard(async () => { await linkWallet(); closeModal(); editProfileModal(); }));
+    let photo = me.photo;
+    const showPic = () => {
+      $('#pf-pic', el).innerHTML = photo ? `<img src="${esc(photo)}" alt="">` : `<span>${esc(avatar)}</span>`;
+      $('#pf-add', el).textContent = photo ? 'Change photo' : 'Add a photo';
+      $('#pf-rm', el).hidden = !photo;
+    };
+    const refresh = async () => { const fresh = await api('/me'); photo = fresh.photo; setMe(fresh); showPic(); };
+    showPic();
+    $('#pf-file', el).onchange = guard(async (e) => {
+      const f = e.target.files[0]; if (!f) return; e.target.value = '';
+      $('#pf-add', el).textContent = 'Uploading…';
+      try { await api('/dating/photos', { method: 'POST', body: { image: await shrinkImage(f) } }); } finally { await refresh(); }
+      toast('Photo added', 'ok');
+    });
+    $('#pf-rm', el).onclick = guard(async () => { if (!photo) return; await api('/dating/photos/' + photo.split('/').pop(), { method: 'DELETE' }); await refresh(); });
+    $('#pf-link', el) && ($('#pf-link', el).onclick = guard(async () => { await linkWallet(); closeModal(); editProfileModal(first); }));
     $('#pf-pw', el) && ($('#pf-pw', el).onclick = guard(async () => {
       const current = prompt('Your current password'); if (!current) return;
       const next = prompt('New password (at least 8 characters)'); if (!next) return;
       await api('/auth/password', { method: 'POST', body: { current, next } }); toast('Password changed', 'ok');
     }));
-    $$('[data-a]', el).forEach((b) => b.onclick = () => { avatar = b.dataset.a; $$('[data-a]', el).forEach((x) => x.classList.toggle('sel', x === b)); });
+    $$('[data-a]', el).forEach((b) => b.onclick = () => { avatar = b.dataset.a; $$('[data-a]', el).forEach((x) => x.classList.toggle('sel', x === b)); showPic(); });
     $('#pf-save', el).onclick = async () => {
       const nameIn = $('#pf-name', el);
       if (nameIn && !confirm(`Make "${nameIn.value.trim()}" your username forever? It can't be changed later.`)) return;
