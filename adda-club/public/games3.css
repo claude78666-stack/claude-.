@@ -1,0 +1,92 @@
+/* Ten American-style house games (games3.js) */
+.g3pop { animation: g3pop .4s cubic-bezier(.2,1.5,.4,1); }
+@keyframes g3pop { from { transform: scale(.6); opacity: .3; } to { transform: scale(1); opacity: 1; } }
+
+/* Casino War */
+.war-table { display: flex; align-items: center; justify-content: center; gap: 18px; padding: 18px; border-radius: 20px; background: radial-gradient(ellipse at 50% 40%, #166534, #0b3d22); box-shadow: inset 0 0 0 5px #3b2414; }
+.war-side { display: flex; flex-direction: column; align-items: center; gap: 6px; color: #fde68a; font-weight: 800; letter-spacing: .08em; }
+.war-side .pcard { width: 74px; height: 104px; font-size: 30px; }
+.war-vs { font-weight: 900; color: #fff; opacity: .85; }
+.war-round { margin-top: 10px; background: radial-gradient(ellipse at 50% 40%, #7f1d1d, #3f0d0d); }
+
+/* Red Dog */
+.rd-row { display: flex; justify-content: center; align-items: center; gap: 14px; padding: 20px 10px; border-radius: 20px; background: radial-gradient(ellipse at 50% 40%, #9f1239, #4c0519); }
+.rd-row .pcard { width: 70px; height: 98px; font-size: 28px; }
+.rd-mid .pcard { transform: translateY(-6px); box-shadow: 0 0 0 3px #facc15, 0 10px 24px rgba(0,0,0,.4); }
+.rd-spread { text-align: center; font-weight: 800; margin: 10px 0 4px; color: var(--sun); }
+
+/* Money Wheel */
+.mw-window { position: relative; width: 100%; contain: inline-size; min-width: 0; overflow: hidden; height: 96px; border-radius: 18px; background: linear-gradient(#3b0764, #1e1b4b); box-shadow: inset 0 0 0 4px #ca8a04, inset 0 0 30px rgba(0,0,0,.6); }
+.mw-pointer { position: absolute; left: 50%; top: -2px; transform: translateX(-50%); color: #facc15; font-size: 22px; z-index: 2; text-shadow: 0 2px 6px rgba(0,0,0,.6); }
+.mw-strip { display: flex; gap: 4px; padding: 22px 0 14px; will-change: transform; }
+.mw-slot { flex: 0 0 60px; height: 56px; display: grid; place-items: center; border-radius: 10px; font-weight: 900; font-size: 17px; color: #fff; background: #334155; }
+.mw-1 { background: #475569; } .mw-2 { background: #2563eb; } .mw-5 { background: #16a34a; } .mw-10 { background: #9333ea; } .mw-20 { background: #ea580c; }
+.mw-joker, .mw-flag { background: linear-gradient(135deg, #facc15, #f59e0b); font-size: 24px; }
+.mw-slot.on { outline: 3px solid #facc15; box-shadow: 0 0 22px rgba(250,204,21,.8); }
+
+/* Speed Bingo */
+.bg-ball { margin: 0 auto 12px; width: 74px; height: 74px; border-radius: 50%; display: grid; place-items: center; font-weight: 900; font-size: 18px; color: #1e1b4b; background: radial-gradient(circle at 35% 30%, #fff, #fde68a 55%, #f59e0b); box-shadow: 0 8px 20px rgba(0,0,0,.4); }
+.bg-card { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; max-width: 330px; margin: 0 auto; padding: 10px; border-radius: 16px; background: #fff; }
+.bg-card b { text-align: center; color: #fff; background: #2563eb; border-radius: 8px; font-size: 18px; padding: 2px 0; }
+.bg-card b:nth-child(2) { background: #db2777; } .bg-card b:nth-child(3) { background: #16a34a; } .bg-card b:nth-child(4) { background: #ea580c; } .bg-card b:nth-child(5) { background: #7c3aed; }
+.bg-card span { aspect-ratio: 1; display: grid; place-items: center; border-radius: 8px; background: #f1f5f9; color: #0f172a; font-weight: 800; font-size: 16px; transition: background .2s; }
+.bg-card span.hit { background: #fbcfe8; color: #9d174d; box-shadow: inset 0 0 0 3px #ec4899; }
+.bg-card span.line { background: #facc15; color: #713f12; box-shadow: inset 0 0 0 3px #ca8a04; }
+#count { text-align: center; margin-top: 6px; font-size: 13px; }
+
+/* Pick 3 */
+.p3-input { font-size: 28px; font-weight: 900; letter-spacing: .4em; width: 130px; text-align: center; }
+.p3-balls { display: flex; justify-content: center; gap: 14px; padding: 24px 0 10px; }
+.p3-balls span { width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; font-size: 36px; font-weight: 900; color: #0f172a; background: radial-gradient(circle at 35% 30%, #fff, #e2e8f0 60%, #94a3b8); box-shadow: 0 8px 20px rgba(0,0,0,.4); }
+.p3-balls span.match { background: radial-gradient(circle at 35% 30%, #fff, #86efac 55%, #16a34a); }
+.p3-yours { text-align: center; }
+
+/* Shell Game */
+.sh-table { width: 100%; display: flex; justify-content: space-around; padding: 40px 10px 20px; border-radius: 20px; background: radial-gradient(ellipse at 50% 60%, #7c2d12, #431407); }
+.sh-spot { position: relative; width: 80px; height: 90px; display: grid; place-items: end center; }
+.sh-cup { width: 66px; height: 74px; clip-path: polygon(14% 0, 86% 0, 100% 100%, 0 100%); background: linear-gradient(90deg, #991b1b, #ef4444 40%, #fca5a5 55%, #b91c1c); border-radius: 6px 6px 2px 2px; transition: transform .35s ease; z-index: 1; box-shadow: inset 0 -10px 0 rgba(0,0,0,.18); }
+.sh-ball { position: absolute; bottom: 4px; width: 24px; height: 24px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, #e2e8f0 60%, #94a3b8); opacity: 0; }
+.sh-spot.sh-up .sh-cup { transform: translateY(-46px) rotate(-8deg); }
+.sh-spot.sh-up.sh-has .sh-ball { opacity: 1; }
+.sh-spot.sh-mine::after { content: 'your pick'; position: absolute; bottom: -22px; font-size: 11px; font-weight: 800; color: #fde68a; }
+.sh-table.swap0 .sh-spot:nth-child(1) { transform: translateX(110%); } .sh-table.swap0 .sh-spot:nth-child(2) { transform: translateX(-110%); }
+.sh-table.swap1 .sh-spot:nth-child(2) { transform: translateX(110%); } .sh-table.swap1 .sh-spot:nth-child(3) { transform: translateX(-110%); }
+.sh-table.swap2 .sh-spot:nth-child(1) { transform: translateX(220%); } .sh-table.swap2 .sh-spot:nth-child(3) { transform: translateX(-220%); }
+.sh-spot { transition: transform .16s ease-in-out; }
+
+/* Hot Dice */
+.hd-dice { display: grid; grid-template-columns: repeat(3, auto); justify-content: center; gap: 4px 18px; padding: 14px; border-radius: 20px; background: radial-gradient(ellipse at 50% 40%, #9a3412, #431407); }
+.hd-dice .dice-face { font-size: 58px; line-height: 1.1; color: #fff; }
+.hd-dice .dice-face.hit { color: #facc15; text-shadow: 0 0 14px rgba(250,204,21,.8); }
+.hd-score { display: flex; flex-direction: column; align-items: center; margin-top: 10px; }
+.hd-score b { font-size: 40px; line-height: 1; }
+.hd-score small { color: var(--muted); font-weight: 700; }
+
+/* Field Goal */
+.fg-field { position: relative; width: 100%; height: 230px; border-radius: 20px; overflow: hidden; background: repeating-linear-gradient(0deg, #15803d 0 28px, #166534 28px 56px); }
+.fg-post { position: absolute; left: 50%; top: 18px; width: 120px; height: 90px; transform: translateX(-50%); border: 6px solid #facc15; border-bottom: none; border-radius: 4px 4px 0 0; }
+.fg-post i { position: absolute; left: 50%; top: 84px; width: 6px; height: 60px; transform: translateX(-50%); background: #facc15; }
+.fg-ball { position: absolute; left: 50%; bottom: 12px; font-size: 34px; transform: translateX(-50%); }
+.fg-ball.kick { transition: transform 1.2s cubic-bezier(.3,.6,.3,1); }
+.fg-ball.good { transform: translate(-50%, -170px) scale(.45) rotate(720deg); }
+.fg-ball.wide-left { transform: translate(-150px, -165px) scale(.45) rotate(720deg); }
+.fg-ball.wide-right { transform: translate(110px, -165px) scale(.45) rotate(720deg); }
+.fg-ball.short { transform: translate(-50%, -80px) scale(.6) rotate(540deg); }
+.fg-ball.blocked { transform: translate(-30%, -30px) scale(.9) rotate(200deg); }
+.fg-yards { position: absolute; right: 12px; bottom: 10px; color: #fff; font-weight: 800; opacity: .8; }
+.fg-call { text-align: center; font-size: 22px; font-weight: 900; margin-top: 10px; }
+
+/* Bowling */
+.bw-lane { position: relative; width: 100%; height: 230px; margin: 0 auto; max-width: 260px; border-radius: 14px; background: linear-gradient(90deg, #92400e, #d97706 15%, #fbbf24 50%, #d97706 85%, #92400e); overflow: hidden; }
+.bw-pins { padding-top: 14px; display: flex; flex-direction: column; gap: 6px; align-items: center; }
+.bw-pins div { display: flex; gap: 12px; }
+.bw-pins span { width: 18px; height: 26px; border-radius: 9px 9px 6px 6px; background: linear-gradient(#fff 55%, #dc2626 55% 65%, #fff 65%); box-shadow: 0 2px 4px rgba(0,0,0,.3); transition: transform .3s, opacity .3s; }
+.bw-pins span.down { transform: scale(.7); opacity: .12; }
+.bw-ball { position: absolute; left: 50%; bottom: 8px; width: 34px; height: 34px; margin-left: -17px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #a78bfa, #4c1d95); }
+.bw-ball.roll { animation: bwRoll .75s ease-in forwards; }
+@keyframes bwRoll { to { transform: translateY(-190px) scale(.6); opacity: 0; } }
+.bw-frame { display: flex; justify-content: center; margin-top: 10px; }
+.bw-frame span { min-width: 54px; padding: 6px 10px; text-align: center; font-size: 22px; font-weight: 900; border: 2px solid var(--line); background: var(--card2); }
+.bw-frame span + span { border-left: none; }
+
+@media (prefers-reduced-motion: reduce) { .g3pop, .fg-ball.kick, .bw-ball.roll, .sh-spot, .sh-cup { animation: none; transition: none; } }

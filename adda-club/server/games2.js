@@ -527,4 +527,10 @@ const CATALOG2 = [
   { id: 'homerun', name: 'Home Run Derby', rtp: 98, group: 'sports', desc: 'Six pitches. Bunt, line drive or swing for the fences: bigger swings, bigger risk.' },
 ];
 
-module.exports = { bullOf, threeCardPay, crapsRun, INSTANT2, STEP, CATALOG2, rank5, best7, vpMult, META: { sicbo: SICBO, zoo: { animals: ZOO, group: ZOO_GROUP }, cars: CARS, fish: FISH, gems: GEM_PAYS, lucky7: LUCKY7, scratch: SCRATCH.filter((x) => x.s).map((x) => [x.s, x.m]), videopoker: VP_PAY, tower: TOWER, shots: SHOTS, lucky7card: L7C, cards32: C32, balloon: BALLOON, road: ROAD, bullbull: BULL, fantan: FANTAN, craps: CRAPS, chuckaluck: CHUCK, threecard: TCP_BONUS } };
+// Ten more American-style games live in games3.js and join the same lists.
+const G3 = require('./games3');
+Object.assign(INSTANT2, G3.INSTANT3);
+Object.assign(STEP, G3.STEP3);
+CATALOG2.push(...G3.CATALOG3);
+
+module.exports = { bullOf, threeCardPay, crapsRun, INSTANT2, STEP, CATALOG2, rank5, best7, vpMult, META: { sicbo: SICBO, zoo: { animals: ZOO, group: ZOO_GROUP }, cars: CARS, fish: FISH, gems: GEM_PAYS, lucky7: LUCKY7, scratch: SCRATCH.filter((x) => x.s).map((x) => [x.s, x.m]), videopoker: VP_PAY, tower: TOWER, shots: SHOTS, lucky7card: L7C, cards32: C32, balloon: BALLOON, road: ROAD, bullbull: BULL, fantan: FANTAN, craps: CRAPS, chuckaluck: CHUCK, threecard: TCP_BONUS, ...G3.META3 } };

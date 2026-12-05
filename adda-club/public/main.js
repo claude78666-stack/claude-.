@@ -89,7 +89,7 @@ function terms() {
     <h3>Safety</h3><p>Meet in public, never send money or seed phrases to anyone, and use Block and Report. We remove accounts that harass, scam or post explicit content.</p>
     ${siteFooter()}</div>`;
 }
-const NEW_GAMES = new Set(['threecard', 'craps', 'chuckaluck', 'homerun', 'spades', 'gin']);
+const NEW_GAMES = new Set(['war', 'reddog', 'moneywheel', 'hotdice', 'pick3', 'bingo', 'shell', 'fieldgoal', 'hoops', 'bowling']);
 function gameCard(g) {
   return `<a class="card game-card" style="${gameColors(g.id)}" href="#/game/${g.id}">${g.type === 'live' ? '<span class="badge hot live">live</span>' : `<span class="badge">${g.rtp}% RTP</span>`}${NEW_GAMES.has(g.id) ? '<span class="badge hot new-g">new</span>' : ''}
     <div class="icon">${GAME_ICONS[g.id]}</div><h3>${esc(g.name)}</h3><p>${esc(g.desc)}</p></a>`;
@@ -98,11 +98,11 @@ function gameCard(g) {
 // ---------- Games ----------
 const GAME_GROUPS = [
   ['Live rounds', ['crash', 'colors']],
-  ['Cards', ['blackjack', 'threecard', 'holdem', 'videopoker', 'baccarat', 'hilo', 'bullbull', 'dragontiger', 'lucky7card', 'cards32']],
-  ['Wheels', ['carroulette', 'zoo', 'roulette', 'wheel']],
-  ['Dice & numbers', ['craps', 'chuckaluck', 'sevenup', 'sicbo', 'fantan', 'dice', 'keno', 'limbo', 'coinflip']],
-  ['Arcade & slots', ['balloon', 'roadcross', 'mines', 'tower', 'plinko', 'fishing', 'scratch', 'gems', 'slots', 'lucky777', 'racers']],
-  ['Sports', ['homerun', 'penalty']],
+  ['Cards', ['blackjack', 'threecard', 'war', 'reddog', 'holdem', 'videopoker', 'baccarat', 'hilo', 'bullbull', 'dragontiger', 'lucky7card', 'cards32']],
+  ['Wheels', ['roulette', 'moneywheel', 'wheel', 'carroulette', 'zoo']],
+  ['Dice & numbers', ['craps', 'hotdice', 'pick3', 'chuckaluck', 'sevenup', 'sicbo', 'fantan', 'dice', 'keno', 'limbo', 'coinflip']],
+  ['Arcade & slots', ['bingo', 'shell', 'balloon', 'roadcross', 'mines', 'tower', 'plinko', 'fishing', 'scratch', 'gems', 'slots', 'lucky777', 'racers']],
+  ['Sports', ['homerun', 'hoops', 'fieldgoal', 'bowling', 'penalty']],
 ];
 function gamesPage() {
   const by = (ids) => ids.map((id) => App.gameMeta.games.find((g) => g.id === id)).filter(Boolean).map(gameCard).join('');

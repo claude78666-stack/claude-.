@@ -1,7 +1,7 @@
 # Playmate ❤️
 
 A social games platform: Solana wallet login, Instagram-style feed, chat, video party rooms,
-38 free-chip house games, Ludo, Spades and Gin Rummy vs the computer, tournaments for every game, and **free $MATE cups** that send
+48 free-chip house games, Ludo, Spades and Gin Rummy vs the computer, tournaments for every game, and **free $MATE cups** that send
 token prizes straight to winners' wallets.
 
 - **Launching? Follow [`LAUNCH.md`](LAUNCH.md)** (domain, hosting, wallets, first payout, safety).
@@ -43,7 +43,7 @@ with `DEMO_LOGIN=false` (see [`LAUNCH.md`](LAUNCH.md)).
 | Feed | Posts with photos, likes, comments, follow, "For you" / "Following", share a win (with its fairness proof), report, delete. |
 | Chat | Global lobby, a room per game, tournament rooms, direct messages, big-win announcements, rate limit, word filter. |
 | Party rooms | Video + voice for up to 6 friends (WebRTC). The call stays docked while everyone moves between games, and shows what each person is playing. |
-| House games (free chips) | 38 games. Live rounds: Rocket (crash), Color Rush. Cards: Blackjack, Three Card Poker, Casino Hold'em, Video Poker (Jacks or Better), Baccarat, Hi-Lo, Dragon Tiger, Bull Bull, Lucky 7 Card, 32 Cards. Wheels: Roulette, Car Roulette, Zoo Roulette, Lucky Wheel. Dice & numbers: Craps, Chuck-a-Luck, Over/Under 7, Sic Bo, Fan Tan, Dice, Keno, Limbo, Coin Flip. Arcade & slots: Mines, Tower, Balloon, Road Cross, Plinko, Lucky Fishing, Scratch Card, Gem Match, Fruit Slots, Lucky 777, Lucky Racers. Sports: Penalty Shootout, Home Run Derby. 96–99.5% RTP, all provably fair, each with its own Sit & Go and cup. |
+| House games (free chips) | 48 games. Live rounds: Rocket (crash), Color Rush. Cards: Blackjack, Three Card Poker, Casino War, Red Dog, Casino Hold'em, Video Poker (Jacks or Better), Baccarat, Hi-Lo, Dragon Tiger, Bull Bull, Lucky 7 Card, 32 Cards. Wheels: Roulette, Money Wheel, Car Roulette, Zoo Roulette, Lucky Wheel. Dice & numbers: Craps, Hot Dice, Pick 3, Chuck-a-Luck, Over/Under 7, Sic Bo, Fan Tan, Dice, Keno, Limbo, Coin Flip. Arcade & slots: Speed Bingo, Shell Game, Mines, Tower, Balloon, Road Cross, Plinko, Lucky Fishing, Scratch Card, Gem Match, Fruit Slots, Lucky 777, Lucky Racers. Sports: Home Run Derby, Hot Hand (basketball), Field Goal, Bowling, Penalty Shootout. 96–99.5% RTP, all provably fair, each with its own Sit & Go and cup. |
 | Board & table games | Ludo (you vs 3 computer players), Cutthroat Spades (you vs 3 bots) and Gin Rummy (you vs the computer). Free play in the browser: no chips, nothing to win or lose. |
 | Free $MATE cups | Free to enter. Always `FREEROLL_CONCURRENT` cups running, rotating through the games. Everyone gets the same chip stack and number of rounds; when the timer ends the top 10 stacks split `FREEROLL_PRIZE` tokens, paid on-chain from the treasury. |
 | Chip Sit & Go | Every game has 5- and 10-player chip cups (30 rounds, same stack, bet limits). Top places win chips. |
