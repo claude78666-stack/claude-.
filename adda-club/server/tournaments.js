@@ -21,7 +21,7 @@ const payouts = () => require('./payouts');
 
 const SKILL_GAMES = {
   g2048: { name: '2048 Speed Run', limitMs: 180000, desc: '3 minutes. Merge tiles, highest score wins. Everyone gets the same tiles.' },
-  math: { name: 'Math Sprint', limitMs: 60000, desc: '60 seconds of mental maths. Streaks score extra.' },
+  math: { name: 'Math Sprint', limitMs: 60000, desc: '60 seconds of mental math. Streaks score extra.' },
 };
 const err = (m, s = 400) => Object.assign(new Error(m), { status: s });
 const gameName = (id) => SKILL_GAMES[id]?.name || G().CATALOG.find((g) => g.id === id)?.name || id;

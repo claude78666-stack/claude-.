@@ -49,7 +49,7 @@ async function home() {
     <div class="section-title"><h2>🏆 Skill tournaments</h2><a class="muted" href="#/tournaments">See all →</a></div>
     <div class="grid">
       <a class="card game-card" style="${gameColors('g2048')}" href="#/tournaments"><span class="badge skill">skill</span><div class="icon">🔢</div><h3>2048 Speed Run</h3><p>5, 10 or 20 players. Same tiles for everyone. Best score takes the pool.</p></a>
-      <a class="card game-card" style="${gameColors('math')}" href="#/tournaments"><span class="badge skill">skill</span><div class="icon">🧮</div><h3>Math Sprint</h3><p>60 seconds of mental maths. Fastest brain wins.</p></a>
+      <a class="card game-card" style="${gameColors('math')}" href="#/tournaments"><span class="badge skill">skill</span><div class="icon">🧮</div><h3>Math Sprint</h3><p>60 seconds of mental math. Fastest brain wins.</p></a>
       <a class="card game-card" style="${gameColors('rooms')}" href="#/rooms"><span class="badge hot">new</span><div class="icon">📹</div><h3>Party rooms</h3><p>Up to 6 friends on video. Your call stays open while you move between games.</p></a>
     </div>
     ${disclaimer()}</div>`;
@@ -114,10 +114,10 @@ function gamesPage() {
       <a class="hub-card" href="#/leaderboard"><span>📊</span><b>Leaders</b><small>Top players</small></a>
     </div>
     <p class="note">Play any game solo with <b>free chips</b>, or enter it as a <a href="#/tournaments"><b>tournament</b></a>: free $${esc(App.cfg.tokenSymbol)} cups and chip Sit &amp; Go lobbies run for every game. RTP = how much of every bet comes back on average. Every result is provably fair.</p>
+    <div class="section-title"><h2>Skill games</h2><span class="muted" style="font-size:13px">no luck: your brain vs everyone</span></div><div class="grid">
+      <a class="card game-card" style="${gameColors('math')}" href="#/practice/math"><span class="badge skill">skill</span><div class="icon">🧮</div><h3>Math Sprint</h3><p>60 seconds of mental math. Streaks score extra. Practice free, then race others in a tournament.</p></a>
+      <a class="card game-card" style="${gameColors('g2048')}" href="#/practice/g2048"><span class="badge skill">skill</span><div class="icon">🔢</div><h3>2048 Speed Run</h3><p>Same tiles for everyone. Practice free, then enter a tournament.</p></a></div>
     ${GAME_GROUPS.map(([title, ids]) => `<div class="section-title"><h2>${title}</h2></div><div class="grid">${by(ids)}</div>`).join('')}
-    <div class="section-title"><h2>Skill games</h2></div><div class="grid">
-      <a class="card game-card" style="${gameColors('g2048')}" href="#/practice/g2048"><span class="badge skill">skill</span><div class="icon">🔢</div><h3>2048 Speed Run</h3><p>Practice free, then enter a tournament.</p></a>
-      <a class="card game-card" style="${gameColors('math')}" href="#/practice/math"><span class="badge skill">skill</span><div class="icon">🧮</div><h3>Math Sprint</h3><p>Practice free, then enter a tournament.</p></a></div>
     <div class="section-title"><h2>Board &amp; table games</h2><span class="muted" style="font-size:13px">vs the computer · just for fun, no chips</span></div><div class="grid">
       <a class="card game-card" style="${gameColors('ludo')}" href="#/fun/ludo"><span class="badge">free play</span><div class="icon">🎲</div><h3>Ludo</h3><p>Race your 4 tokens home against 3 computer players.</p></a>
       <a class="card game-card" style="${gameColors('spades')}" href="#/fun/spades"><span class="badge">free play</span><span class="badge hot new-g">new</span><div class="icon">♠️</div><h3>Spades</h3><p>Cutthroat Spades: bid your tricks, watch your bags. vs 3 bots.</p></a>
@@ -323,7 +323,7 @@ async function tournaments() {
     token: !App.cfg.paidMode ? `<p class="note">${sym} entry fees are only for <b>skill</b> games and only where allowed. Coming soon, once deposits are audited and the legal setup is done.</p>`
       : !App.cfg.paidAvailableHere ? `<p class="note">Token skill cups aren't available in your region.</p>` : `<p class="note">Skill only. Fixed entry fee; the platform keeps a fixed cut and the rest goes to winners.</p>`,
   };
-  view.innerHTML = `<div><div class="spread"><h1>🏆 Tournaments</h1><div class="row"><a class="btn small" href="#/rewards">💸 My rewards</a><a class="btn small" href="#/practice/g2048">Practice 2048</a></div></div>
+  view.innerHTML = `<div><div class="spread"><h1>🏆 Tournaments</h1><div class="row"><a class="btn small" href="#/rewards">💸 My rewards</a><a class="btn small" href="#/practice/math">Practice Math</a><a class="btn small" href="#/practice/g2048">Practice 2048</a></div></div>
     <div class="row kind-tabs" style="margin:12px 0;overflow-x:auto;flex-wrap:nowrap">${tabs.map(([k, l]) => `<button class="btn small ${tab === k ? 'sel' : ''}" data-t="${k}">${l}</button>`).join('')}</div>
     ${notes[tab]}
     <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">${shown.map(tCard).join('') || '<p class="muted">No tournaments right now.</p>'}</div>${disclaimer()}</div>`;
