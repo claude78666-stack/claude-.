@@ -89,15 +89,18 @@
       <button class="btn small" id="pay-cancel">Cancel</button>`, (el) => {
       let poll = null;
       const done = async (r) => { clearInterval(poll); closeModal(); await refreshMe(); toast(`+${tok(r.credited)} ${sym} added to your balance 🎉`, 'ok'); if (location.hash.startsWith('#/wallet')) page(); };
+      let checking = false;
       const check = async (body, quiet) => {
+        checking = true;
         try { const r = await api(`/wallet/deposits/${d.id}/verify`, { method: 'POST', body }); if (r.status === 'credited') done(r); }
         catch (e) { if (!quiet) $('#pay-status', el).textContent = e.message; }
+        finally { checking = false; }
       };
       if (d.url) {
         api(`/wallet/deposits/${d.id}/qr`).then((q) => { if ($('#pay-qr', el)) $('#pay-qr', el).innerHTML = q.svg; }).catch(() => {});
         $('#pay-check', el).onclick = () => check({}, false);
         $('#pay-sig', el).onsubmit = (e) => { e.preventDefault(); check({ signature: e.target.sig.value.trim() }, false); };
-        poll = setInterval(() => { if (!document.body.contains(el) || $('#modal').classList.contains('hidden')) return clearInterval(poll); check({}, true); }, 6000);
+        poll = setInterval(() => { if (!document.body.contains(el) || $('#modal').classList.contains('hidden')) return clearInterval(poll); if (!checking) check({}, true); }, 6000); // never two checks at once
       } else $('#pay-sim', el).onclick = guard(async () => done(await api(`/wallet/deposits/${d.id}/simulate`, { method: 'POST' })));
       $('#pay-cancel', el).onclick = guard(async () => { clearInterval(poll); await api(`/wallet/deposits/${d.id}/cancel`, { method: 'POST' }); closeModal(); if (location.hash.startsWith('#/wallet')) page(); });
     });

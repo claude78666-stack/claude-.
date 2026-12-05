@@ -56,11 +56,21 @@ function info(user, country) {
     history: history(user.id),
   };
 }
+// What a player sees about a withdrawal. Raw network errors stay in the admin view (they can name the RPC provider).
+function withdrawalNote(p) {
+  const e = String(p.error || '');
+  if (e.startsWith('demo') || e === 'cancelled by you') return e;
+  if (p.status === 'sent') return null;
+  if (e.startsWith('not sent')) return 'Sending is delayed. It will be retried automatically.';
+  if (e.startsWith('check explorer')) return 'The network was slow to confirm. Our team is checking it.';
+  if (p.status === 'rejected') return 'Not approved. The amount was returned to your balance.';
+  return null;
+}
 function history(userId) {
   const dep = db.prepare("SELECT id, amount, credited, status, tx_sig, created_at FROM deposits WHERE user_id=? AND status <> 'expired' ORDER BY id DESC LIMIT 30").all(userId)
     .map((d) => ({ type: 'deposit', id: d.id, amount: d.status === 'credited' ? d.credited : d.amount, status: d.status, sig: d.tx_sig && !d.tx_sig.startsWith('demo-') ? d.tx_sig : null, at: d.created_at }));
   const wd = db.prepare("SELECT id, amount, status, tx_sig, error, created_at FROM payouts WHERE user_id=? AND reason='withdrawal' ORDER BY id DESC LIMIT 30").all(userId)
-    .map((p) => ({ type: 'withdrawal', id: p.id, amount: p.amount, status: p.status, sig: p.tx_sig, note: p.status === 'sent' && !String(p.error || '').startsWith('demo') ? null : p.error, at: p.created_at }));
+    .map((p) => ({ type: 'withdrawal', id: p.id, amount: p.amount, status: p.status, sig: p.tx_sig, note: withdrawalNote(p), at: p.created_at }));
   return [...dep, ...wd, ...require('./gifts').history(userId)].sort((a, b) => b.at - a.at).slice(0, 40);
 }
 
@@ -137,6 +147,7 @@ async function checkPayment(conn, sig, d, wallet) {
 }
 
 const lastCheck = new Map();
+setInterval(() => { const now = Date.now(); for (const [k, t] of lastCheck) if (now - t > 60e3) lastCheck.delete(k); }, 600e3).unref(); // forget old entries
 async function verifyDeposit(user, id, { signature } = {}) {
   const d = own(user, id);
   if (d.status === 'credited') return payInfo(d);

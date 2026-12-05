@@ -13,7 +13,7 @@ const Create = {
         ${item('story', '✨', 'Story', 'Gone in 24 hours', 'grad')}
         ${item('reel', '🎬', 'Reel', 'Short video')}
         ${item('poll', '📊', 'Poll', 'Ask your friends')}
-        ${item('call', '📹', 'Video call', 'Group call, up to 6')}
+        ${item('call', '📹', 'Video call', 'Group call, up to ' + (App.cfg.partyMax || 20))}
         ${item('people', '👋', 'Add people', 'Find and follow friends')}
       </div>
     </div>`;
@@ -63,7 +63,7 @@ const Create = {
     const { people } = await api('/people');
     const rung = new Set();
     modal(`<div class="spread"><h2 style="margin:0">📹 Video call</h2><button class="icon-btn" data-x>✕</button></div>
-      <p class="muted">You're live in room <b>${esc(Party.code)}</b>. Up to 6 people. The call stays open while you play any game.</p>
+      <p class="muted">You're live in room <b>${esc(Party.code)}</b>. Up to ${App.cfg.partyMax || 20} people. The call stays open while you play any game.</p>
       <input id="cl-q" placeholder="Search friends…" style="width:100%;margin-bottom:8px">
       <div class="people-list" id="cl-list"></div>
       <div class="row" style="margin-top:12px"><button class="btn" id="cl-copy">🔗 Copy invite link</button><a class="btn primary" href="#/games" data-action="close-modal">🎮 Pick a game</a></div>`, (el) => {

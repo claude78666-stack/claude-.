@@ -98,6 +98,7 @@ function isAdmin(u) { return !!u && config.admins.includes(String(u.wallet)); } 
 
 // Holder badge: read the wallet's balance of TOKEN_MINT from a Solana RPC.
 const holderChecked = new Map(); // userId -> last RPC check (keeps RPC costs down)
+setInterval(() => { const now = Date.now(); for (const [k, t] of holderChecked) if (now - t > 10 * 60e3) holderChecked.delete(k); }, 600e3).unref(); // forget old entries
 async function refreshHolder(user, { force = false } = {}) {
   if (!config.tokenMint || !config.solanaRpc || /^(DEMO|MAIL)/.test(user.wallet)) return user.is_holder;
   if (!force && Date.now() - (holderChecked.get(user.id) || 0) < 10 * 60 * 1000) return user.is_holder;

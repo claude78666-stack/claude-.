@@ -45,7 +45,7 @@ function createCrash(io, { onBigWin } = {}) {
     const tick = setInterval(() => {
       const now = Date.now();
       const m = multAt(now - round.startedAt);
-      for (const b of round.bets.values()) if (!b.cashedAt && b.auto && b.auto <= Math.min(m, round.crash) && b.auto < round.crash) settle(b, b.auto);
+      for (const b of round.bets.values()) if (!b.cashedAt && b.auto && b.auto <= Math.min(m, round.crash) && b.auto < round.crash) { try { settle(b, b.auto); } catch (e) { console.error('crash auto cashout', e); } }
       if (now >= crashAt) { clearInterval(tick); end(); }
     }, 50);
   }
@@ -63,6 +63,10 @@ function createCrash(io, { onBigWin } = {}) {
     broadcast();
   }
   function end() {
+    // Whatever happens while closing the round, the next round is always scheduled.
+    try { endRound(); } catch (e) { console.error('crash end', e); } finally { setTimeout(newRound, PAUSE_MS); }
+  }
+  function endRound() {
     round.phase = 'crashed';
     for (const b of round.bets.values()) {
       if (!b.cashedAt && b.tid) T().afterPlay(b.userId, b.tid);
@@ -71,7 +75,6 @@ function createCrash(io, { onBigWin } = {}) {
     }
     history = [{ id: round.id, crash: round.crash, seed: round.seed, hash: round.hash }, ...history].slice(0, 20);
     broadcast();
-    setTimeout(newRound, PAUSE_MS);
   }
 
   function bet(user, amount, auto, tournamentId) {

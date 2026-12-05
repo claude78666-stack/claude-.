@@ -20,10 +20,16 @@ async function route() {
   $$('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === (name || (App.me ? 'feed' : 'home')) || (a.dataset.nav === 'games' && a.closest('.bottomnav') && ['game', 'fun', 'practice', 'tournaments', 'tplay', 'play', 'cup', 'join', 'rooms', 'leaderboard'].includes(name))
     || (name === 'game' && a.dataset.nav === 'games') || (name === 'u' && Number(args[0]) === App.me?.id && a.dataset.nav === 'me')));
   view.scrollTop = 0;
-  try { await (routes[name] || home)(...args); } catch (e) { view.innerHTML = `<div class="card">${esc(e.message)}</div>`; }
+  // A page that takes a moment shows a loading note; one that fails shows the reason and a Retry button.
+  const seq = ++routeSeq;
+  const slow = setTimeout(() => { if (seq === routeSeq) view.innerHTML = '<div class="page-loading"><span class="spin"></span> Loading…</div>'; }, 500);
+  try { await (routes[name] || home)(...args); }
+  catch (e) { if (seq === routeSeq) { view.innerHTML = `<div class="card load-err"><p>${esc(e.message)}</p><button class="btn primary" id="route-retry">Try again</button></div>`; $('#route-retry').onclick = () => route(); } }
+  finally { clearTimeout(slow); }
   Party.status(window.currentGameName);
 }
 window.route = route;
+let routeSeq = 0;
 window.addEventListener('hashchange', route);
 
 // ---------- Home ----------
@@ -104,7 +110,7 @@ function gamesPage() {
     <div class="hub">
       <a class="hub-card" href="#/tournaments"><span>🏆</span><b>Tournaments</b><small>$${esc(App.cfg.tokenSymbol)} skill contests</small></a>
       <a class="hub-card" href="#/practice/math"><span>🧮</span><b>Practice</b><small>Math Sprint, free</small></a>
-      <button class="hub-card" data-hub="call"><span>📹</span><b>Video call</b><small>Play together, up to 6</small></button>
+      <button class="hub-card" data-hub="call"><span>📹</span><b>Video call</b><small>Play together, up to ${App.cfg.partyMax || 20}</small></button>
       <a class="hub-card" href="#/leaderboard"><span>📊</span><b>Leaders</b><small>Top players</small></a>
     </div>
     <p class="note">Every game here is solo play with <b>free chips</b>. <a href="#/tournaments"><b>Tournaments</b></a> are separate: skill games only, with a $${esc(App.cfg.tokenSymbol)} entry. RTP = how much of every bet comes back on average. Every result is provably fair.</p>
@@ -476,7 +482,7 @@ function rooms(code) {
   if (code && Party.code !== code.toUpperCase()) { Party.join(code); }
   view.innerHTML = `<div style="max-width:640px">
     <h1>📹 Party rooms</h1>
-    <p class="muted">Start a video room with up to 6 friends. The call stays open in the side panel while each of you plays any game, and everyone can see what the others are playing.</p>
+    <p class="muted">Start a video room with up to ${(App.cfg.partyMax || 20) - 1} friends. The call stays open in the side panel while each of you plays any game, and everyone can see what the others are playing.</p>
     ${Party.code ? `<div class="card"><h3>You're in room <b>${esc(Party.code)}</b></h3><p class="muted">Share this link with friends:</p>
       <div class="row"><input readonly value="${esc(location.origin + '/#/rooms/' + Party.code)}" style="flex:1"><button class="btn" id="cp">Copy</button></div>
       <div class="row" style="margin-top:12px"><a class="btn primary" href="#/games">Pick a game →</a><button class="btn" data-action="leave-party">Leave room</button></div></div>`
@@ -619,7 +625,14 @@ async function profile(id) {
 // The Games and Tournaments tabs: stats, per-game totals and the full history.
 async function profileHistory(u, tab, mine) {
   const box = $('#pf-hist');
-  const h = await api(`/users/${u.id}/games`);
+  let h;
+  try { h = await api(`/users/${u.id}/games`); }
+  catch (e) {
+    if (!box.isConnected) return;
+    box.innerHTML = `<div class="pf-empty"><p>${esc(e.message)}</p><button class="btn small" id="pf-hist-retry">Try again</button></div>`;
+    $('#pf-hist-retry').onclick = () => { box.innerHTML = '<div class="muted" style="text-align:center;padding:30px">Loading…</div>'; profileHistory(u, tab, mine); };
+    return;
+  }
   if (!box.isConnected) return;
   const when = (t) => new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' · ' + new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   if (tab === 'games') {
@@ -682,7 +695,12 @@ function openPost(p) {
 // wait for every <script> to run before drawing the first page.
 const scriptsReady = new Promise((ok) => (document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', ok, { once: true }) : ok()));
 (async function boot() {
-  [App.cfg, App.gameMeta] = await Promise.all([api('/config'), api('/games'), scriptsReady]);
+  try { [App.cfg, App.gameMeta] = await Promise.all([api('/config'), api('/games'), scriptsReady]); }
+  catch (e) {
+    view.innerHTML = `<div class="card load-err"><h2>Playmate couldn't load</h2><p>${esc(e.message)}</p><button class="btn primary" id="boot-retry">Try again</button></div>`;
+    $('#boot-retry').onclick = () => location.reload();
+    return;
+  }
   document.title = App.cfg.appName; $('#app-name').textContent = App.cfg.appName;
   setDock(localStorage.getItem('pm_dock') !== '0' && innerWidth > 760);
   if (App.token) { try { setMe(await api('/me')); connectSocket(); } catch { /* token expired */ } }

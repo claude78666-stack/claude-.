@@ -71,6 +71,8 @@ const cfg = {
   },
 
   // Gifts between players, in tokens. The platform keeps feePct of each gift.
+  // Video rooms are peer-to-peer (each person sends video to every other person), so quality drops as rooms grow.
+  partyMax: Math.min(20, Math.max(2, Number(process.env.PARTY_MAX) || 20)),
   gifts: {
     feePct: Number(process.env.GIFT_FEE_PCT ?? 5),
     min: Number(process.env.GIFT_MIN || 1),

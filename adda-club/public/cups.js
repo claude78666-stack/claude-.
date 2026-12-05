@@ -63,16 +63,19 @@ const Cups = {
       <p class="muted" id="pay-status" style="font-size:13px;margin-top:10px">Waiting for payment… pay by ${new Date(p.payBy).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
       <button class="btn small" id="pay-cancel">Cancel this cup</button>`, async (el) => {
       const done = (r) => { clearInterval(poll); closeModal(); toast(`“${r.title}” is live! 🎉`, 'ok'); sessionStorage.setItem('t_tab', 'hosted'); location.hash = '#/tournaments'; route(); };
+      let checking = false;
       const check = async (body, quiet) => {
+        checking = true;
         try { const r = await api(`/cups/${id}/verify`, { method: 'POST', body }); if (r.status !== 'funding') done(r); }
         catch (e) { if (!quiet) $('#pay-status', el).textContent = e.message; }
+        finally { checking = false; }
       };
       let poll = null;
       if (p.url) {
         api(`/cups/${id}/qr`).then((q) => { if ($('#pay-qr', el)) $('#pay-qr', el).innerHTML = q.svg; }).catch(() => {});
         $('#pay-check', el).onclick = () => check({}, false);
         $('#pay-sig', el).onsubmit = (e) => { e.preventDefault(); check({ signature: e.target.sig.value.trim() }, false); };
-        poll = setInterval(() => { if (!document.body.contains(el) || $('#modal').classList.contains('hidden')) return clearInterval(poll); check({}, true); }, 6000);
+        poll = setInterval(() => { if (!document.body.contains(el) || $('#modal').classList.contains('hidden')) return clearInterval(poll); if (!checking) check({}, true); }, 6000); // never two checks at once
       } else {
         $('#pay-sim', el).onclick = guard(async () => done(await api(`/cups/${id}/simulate`, { method: 'POST' })));
       }

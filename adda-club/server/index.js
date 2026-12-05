@@ -22,7 +22,15 @@ const social = require('./social');
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server, { maxHttpBufferSize: 1e6 });
+// Messages over a socket are small (chat, video call setup); 100 KB is plenty and keeps floods cheap.
+const io = new Server(server, { maxHttpBufferSize: 1e5 });
+
+// Last line of defence: an unexpected error is logged, and the server keeps serving everyone else.
+// (Known risky spots, like socket handlers, game rounds and tournament settling, already catch their own errors.)
+if (!process.listenerCount('unhandledRejection')) {
+  process.on('unhandledRejection', (e) => console.error('Unhandled promise rejection:', e));
+  process.on('uncaughtException', (e) => console.error('Uncaught error:', e));
+}
 
 app.disable('x-powered-by');
 app.set('trust proxy', config.trustProxy);
@@ -34,24 +42,42 @@ app.use((req, res, next) => {
     'X-Frame-Options': 'DENY',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
     'Permissions-Policy': 'camera=(self), microphone=(self), geolocation=()',
-    'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; script-src 'self'; frame-ancestors 'none'",
+    'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
   });
+  // Browsers that reached the site over HTTPS keep using HTTPS for it.
+  if (req.secure || req.headers['x-forwarded-proto'] === 'https') res.set('Strict-Transport-Security', 'max-age=15552000');
   next();
 });
 app.use(express.json({ limit: '2mb' }));
 
-// Simple per-IP rate limit for the API.
+// API rate limit, per logged-in session and per IP. Logged-in players are counted on their own, so many
+// friends behind one home or office connection don't use up each other's allowance; the per-IP cap is
+// higher and stops one machine from flooding. Media (photos, videos) has its own, looser budget.
 const hits = new Map();
-app.use('/api', (req, res, next) => {
-  if (req.path.startsWith('/photos/') || req.path.startsWith('/stories/media/') || req.path.startsWith('/post-images/') || req.path.startsWith('/reels/media/')) return next(); // cached media
-  const k = clientIp(req), now = Date.now();
-  const h = hits.get(k) || { n: 0, t: now };
+const over = (key, max, now) => {
+  const h = hits.get(key) || { n: 0, t: now };
   if (now - h.t > 10000) { h.n = 0; h.t = now; }
-  h.n++; hits.set(k, h);
-  if (h.n > 200) return res.status(429).json({ error: 'Slow down a little' });
+  h.n++; hits.set(key, h);
+  return h.n > max;
+};
+app.use('/api', (req, res, next) => {
+  const now = Date.now(), ip = clientIp(req);
+  const media = /^\/(photos|stories\/media|post-images|reels\/media)\//.test(req.path);
+  if (media) return over('m:' + ip, 600, now) ? res.status(429).end() : next();
+  const tok = String(req.headers.authorization || '').slice(7);
+  if ((tok && over('u:' + tok.slice(-24), 150, now)) || over('ip:' + ip, tok ? 1500 : 200, now)) return res.status(429).json({ error: 'Slow down a little' });
   next();
 });
 setInterval(() => hits.clear(), 60000).unref();
+// Per-player limit for one kind of action, e.g. limit('follow', 30, 60e3) = 30 follows a minute.
+const actionHits = new Map();
+const limit = (name, max, windowMs) => (req, res, next) => {
+  const key = name + ':' + (req.user ? req.user.id : clientIp(req)), now = Date.now();
+  const t = (actionHits.get(key) || []).filter((x) => now - x < windowMs);
+  if (t.length >= max) return res.status(429).json({ error: 'You are doing that too often. Try again in a bit.' });
+  t.push(now); actionHits.set(key, t); next();
+};
+setInterval(() => { const now = Date.now(); for (const [k, t] of actionHits) if (!t.some((x) => now - x < 3600e3)) actionHits.delete(k); }, 300e3).unref();
 
 const wrap = (fn) => async (req, res) => {
   try { res.json(await fn(req, res)); }
@@ -83,7 +109,8 @@ function me(u) {
 
 const BLOCKED = (process.env.BLOCKED_WORDS || '').split(',').map((w) => w.trim().toLowerCase()).filter(Boolean);
 function clean(text, max) {
-  let t = String(text || '').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, max);
+  if (typeof text !== 'string' && typeof text !== 'number') text = ''; // objects/arrays from a crafted request are treated as empty
+  let t = String(text).replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, max);
   for (const w of BLOCKED) t = t.replace(new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '***');
   return t;
 }
@@ -105,9 +132,14 @@ app.get('/qr.svg', async (req, res, next) => {
 app.get('/api/config', (req, res) => res.json({
   appName: config.appName, tokenSymbol: config.tokenSymbol, tokenMint: config.tokenMint, demoLogin: config.demoLogin, platformFeePct: config.platformFeePct, hostFeePct: config.hosted.feePct,
   paidMode: config.paidMode, payoutsLive: payouts.enabled(), explorer: process.env.EXPLORER_TX_URL || 'https://solscan.io/tx/', paidAvailableHere: config.testMoney || (config.paidMode && !!countryOf(req) && !config.paidBlockedCountries.includes(countryOf(req))),
-  testTokens: config.testMoney, giftFeePct: config.gifts.feePct,
-  iceServers: JSON.parse(process.env.ICE_SERVERS || '[{"urls":"stun:stun.l.google.com:19302"}]'),
+  testTokens: config.testMoney, giftFeePct: config.gifts.feePct, partyMax: config.partyMax,
 }));
+// Video-call relay servers (STUN/TURN). A TURN password lets anyone use your relay, so only logged-in players get it.
+const ICE_SERVERS = (() => {
+  try { const v = JSON.parse(process.env.ICE_SERVERS || 'null'); if (Array.isArray(v) && v.length) return v; } catch { console.error('ICE_SERVERS is not valid JSON: using the free STUN server only'); }
+  return [{ urls: 'stun:stun.l.google.com:19302' }];
+})();
+app.get('/api/ice', auth.requireUser, (req, res) => res.set('Cache-Control', 'no-store').json({ iceServers: ICE_SERVERS }));
 app.get('/api/auth/nonce', wrap((req) => auth.newNonce(req.query.wallet, req.headers.host, req.protocol)));
 app.post('/api/auth/verify', wrap(async (req) => {
   const wallet = auth.verifyLogin(req.body || {});
@@ -119,16 +151,16 @@ app.post('/api/auth/verify', wrap(async (req) => {
 // Email accounts: the main way in. A wallet is optional and can be linked later.
 const grantTestTokens = (u) => { if (config.testMoney && config.demoTokens > 0 && u.token_balance < config.demoTokens / 20) adjust(u.id, 'token', config.demoTokens - u.token_balance, 'demo_tokens', null); };
 const session = (u) => ({ token: auth.createSession(u.id), me: me(db.prepare('SELECT * FROM users WHERE id=?').get(u.id)) });
-app.post('/api/auth/signup', wrap((req) => { const u = accounts.signup(req.body, { ip: clientIp(req) }); grantTestTokens(u); return session(u); }));
-app.post('/api/auth/login', wrap((req) => { const u = accounts.login(req.body, { ip: clientIp(req) }); grantTestTokens(u); return session(u); }));
-app.post('/api/auth/password', auth.requireUser, wrap((req) => accounts.changePassword(req.user, req.body)));
+app.post('/api/auth/signup', wrap(async (req) => { const u = await accounts.signup(req.body, { ip: clientIp(req) }); grantTestTokens(u); return session(u); }));
+app.post('/api/auth/login', wrap(async (req) => { const u = await accounts.login(req.body, { ip: clientIp(req) }); grantTestTokens(u); return session(u); }));
+app.post('/api/auth/password', auth.requireUser, wrap((req) => accounts.changePassword(req.user, req.body, auth.tokenHash(String(req.headers.authorization || '').slice(7)))));
 app.post('/api/auth/link-wallet', auth.requireUser, wrap(async (req) => {
   const w = auth.verifyLogin(req.body || {});
   const u = accounts.linkWallet(req.user, w);
   await auth.refreshHolder(u, { force: true });
   return me(db.prepare('SELECT * FROM users WHERE id=?').get(u.id));
 }));
-app.post('/api/auth/demo', wrap((req) => {
+app.post('/api/auth/demo', limit('demo', 60, 3600e3), wrap((req) => {
   if (!config.demoLogin) throw Object.assign(new Error('Demo login is off'), { status: 403 });
   const name = clean(req.body.name, 20).replace(/[^a-zA-Z0-9_]/g, '') || 'guest' + Math.floor(Math.random() * 1e4);
   const u = auth.userForWallet('DEMO' + name.padEnd(8, '0'));
@@ -213,7 +245,7 @@ app.get('/api/users/:id/games', auth.requireUser, wrap((req) => {
 
 app.get('/api/users/:id', auth.requireUser, wrap((req) => {
   const u = db.prepare('SELECT * FROM users WHERE id=?').get(Number(req.params.id));
-  if (!u || u.banned) throw Object.assign(new Error('User not found'), { status: 404 });
+  if (!u || u.banned || (u.id !== req.user.id && dating.isBlocked(req.user.id, u.id))) throw Object.assign(new Error('User not found'), { status: 404 });
   const stats = db.prepare('SELECT COUNT(*) AS plays, SUM(CASE WHEN payout > bet THEN 1 ELSE 0 END) AS wins, COALESCE(MAX(payout - bet),0) AS bestWin FROM plays WHERE user_id=?').get(u.id);
   stats.wins = stats.wins || 0;
   const t = db.prepare('SELECT COUNT(*) AS played, SUM(CASE WHEN rank=1 THEN 1 ELSE 0 END) AS wins FROM entries WHERE user_id=? AND rank IS NOT NULL').get(u.id);
@@ -227,7 +259,7 @@ app.get('/api/users/:id', auth.requireUser, wrap((req) => {
     isFollowing: !!db.prepare('SELECT 1 FROM follows WHERE follower=? AND followee=?').get(req.user.id, u.id),
     posts: feed(req.user.id, { userId: u.id }) };
 }));
-app.post('/api/users/:id/follow', auth.requireUser, wrap((req) => {
+app.post('/api/users/:id/follow', auth.requireUser, limit('follow', 30, 60e3), wrap((req) => {
   const id = Number(req.params.id);
   if (id === req.user.id) throw Object.assign(new Error("You can't follow yourself"), { status: 400 });
   const r = db.prepare('DELETE FROM follows WHERE follower=? AND followee=?').run(req.user.id, id);
@@ -389,16 +421,23 @@ app.post('/api/reels/upload', auth.requireUser, express.raw({ type: () => true, 
 }));
 // Served with Range support so phones can stream and seek.
 app.get('/api/reels/media/:key', (req, res) => {
-  const v = db.prepare('SELECT v.mime, v.data FROM post_videos v JOIN users u ON u.id=v.user_id WHERE v.key=? AND v.used=1 AND u.banned=0').get(String(req.params.key));
+  // Only the requested piece of the video is read from the database (at most 2 MB per request),
+  // so seeking or many viewers don't each load a whole 20 MB file into memory.
+  const v = db.prepare('SELECT v.rowid AS rid, v.mime, length(v.data) AS size FROM post_videos v JOIN users u ON u.id=v.user_id WHERE v.key=? AND v.used=1 AND u.banned=0').get(String(req.params.key));
   if (!v) return res.status(404).end();
-  const buf = Buffer.from(v.data), size = buf.length;
+  const size = v.size, CHUNK = 2 * 1024 * 1024;
   res.set({ 'Content-Type': v.mime, 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=604800, immutable', 'X-Content-Type-Options': 'nosniff' });
+  const part = (start, len) => { const r = db.prepare('SELECT substr(data, ?, ?) AS d FROM post_videos WHERE rowid=?').get(start + 1, len, v.rid).d; return Buffer.from(r.buffer, r.byteOffset, r.byteLength); };
   const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
-  if (!m) return res.set('Content-Length', size).send(buf);
+  if (!m) {
+    if (size <= CHUNK) return res.set('Content-Length', size).send(part(0, size));
+    return res.status(206).set({ 'Content-Range': `bytes 0-${CHUNK - 1}/${size}`, 'Content-Length': CHUNK }).send(part(0, CHUNK));
+  }
   let start = m[1] === '' ? size - Number(m[2]) : Number(m[1]);
   let end = m[1] === '' || m[2] === '' ? size - 1 : Math.min(Number(m[2]), size - 1);
   if (!(start >= 0 && start <= end && end < size)) return res.status(416).set('Content-Range', `bytes */${size}`).end();
-  res.status(206).set({ 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': end - start + 1 }).send(buf.subarray(start, end + 1));
+  end = Math.min(end, start + CHUNK - 1);
+  res.status(206).set({ 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': end - start + 1 }).send(part(start, end - start + 1));
 });
 db.exec('CREATE TABLE IF NOT EXISTS post_images (key TEXT PRIMARY KEY, user_id INTEGER NOT NULL, mime TEXT NOT NULL, data BLOB NOT NULL, created_at INTEGER NOT NULL)');
 const POST_LIMITS = { gapMs: 10000, perDay: 40, imagesPerDay: 15 };
@@ -455,22 +494,34 @@ app.delete('/api/posts/:id', auth.requireUser, wrap((req) => {
   db.prepare('UPDATE posts SET hidden=1 WHERE id=?').run(p.id);
   return { ok: true };
 }));
-app.post('/api/posts/:id/like', auth.requireUser, wrap((req) => {
-  const id = Number(req.params.id);
+// A post someone may see and react to: not deleted, owner not banned, and neither has blocked the other.
+function visiblePost(viewerId, id) {
+  const p = db.prepare('SELECT p.id, p.user_id FROM posts p JOIN users u ON u.id=p.user_id WHERE p.id=? AND p.hidden=0 AND u.banned=0').get(Number(id));
+  if (!p || (p.user_id !== viewerId && dating.isBlocked(viewerId, p.user_id))) throw Object.assign(new Error('Post not found'), { status: 404 });
+  return p;
+}
+const lastComment = new Map(); // userId -> time of last comment
+app.post('/api/posts/:id/like', auth.requireUser, limit('like', 60, 60e3), wrap((req) => {
+  const id = visiblePost(req.user.id, req.params.id).id;
   const r = db.prepare('DELETE FROM likes WHERE post_id=? AND user_id=?').run(id, req.user.id);
   if (!r.changes) db.prepare('INSERT INTO likes (post_id, user_id) VALUES (?,?)').run(id, req.user.id);
   return { liked: !r.changes, likes: db.prepare('SELECT COUNT(*) AS n FROM likes WHERE post_id=?').get(id).n };
 }));
 app.get('/api/posts/:id/comments', auth.requireUser, wrap((req) => db.prepare(
-  'SELECT c.*, u.username, u.wallet, u.avatar FROM comments c JOIN users u ON u.id=c.user_id WHERE post_id=? AND u.banned=0 ORDER BY c.id LIMIT 200').all(Number(req.params.id))
+  `SELECT c.*, u.username, u.wallet, u.avatar FROM comments c JOIN users u ON u.id=c.user_id WHERE post_id=? AND u.banned=0
+   AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.user_id=? AND b.target_id=c.user_id) OR (b.user_id=c.user_id AND b.target_id=?)) ORDER BY c.id LIMIT 200`)
+  .all(visiblePost(req.user.id, req.params.id).id, req.user.id, req.user.id)
   .map((c) => ({ id: c.id, text: c.text, createdAt: c.created_at, user: { id: c.user_id, username: c.username || shortWallet(c.wallet), avatar: c.avatar } }))));
 app.post('/api/posts/:id/comments', auth.requireUser, wrap((req) => {
   const text = clean(req.body.text, 500);
   if (!text) throw Object.assign(new Error('Comment is empty'), { status: 400 });
-  db.prepare('INSERT INTO comments (post_id, user_id, text, created_at) VALUES (?,?,?,?)').run(Number(req.params.id), req.user.id, text, Date.now());
+  const post = visiblePost(req.user.id, req.params.id);
+  if (Date.now() - (lastComment.get(req.user.id) || 0) < 3000) throw Object.assign(new Error('One comment every few seconds'), { status: 429 });
+  lastComment.set(req.user.id, Date.now());
+  db.prepare('INSERT INTO comments (post_id, user_id, text, created_at) VALUES (?,?,?,?)').run(post.id, req.user.id, text, Date.now());
   return { ok: true };
 }));
-app.post('/api/report', auth.requireUser, wrap((req) => {
+app.post('/api/report', auth.requireUser, limit('report', 10, 3600e3), wrap((req) => {
   const { type, id, reason } = req.body;
   if (!['post', 'user', 'message', 'comment'].includes(type)) throw Object.assign(new Error('Bad report'), { status: 400 });
   db.prepare('INSERT INTO reports (reporter, target_type, target_id, reason, created_at) VALUES (?,?,?,?,?)').run(req.user.id, type, Number(id), clean(reason, 300), Date.now());
@@ -526,7 +577,7 @@ app.get('/api/stories/media/:key', (req, res) => {
 app.post('/api/stories/:id/view', auth.requireUser, wrap((req) => social.markViewed(req.user.id, req.params.id)));
 app.get('/api/stories/:id/viewers', auth.requireUser, wrap((req) => ({ viewers: social.viewers(req.user.id, req.params.id) })));
 app.delete('/api/stories/:id', auth.requireUser, wrap((req) => social.removeStory(req.user.id, req.params.id)));
-app.post('/api/stories/:id/reply', auth.requireUser, wrap((req) => {
+app.post('/api/stories/:id/reply', auth.requireUser, limit('storyreply', 20, 60e3), wrap((req) => {
   const s = social.getStory(req.params.id);
   if (!s || !social.canSee(req.user.id, s.user_id, s.audience)) throw Object.assign(new Error('Story not found'), { status: 404 });
   if (s.user_id === req.user.id) throw Object.assign(new Error("That's your own story"), { status: 400 });
@@ -538,8 +589,8 @@ app.post('/api/stories/:id/reply', auth.requireUser, wrap((req) => {
 // Every direct-message chat you're in, newest first, with the 🔥 streak you share.
 app.get('/api/chats', auth.requireUser, wrap((req) => {
   const me = req.user.id;
-  const rows = db.prepare(`SELECT m.room, m.text, m.user_id, m.created_at FROM messages m JOIN (SELECT room, MAX(id) AS id FROM messages
-      WHERE room LIKE 'dm:%' AND (room LIKE ? OR room LIKE ?) GROUP BY room) last ON last.id = m.id ORDER BY m.id DESC LIMIT 100`).all(`dm:${me}-%`, `dm:%-${me}`);
+  const rows = db.prepare(`SELECT m.room, m.text, m.user_id, m.created_at FROM dm_rooms d JOIN messages m ON m.id = d.last_id
+      WHERE d.user_id=? ORDER BY d.last_id DESC LIMIT 100`).all(me);
   return rows.map((r) => {
     const [x, y] = r.room.slice(3).split('-').map(Number);
     if (x !== me && y !== me) return null;
@@ -557,7 +608,7 @@ setInterval(() => { try { social.cleanup(); } catch (e) { console.error('stories
 app.get('/api/games', (req, res) => res.json({ games: games.CATALOG, plinko: games.PLINKO, wheel: games.WHEEL, slots: games.SLOTS,
   keno: games.KENO, racers: games.RACERS, more: require('./games2').META }));
 app.get('/api/fair', auth.requireUser, wrap((req) => fair.publicSeeds(req.user.id)));
-app.post('/api/fair/rotate', auth.requireUser, wrap((req) => {
+app.post('/api/fair/rotate', auth.requireUser, limit('rotate', 10, 60e3), wrap((req) => {
   // Revealing the server seed while a round is open would reveal that round's outcome (mines, cards).
   if (games.hasAnyLive(req.user.id)) throw Object.assign(new Error('Finish your open round (Mines, Hi-Lo, Blackjack, Tower, Poker…) before changing seeds'), { status: 400 });
   return fair.rotate(req.user.id, req.body.clientSeed);
@@ -586,7 +637,7 @@ app.post('/api/crash/cashout', auth.requireUser, wrap((req) => crash.cashout(req
 app.get('/api/tournaments', auth.requireUser, wrap((req) => ({ list: tourn.list(req.user.id), games: tourn.GAMES, price: price.get(),
   freeroll: { prize: config.freeroll.prize, minAccountAgeH: config.freeroll.minAccountAgeH, payoutsLive: payouts.enabled(), eligible: tourn.eligibleForToken(req.user.id) } })));
 app.get('/api/tournaments/:id', auth.requireUser, wrap((req) => tourn.get(Number(req.params.id), req.user.id)));
-app.post('/api/tournaments/:id/join', auth.requireUser, wrap((req) => { const r = tourn.join(req.user, Number(req.params.id), { country: countryOf(req), ip: clientIp(req), code: req.body?.code }); io.emit('tournaments:update'); return r; }));
+app.post('/api/tournaments/:id/join', auth.requireUser, limit('tjoin', 20, 60e3), wrap((req) => { const r = tourn.join(req.user, Number(req.params.id), { country: countryOf(req), ip: clientIp(req), code: req.body?.code }); io.emit('tournaments:update'); return r; }));
 // Cups that players host (free to enter, prize paid by the host in the token).
 app.get('/api/cups/options', auth.requireUser, wrap(() => hosted.options()));
 app.get('/api/cups/quote', auth.requireUser, wrap((req) => hosted.quote(req.query.prize)));
@@ -604,7 +655,7 @@ app.post('/api/my-tournaments', auth.requireUser, wrap((req) => { const r = tour
 app.post('/api/my-tournaments/:id/begin', auth.requireUser, wrap((req) => { const r = tourn.beginMine(req.user, Number(req.params.id)); io.emit('tournaments:update'); return r; }));
 app.post('/api/my-tournaments/:id/cancel', auth.requireUser, wrap((req) => { const r = tourn.cancelMine(req.user, Number(req.params.id)); io.emit('tournaments:update'); return r; }));
 app.get('/api/my-tournaments/:id/invite/:code', auth.requireUser, wrap((req) => tourn.byInviteMine(Number(req.params.id), req.params.code, req.user.id)));
-app.post('/api/tournaments/:id/leave', auth.requireUser, wrap((req) => { const r = tourn.leave(req.user, Number(req.params.id)); io.emit('tournaments:update'); return r; }));
+app.post('/api/tournaments/:id/leave', auth.requireUser, limit('tjoin', 20, 60e3), wrap((req) => { const r = tourn.leave(req.user, Number(req.params.id)); io.emit('tournaments:update'); return r; }));
 app.post('/api/tournaments/:id/start', auth.requireUser, wrap((req) => tourn.start(req.user, Number(req.params.id))));
 app.post('/api/tournaments/:id/submit', auth.requireUser, wrap((req) => { const r = tourn.submit(req.user, Number(req.params.id), req.body); io.emit('tournaments:update'); return r; }));
 
@@ -619,7 +670,7 @@ app.post('/api/admin/ban', auth.requireUser, requireAdmin, wrap((req) => {
 }));
 // ---------- gifts between players (tokens, 5% fee) ----------
 app.get('/api/gifts', auth.requireUser, wrap((req) => gifts.options(req.user)));
-app.post('/api/gifts', auth.requireUser, wrap((req) => {
+app.post('/api/gifts', auth.requireUser, limit('gift', 20, 60e3), wrap((req) => {
   const r = gifts.send(req.user, req.body, { blocked: (a, b) => !!db.prepare('SELECT 1 FROM blocks WHERE (user_id=? AND target_id=?) OR (user_id=? AND target_id=?)').get(a, b, b, a) });
   io.to('user:' + r.to).emit('gift:received', { from: displayName(req.user), fromId: req.user.id, item: r.item, amount: r.receives, note: r.note });
   io.to('user:' + r.to).emit('balance:update');
@@ -673,17 +724,29 @@ function openRooms(me) {
   const out = [];
   for (const code of openParties) {
     const p = parties.get(code);
-    if (!p || p.size >= 6) continue;
+    if (!p || p.size >= config.partyMax) continue;
     const members = [...p.values()];
     if (members.some((m) => m.userId === me)) continue;
     if (members.some((m) => dating.isBlocked(me, m.userId))) continue;
     const friend = members.find((m) => db.prepare('SELECT 1 FROM follows a JOIN follows b ON b.follower=a.followee AND b.followee=a.follower WHERE a.follower=? AND a.followee=?').get(me, m.userId));
     if (!friend) continue;
-    out.push({ code, friend: { id: friend.userId, username: friend.username, avatar: friend.avatar }, playing: friend.playing || members.map((m) => m.playing).find(Boolean) || null, people: p.size, spots: 6 - p.size });
+    out.push({ code, friend: { id: friend.userId, username: friend.username, avatar: friend.avatar }, playing: friend.playing || members.map((m) => m.playing).find(Boolean) || null, people: p.size, spots: config.partyMax - p.size });
   }
   return out.slice(0, 3);
 }
 const lastMsg = new Map();
+// The "N online" count goes to everyone at most every 2 seconds, so many people joining at once isn't N×N messages.
+let presenceTimer = null;
+const sendPresence = () => { presenceTimer ??= setTimeout(() => { presenceTimer = null; io.emit('presence', { online: online.size }); }, 2000); };
+const partyJoinTries = new Map(); // userId -> recent room-join attempts
+// Small per-user memory (rate-limit timestamps) is cleared out regularly so it can't grow forever.
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, t] of lastMsg) if (now - t > 60000) lastMsg.delete(k);
+  for (const [k, a] of partyJoinTries) if (!a.some((t) => now - t < 60000)) partyJoinTries.delete(k);
+  for (const [k, t] of storyPosts) if (now - t > 60000) storyPosts.delete(k);
+  for (const [k, t] of lastComment) if (now - t > 60000) lastComment.delete(k);
+}, 5 * 60000).unref();
 
 function bigWin(user, gameName, payout, mult) {
   const text = `🔥 ${displayName(user)} just won ${payout.toLocaleString('en-US')} chips on ${gameName} (${Number(mult).toFixed(2)}x)!`;
@@ -727,6 +790,23 @@ function postMessage(u, room, text) {
   return msg;
 }
 // Direct messages: delivered live, notify the other person, and keep the 🔥 streak going.
+// Each person's DM conversations with the latest message id, so the chats list is one indexed lookup
+// instead of scanning every message ever sent. Filled from old messages once, then kept up to date.
+db.exec('CREATE TABLE IF NOT EXISTS dm_rooms (user_id INTEGER NOT NULL, room TEXT NOT NULL, last_id INTEGER NOT NULL, PRIMARY KEY (user_id, room))');
+db.exec('CREATE INDEX IF NOT EXISTS idx_dm_rooms_last ON dm_rooms(user_id, last_id DESC)');
+if (!db.prepare('SELECT 1 FROM dm_rooms LIMIT 1').get()) {
+  for (const r of db.prepare("SELECT room, MAX(id) AS id FROM messages WHERE room LIKE 'dm:%' GROUP BY room").all()) {
+    const m = /^dm:(\d+)-(\d+)$/.exec(r.room); if (!m) continue;
+    for (const uid of [Number(m[1]), Number(m[2])]) db.prepare('INSERT OR REPLACE INTO dm_rooms (user_id, room, last_id) VALUES (?,?,?)').run(uid, r.room, r.id);
+  }
+}
+// A trigger keeps it current for every saved DM, whatever code path saved it.
+db.exec(`CREATE TRIGGER IF NOT EXISTS trg_dm_rooms AFTER INSERT ON messages WHEN NEW.room LIKE 'dm:%-%' BEGIN
+  INSERT INTO dm_rooms (user_id, room, last_id) VALUES (CAST(substr(NEW.room, 4, instr(NEW.room, '-') - 4) AS INTEGER), NEW.room, NEW.id)
+    ON CONFLICT(user_id, room) DO UPDATE SET last_id = excluded.last_id;
+  INSERT INTO dm_rooms (user_id, room, last_id) VALUES (CAST(substr(NEW.room, instr(NEW.room, '-') + 1) AS INTEGER), NEW.room, NEW.id)
+    ON CONFLICT(user_id, room) DO UPDATE SET last_id = excluded.last_id;
+END`);
 function sendDM(u, otherId, text) {
   const other = db.prepare('SELECT id FROM users WHERE id=? AND banned=0').get(otherId);
   if (!other || otherId === u.id) throw Object.assign(new Error('User not found'), { status: 404 });
@@ -760,17 +840,33 @@ function leaveParty(socket) {
 io.use((socket, next) => {
   const u = auth.userFromToken(socket.handshake.auth?.token);
   if (!u) return next(new Error('unauthorized'));
+  if ((online.get(u.id) || 0) >= 12) return next(new Error('Too many open tabs')); // each tab is one connection
   socket.data.userId = u.id;
   socket.data.session = auth.tokenHash(socket.handshake.auth.token);
   next();
 });
 io.on('connection', (socket) => {
   const userId = socket.data.userId;
+  // Every event handler is guarded: a bad payload or a bug logs an error instead of stopping the server,
+  // and each connection gets an event budget so one client can't flood the server or a room.
+  const on = socket.on.bind(socket);
+  const budget = { t: Date.now(), n: 0, sig: 0 };
+  socket.on = (ev, fn) => on(ev, (...args) => {
+    const cb = typeof args[args.length - 1] === 'function' ? args[args.length - 1] : null;
+    if (ev !== 'disconnect') {
+      const now = Date.now();
+      if (now - budget.t > 10000) { budget.t = now; budget.n = 0; budget.sig = 0; }
+      // Video signalling is chatty (one message per network route per person), so it has its own, larger budget.
+      if (ev === 'rtc:signal' ? ++budget.sig > 1500 : ++budget.n > 80) return cb && cb({ error: 'Slow down a little' });
+    }
+    const fail = (e) => { console.error('socket', ev, e); if (cb) try { cb({ error: 'Something went wrong' }); } catch {} };
+    try { const r = fn(...args); if (r && typeof r.catch === 'function') r.catch(fail); } catch (e) { fail(e); }
+  });
   const getUser = () => db.prepare('SELECT * FROM users WHERE id=?').get(userId);
   socket.join('user:' + userId);
   socket.join('chat:lobby');
   online.set(userId, (online.get(userId) || 0) + 1);
-  io.emit('presence', { online: online.size });
+  sendPresence();
   const ack = (cb, v) => typeof cb === 'function' && cb(v);
 
   socket.on('chat:join', (room, cb) => {
@@ -783,7 +879,8 @@ io.on('connection', (socket) => {
     ack(cb, { room, messages: history(room) });
   });
   socket.on('chat:leave', (room) => { socket.leave('chat:' + room); if (room === 'game:crash' || room === 'game:colors') socket.leave(room); });
-  socket.on('chat:send', ({ room, text } = {}, cb) => {
+  socket.on('chat:send', (msg, cb) => {
+    let { room, text } = msg || {};
     const u = getUser();
     room = String(room || '');
     if (!u || u.banned || !socket.rooms.has('chat:' + room)) return ack(cb, { error: 'Join the room first' });
@@ -811,13 +908,12 @@ io.on('connection', (socket) => {
     parties.set(code, new Map());
     joinParty(code, cb);
   });
-  const joinTries = [];
   socket.on('party:join', (code, cb) => {
-    // A room code is the invite: rate-limit guesses so codes can't be brute-forced.
+    // A room code is the invite: rate-limit guesses per person (not per tab) so codes can't be brute-forced.
     const now = Date.now();
-    while (joinTries.length && now - joinTries[0] > 60000) joinTries.shift();
+    const joinTries = (partyJoinTries.get(userId) || []).filter((t) => now - t < 60000);
     if (joinTries.length >= 12) return ack(cb, { error: 'Too many tries. Wait a minute.' });
-    joinTries.push(now);
+    joinTries.push(now); partyJoinTries.set(userId, joinTries);
     const u = getUser();
     if (!u || u.banned) return ack(cb, { error: 'Not allowed' });
     joinParty(String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12), cb);
@@ -826,7 +922,7 @@ io.on('connection', (socket) => {
   function joinParty(code, cb) {
     const p = parties.get(code);
     if (!p) return ack(cb, { error: 'Room not found' });
-    if (p.size >= 6 && !p.has(socket.id)) return ack(cb, { error: 'Room is full (6 max)' });
+    if (p.size >= config.partyMax && !p.has(socket.id)) return ack(cb, { error: `Room is full (${config.partyMax} max)` });
     if (socket.data.party && socket.data.party !== code) leaveParty(socket);
     const u = getUser();
     const peers = partyMembers(code).filter((m) => m.socketId !== socket.id);
@@ -851,7 +947,9 @@ io.on('connection', (socket) => {
     io.to('party:' + socket.data.party).emit('party:members', { code: socket.data.party, members: partyMembers(socket.data.party) });
   });
   // WebRTC signalling, only between members of the same party room.
-  socket.on('rtc:signal', ({ to, data } = {}) => {
+  socket.on('rtc:signal', (msg) => {
+    const { to, data } = msg || {};
+    if (typeof to !== 'string' || !data || typeof data !== 'object' || JSON.stringify(data).length > 20000) return;
     const p = parties.get(socket.data.party);
     if (!p || !p.has(socket.id) || !p.has(to)) return;
     io.to(to).emit('rtc:signal', { from: socket.id, data });
@@ -860,9 +958,27 @@ io.on('connection', (socket) => {
     leaveParty(socket);
     const n = (online.get(userId) || 1) - 1;
     if (n <= 0) online.delete(userId); else online.set(userId, n);
-    io.emit('presence', { online: online.size });
+    sendPresence();
   });
 });
+
+// Indexes for lookups that run on every feed, profile and tournament check (each skipped if its table isn't there).
+for (const sql of [
+  'CREATE INDEX IF NOT EXISTS idx_comments_post ON comments(post_id)',
+  'CREATE INDEX IF NOT EXISTS idx_posts_user ON posts(user_id, id)',
+  'CREATE INDEX IF NOT EXISTS idx_entries_user ON entries(user_id)',
+  'CREATE INDEX IF NOT EXISTS idx_follows_followee ON follows(followee)',
+  'CREATE INDEX IF NOT EXISTS idx_tournaments_status ON tournaments(status)',
+  'CREATE INDEX IF NOT EXISTS idx_payouts_status ON payouts(status)',
+  'CREATE INDEX IF NOT EXISTS idx_payouts_user ON payouts(user_id)',
+  'CREATE INDEX IF NOT EXISTS idx_post_images_user ON post_images(user_id, created_at)',
+  'CREATE INDEX IF NOT EXISTS idx_post_videos_user ON post_videos(user_id, created_at)',
+  'CREATE INDEX IF NOT EXISTS idx_matches_a ON matches(a)',
+  'CREATE INDEX IF NOT EXISTS idx_matches_b ON matches(b)',
+  'CREATE INDEX IF NOT EXISTS idx_sessions_created ON sessions(created_at)',
+  'CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)',
+  'CREATE INDEX IF NOT EXISTS idx_deposits_status ON deposits(status, created_at)',
+]) { try { db.exec(sql); } catch (e) { console.warn('index skipped:', e.message); } }
 
 if (require.main === module) {
   server.listen(config.port, () => {

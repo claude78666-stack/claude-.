@@ -12,7 +12,8 @@ async function refresh() {
   if (fixed > 0 || !config.tokenMint) return;
   try {
     const r = await fetch('https://api.dexscreener.com/latest/dex/tokens/' + encodeURIComponent(config.tokenMint), { signal: AbortSignal.timeout(8000) });
-    const pairs = ((await r.json()).pairs || []).filter((p) => Number(p.priceUsd) > 0);
+    // Only pools where our token is the one being priced (priceUsd is always the base token's price).
+    const pairs = ((await r.json()).pairs || []).filter((p) => p.chainId === 'solana' && p.baseToken?.address === config.tokenMint && Number(p.priceUsd) > 0);
     pairs.sort((a, b) => (b.liquidity?.usd || 0) - (a.liquidity?.usd || 0));
     if (pairs[0]) live = { usd: Number(pairs[0].priceUsd), at: Date.now() };
   } catch { /* keep the last price; it goes stale after STALE_MS */ }

@@ -15,7 +15,7 @@ async function preflight() {
     if (valid && !config.tokenMint.endsWith('pump')) warn.push('TOKEN_MINT does not end in "pump". pump.fun CAs normally do: double-check you copied the right address.');
     if (valid && config.solanaRpc) {
       try {
-        const m = await payouts.getMintInfo(new Connection(config.solanaRpc, 'confirmed'));
+        const m = await payouts.getMintInfo(payouts.connection());
         ok.push(`Token ${config.tokenSymbol}: ${config.tokenMint} (${m.programId.toBase58().startsWith('TokenzQd') ? 'Token-2022' : 'SPL Token'}, ${m.decimals} decimals) found on chain.`);
       } catch (e) { warn.push(`Could not read TOKEN_MINT on chain: ${e.message}. Is SOLANA_RPC_URL mainnet?`); }
     } else if (valid) ok.push(`Token ${config.tokenSymbol}: ${config.tokenMint}`);

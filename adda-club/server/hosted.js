@@ -113,6 +113,8 @@ function markFunded(t, sig) {
     const cur = db.prepare('SELECT * FROM tournaments WHERE id=?').get(t.id);
     if (cur.funded_sig) return cur;
     if (db.prepare('SELECT 1 FROM tournaments WHERE funded_sig=?').get(sig)) throw err('That payment already paid for another cup');
+    // A payment already credited as a wallet deposit can't also pay for (or be refunded from) a cup.
+    if (db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='deposits'").get() && db.prepare('SELECT 1 FROM deposits WHERE tx_sig=?').get(sig)) throw err('That payment has already been used');
     const now = Date.now();
     if (cur.status === 'funding') {
       db.prepare("UPDATE tournaments SET status='live', funded_sig=?, starts_at=?, ends_at=? WHERE id=?").run(sig, now, now + cur.play_window_ms, t.id);
@@ -144,6 +146,7 @@ async function checkPayment(conn, sig, t, hostWallet) {
 }
 
 const lastCheck = new Map();
+setInterval(() => { const now = Date.now(); for (const [k, t] of lastCheck) if (now - t > 60e3) lastCheck.delete(k); }, 600e3).unref(); // forget old entries
 async function verify(user, id, { signature } = {}) {
   const t = own(user, id);
   if (t.funded_sig) return payInfo(t);

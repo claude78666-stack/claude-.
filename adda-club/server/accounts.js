@@ -21,17 +21,20 @@ const RESERVED_NAMES = /^(admin|administrator|mod|moderator|support|help|officia
 // A real Solana wallet, as opposed to a demo or email-account placeholder.
 const hasWallet = (u) => !!u && !/^(DEMO|MAIL)/.test(String(u.wallet || ''));
 
-function hashPassword(pw) {
+// Hashing runs off the main thread (async scrypt), so logins don't pause the server for everyone else.
+const scrypt = (pw, salt) => new Promise((res, rej) => crypto.scrypt(String(pw), salt, 64, (e, k) => (e ? rej(e) : res(k))));
+async function hashPassword(pw) {
   const salt = crypto.randomBytes(16);
-  return `scrypt$${salt.toString('hex')}$${crypto.scryptSync(String(pw), salt, 64).toString('hex')}`;
+  return `scrypt$${salt.toString('hex')}$${(await scrypt(pw, salt)).toString('hex')}`;
 }
-function checkPassword(pw, stored) {
+async function checkPassword(pw, stored) {
   const [kind, salt, hash] = String(stored || '').split('$');
   if (kind !== 'scrypt' || !salt || !hash) return false;
-  const a = crypto.scryptSync(String(pw), Buffer.from(salt, 'hex'), 64), b = Buffer.from(hash, 'hex');
+  const a = await scrypt(pw, Buffer.from(salt, 'hex')), b = Buffer.from(hash, 'hex');
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
-const DUMMY = hashPassword(crypto.randomBytes(8).toString('hex')); // so an unknown email takes as long to check as a known one
+// So an unknown email takes as long to check as a known one.
+const DUMMY = (() => { const salt = crypto.randomBytes(16); return `scrypt$${salt.toString('hex')}$${crypto.scryptSync('x', salt, 64).toString('hex')}`; })();
 
 const cleanEmail = (e) => String(e || '').trim().toLowerCase();
 function cleanPhone(p) {
@@ -49,7 +52,7 @@ function limited(key, max, windowMs) {
 const note = (key) => tries.set(key, [...(tries.get(key) || []), Date.now()]);
 setInterval(() => { const now = Date.now(); for (const [k, t] of tries) if (!t.some((x) => now - x < 3600e3)) tries.delete(k); }, 600e3).unref();
 
-function signup(body = {}, { ip } = {}) {
+async function signup(body = {}, { ip } = {}) {
   const email = cleanEmail(body.email), phone = cleanPhone(body.phone), username = String(body.username || '').trim(), password = String(body.password || '');
   if (!/^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 120) throw bad('Enter a valid email address');
   if (password.length < 8 || password.length > 200) throw bad('Password: at least 8 characters');
@@ -58,7 +61,7 @@ function signup(body = {}, { ip } = {}) {
   if (RESERVED_NAMES.test(username)) throw bad('That username is reserved');
   if (body.adult !== true) throw bad('You must be 18 or older to join');
   if (ip && limited('signup:' + ip, 5, 3600e3)) throw bad('Too many new accounts from your network. Try again later', 429);
-  const pass = hashPassword(password);
+  const pass = await hashPassword(password);
   const id = tx(() => {
     if (db.prepare('SELECT 1 FROM users WHERE email=?').get(email)) throw bad('That email already has an account. Log in instead');
     if (db.prepare('SELECT 1 FROM users WHERE phone=?').get(phone)) throw bad('That phone number already has an account');
@@ -74,12 +77,14 @@ function signup(body = {}, { ip } = {}) {
   return db.prepare('SELECT * FROM users WHERE id=?').get(id);
 }
 
-function login(body = {}, { ip } = {}) {
-  const email = cleanEmail(body.email);
-  if (limited('login:' + email, 8, 15 * 60e3) || (ip && limited('loginip:' + ip, 40, 15 * 60e3))) throw bad('Too many tries. Wait 15 minutes and try again', 429);
+// Wrong guesses are counted per email *from your network*, so a stranger can't lock someone else out
+// by typing wrong passwords for their email. A much higher per-email cap still stops spread-out guessing.
+async function login(body = {}, { ip } = {}) {
+  const email = cleanEmail(body.email).slice(0, 200);
+  if (limited(`login:${email}:${ip}`, 8, 15 * 60e3) || limited('loginall:' + email, 50, 15 * 60e3) || (ip && limited('loginip:' + ip, 40, 15 * 60e3))) throw bad('Too many tries. Wait 15 minutes and try again', 429);
   const u = email ? db.prepare('SELECT * FROM users WHERE email=?').get(email) : null;
-  const ok = checkPassword(body.password, u ? u.pass_hash : DUMMY) && !!u;
-  if (!ok) { note('login:' + email); if (ip) note('loginip:' + ip); throw bad('Wrong email or password', 401); }
+  const ok = (await checkPassword(String(body.password || '').slice(0, 200), u ? u.pass_hash : DUMMY)) && !!u;
+  if (!ok) { note(`login:${email}:${ip}`); note('loginall:' + email); if (ip) note('loginip:' + ip); throw bad('Wrong email or password', 401); }
   if (u.banned) throw bad('This account is banned', 403);
   return u;
 }
@@ -96,14 +101,16 @@ function linkWallet(user, wallet) {
   });
 }
 
-function changePassword(user, body = {}) {
+// Changing the password logs out every other device (keepSession is the hash of this device's session).
+async function changePassword(user, body = {}, keepSession) {
   const u = db.prepare('SELECT * FROM users WHERE id=?').get(user.id);
   if (!u.pass_hash) throw bad('This account logs in with a wallet');
   if (limited('pw:' + u.id, 8, 15 * 60e3)) throw bad('Too many tries. Wait 15 minutes and try again', 429);
-  if (!checkPassword(body.current, u.pass_hash)) { note('pw:' + u.id); throw bad('Your current password is wrong', 401); }
+  if (!(await checkPassword(String(body.current || '').slice(0, 200), u.pass_hash))) { note('pw:' + u.id); throw bad('Your current password is wrong', 401); }
   const next = String(body.next || '');
   if (next.length < 8 || next.length > 200) throw bad('Password: at least 8 characters');
-  db.prepare('UPDATE users SET pass_hash=? WHERE id=?').run(hashPassword(next), u.id);
+  db.prepare('UPDATE users SET pass_hash=? WHERE id=?').run(await hashPassword(next), u.id);
+  db.prepare('DELETE FROM sessions WHERE user_id=? AND token<>?').run(u.id, String(keepSession || ''));
   return { ok: true };
 }
 

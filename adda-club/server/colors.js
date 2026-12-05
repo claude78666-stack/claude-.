@@ -41,6 +41,10 @@ function createColors(io, { onBigWin } = {}) {
     setTimeout(reveal, BET_MS);
   }
   function reveal() {
+    // Whatever happens while paying out, the next round is always scheduled.
+    try { revealRound(); } catch (e) { console.error('colors reveal', e); } finally { setTimeout(next, SHOW_MS); }
+  }
+  function revealRound() {
     round.phase = 'result';
     const n = round.result;
     tx(() => {
@@ -58,7 +62,6 @@ function createColors(io, { onBigWin } = {}) {
     }
     history = [{ id: round.id, n, colors: colorsOf(n), seed: round.seed, hash: round.hash }, ...history].slice(0, 30);
     broadcast();
-    setTimeout(next, SHOW_MS);
   }
 
   function bet(user, { pick, amount, tournamentId }) {

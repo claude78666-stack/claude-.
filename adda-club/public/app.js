@@ -21,11 +21,18 @@ const App = {
   cleanup: null,
 };
 
-async function api(path, { method = 'GET', body } = {}) {
-  const res = await fetch('/api' + path, {
-    method, headers: { 'content-type': 'application/json', ...(App.token ? { authorization: 'Bearer ' + App.token } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+// Every request gives up after 20 seconds (90 for uploads) with a clear message, so no screen waits forever.
+async function api(path, { method = 'GET', body, timeout } = {}) {
+  const json = body ? JSON.stringify(body) : undefined;
+  let res;
+  try {
+    res = await fetch('/api' + path, {
+      method, headers: { 'content-type': 'application/json', ...(App.token ? { authorization: 'Bearer ' + App.token } : {}) },
+      body: json, signal: AbortSignal.timeout(timeout || (json && json.length > 200000 ? 90000 : 20000)),
+    });
+  } catch (e) {
+    throw new Error(e.name === 'TimeoutError' ? 'The server is taking too long. Check your connection and try again.' : "Can't reach the server. Check your connection and try again.");
+  }
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && App.token) { logout(true); }
   if (!res.ok) throw new Error(data.error || 'Request failed');
@@ -368,13 +375,15 @@ function reportModal(type, id) {
 
 // ---------- party rooms: video + chat that follow you between games ----------
 const Party = {
-  code: null, stream: null, peers: new Map(), members: [], pendingIce: new Map(),
+  code: null, stream: null, peers: new Map(), members: [], pendingIce: new Map(), retries: new Map(),
   bind(s) {
     s.on('party:members', ({ code, members }) => { if (code === this.code) { this.members = members; this.renderMembers(); } });
     s.on('rtc:left', ({ socketId }) => this.dropPeer(socketId));
     s.on('party:open', ({ code, open }) => { if (code === this.code) this.setOpen(open); });
     s.on('rtc:signal', async ({ from, data }) => {
       let pc = this.peers.get(from);
+      // A fresh offer replaces a link that already broke (the other side is reconnecting).
+      if (pc && data.sdp?.type === 'offer' && ['failed', 'closed'].includes(pc.connectionState)) { pc.close(); this.peers.delete(from); pc = null; }
       if (!pc) pc = this.makePeer(from, false);
       try {
         if (data.sdp) {
@@ -399,11 +408,14 @@ const Party = {
   async join(code) { this.emitJoin('party:join', code); },
   async emitJoin(ev, code, done) {
     if (!App.socket) return toast('Log in first', 'err');
+    if (!App.ice) App.ice = (await api('/ice').catch(() => null))?.iceServers || [{ urls: 'stun:stun.l.google.com:19302' }];
     if (!this.stream) {
       try { this.stream = await navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240, facingMode: 'user' }, audio: { echoCancellation: true, noiseSuppression: true } }); }
       catch { toast('Camera/mic not allowed: you can still chat and watch', ''); this.stream = null; }
     }
-    App.socket.emit(ev, code, (r) => {
+    // If the server doesn't answer within 10 seconds, give up with a message instead of waiting forever.
+    App.socket.timeout(10000).emit(ev, code, (timedOut, r) => {
+      if (timedOut) { this.stopStream(); return toast("Couldn't reach the call. Check your connection and try again.", 'err'); }
       if (r?.error) { this.stopStream(); return toast(r.error, 'err'); }
       for (const pc of this.peers.values()) pc.close();
       this.peers.clear();
@@ -424,18 +436,32 @@ const Party = {
     });
   },
   makePeer(id, initiator) {
-    const pc = new RTCPeerConnection({ iceServers: App.cfg.iceServers });
+    const pc = new RTCPeerConnection({ iceServers: App.ice });
     this.peers.set(id, pc);
     if (this.stream) this.stream.getTracks().forEach((t) => pc.addTrack(t, this.stream));
     else if (initiator) { pc.addTransceiver('audio', { direction: 'recvonly' }); pc.addTransceiver('video', { direction: 'recvonly' }); }
     pc.onicecandidate = (e) => e.candidate && App.socket.emit('rtc:signal', { to: id, data: { candidate: e.candidate } });
     pc.ontrack = (e) => this.tile(id, this.nameOf(id), e.streams[0] || new MediaStream([e.track]));
-    pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState)) this.dropPeer(id); };
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'connected') { this.retries.delete(id); this.quality(); }
+      if (pc.connectionState === 'failed') this.reconnect(id, pc);
+      if (pc.connectionState === 'closed' && this.peers.get(id) === pc) this.dropPeer(id);
+    };
     if (initiator) (async () => {
       await pc.setLocalDescription(await pc.createOffer());
       App.socket.emit('rtc:signal', { to: id, data: { sdp: pc.localDescription } });
     })().catch((e) => console.warn(e));
     return pc;
+  },
+  // A link that fails (bad network, busy phone) is rebuilt up to 3 times, then given up on.
+  // Only one side (the lower id) dials again so the two don't both make offers at once.
+  reconnect(id, pc) {
+    if (this.peers.get(id) !== pc) return;
+    const n = (this.retries.get(id) || 0) + 1;
+    pc.close(); this.peers.delete(id);
+    if (n > 3 || !this.code || !this.members.some((m) => m.socketId === id)) { this.retries.delete(id); return this.dropPeer(id); }
+    this.retries.set(id, n);
+    if (App.socket.id < id) setTimeout(() => { if (this.code && !this.peers.has(id) && this.members.some((m) => m.socketId === id)) this.makePeer(id, true); }, 1500 * n);
   },
   nameOf(id) { const m = this.members.find((x) => x.socketId === id); return m ? `${m.avatar} ${m.username}` : '…'; },
   tile(id, label, stream, muted) {
@@ -443,14 +469,29 @@ const Party = {
     if (!t) {
       t = document.createElement('div'); t.className = 'vtile'; t.id = 'vt-' + id;
       t.innerHTML = `<video autoplay playsinline ${muted ? 'muted' : ''}></video><div class="noface hidden">🙂</div><span class="label"></span>`;
-      $('#videos').appendChild(t);
+      $('#videos').appendChild(t); this.layout();
     }
     $('.label', t).textContent = label;
     const v = $('video', t);
     if (stream && v.srcObject !== stream) v.srcObject = stream;
     $('.noface', t).classList.toggle('hidden', !!(stream && stream.getVideoTracks().length));
   },
-  dropPeer(id) { this.peers.get(id)?.close(); this.peers.delete(id); $(`#vt-${CSS.escape(id)}`)?.remove(); },
+  dropPeer(id) { this.peers.get(id)?.close(); this.peers.delete(id); $(`#vt-${CSS.escape(id)}`)?.remove(); this.layout(); this.quality(); },
+  // Calls are peer-to-peer: everyone sends their video to everyone else. In a big room, send smaller,
+  // lighter video to each person so phones and home internet keep up (20 people = 19 uploads each).
+  quality() {
+    const n = this.peers.size;
+    const kbps = n <= 2 ? 400 : n <= 5 ? 250 : n <= 9 ? 150 : n <= 14 ? 100 : 70;
+    for (const pc of this.peers.values()) for (const s of pc.getSenders()) {
+      if (s.track?.kind !== 'video') continue;
+      const p = s.getParameters(); if (!p.encodings || !p.encodings.length) p.encodings = [{}];
+      p.encodings[0].maxBitrate = kbps * 1000;
+      p.encodings[0].maxFramerate = n > 9 ? 12 : n > 5 ? 18 : 24;
+      p.encodings[0].scaleResolutionDownBy = n > 9 ? 2 : 1;
+      s.setParameters(p).catch(() => {});
+    }
+  },
+  layout() { const n = $('#videos').children.length; $('#videos').dataset.size = n > 9 ? 'l' : n > 4 ? 'm' : 's'; },
   renderMembers() {
     $('#party-members').innerHTML = this.members.map((m) => `<span class="chip">${esc(m.avatar)} ${esc(m.username)}${m.playing ? ' · 🎮 ' + esc(m.playing) : ''}</span>`).join('');
     for (const m of this.members) { const t = $(`#vt-${CSS.escape(m.socketId)}`); if (t) $('.label', t).textContent = `${m.avatar} ${m.username}`; }
@@ -461,7 +502,7 @@ const Party = {
     if (!this.code) return;
     App.socket?.emit('party:leave');
     for (const pc of this.peers.values()) pc.close();
-    this.peers.clear(); this.stopStream();
+    this.peers.clear(); this.retries.clear(); this.stopStream(); this.layout();
     Chat.rooms.delete('party:' + this.code);
     if (Chat.active.startsWith('party:')) Chat.active = 'lobby';
     this.code = null; this.members = [];

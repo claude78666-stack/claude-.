@@ -196,12 +196,13 @@ function record(userId, game, bet, payout, detail, proof) {
 }
 
 function playInstant(user, game, params = {}) {
-  const fn = INSTANT[game];
+  const fn = Object.hasOwn(INSTANT, game) ? INSTANT[game] : null; // own keys only (not __proto__, constructor…)
   if (!fn) throw Object.assign(new Error('Unknown game'), { status: 404 });
   return tx(() => {
     let bet;
     if (game === 'roulette') {
-      bet = (Array.isArray(params.bets) ? params.bets : []).reduce((s, b) => s + Math.max(0, Math.floor(Number(b.amount) || 0)), 0);
+      params.bets = (Array.isArray(params.bets) ? params.bets : []).filter((b) => b && typeof b === 'object').slice(0, 60);
+      bet = params.bets.reduce((s, b) => s + Math.max(0, Math.floor(Number(b.amount) || 0)), 0);
       betAmount(user, bet);
     } else bet = betAmount(user, params.bet);
     const cur = params.tournamentId ? T().useRound(user, Number(params.tournamentId), game, bet) : 'chips';
@@ -248,7 +249,7 @@ function stepGame(user, game, action, params = {}) {
         st.currency = cur; st.tid = tid;
         const p = bjTotal(st.player).total, d = bjTotal(st.dealer).total;
         if (p === 21 || d === 21) return finish(user, key, st, p === 21 && d === 21 ? 1 : p === 21 ? 2.5 : 0);
-      } else if (G2.STEP[game]) {
+      } else if (Object.hasOwn(G2.STEP, game)) {
         st = { game, bet, proof, ...G2.STEP[game].start(rng, params) };
       } else throw Object.assign(new Error('Unknown game'), { status: 404 });
       st.currency = cur; st.tid = tid;
@@ -309,7 +310,7 @@ function stepGame(user, game, action, params = {}) {
         return finish(user, key, st, d > 21 || p > d ? 2 : p === d ? 1 : 0);
       }
     }
-    if (G2.STEP[game]) {
+    if (Object.hasOwn(G2.STEP, game)) {
       const r = G2.STEP[game].act(st, action, params);
       if (r.extraBet) { adjust(user.id, st.currency, -r.extraBet, 'bet:' + game + ':' + action); st.bet += r.extraBet; }
       if (r.ret != null) return finish(user, key, st, st.bet ? r.ret / st.bet : 0);

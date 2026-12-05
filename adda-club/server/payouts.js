@@ -29,7 +29,15 @@ function treasuryAddress() {
   try { return treasury()?.publicKey.toBase58() || null; } catch { return null; }
 }
 let conn;
-const connection = () => { const { web3 } = libs(); return (conn = conn || new web3.Connection(config.solanaRpc, 'confirmed')); };
+// One shared connection. Every RPC call gives up after 20 seconds, so a slow or down RPC provider can't
+// leave the deposit check, payout queue or admin page waiting for minutes.
+const connection = () => {
+  const { web3 } = libs();
+  return (conn = conn || new web3.Connection(config.solanaRpc, {
+    commitment: 'confirmed', disableRetryOnRateLimit: true,
+    fetch: (url, opts) => fetch(url, { ...opts, signal: AbortSignal.timeout(20000) }),
+  }));
+};
 const enabled = () => !!(config.payouts.enabled && config.tokenMint && config.solanaRpc && config.payouts.treasurySecret);
 
 // Called inside the tournament settlement transaction: plain inserts only.
@@ -84,7 +92,7 @@ function buildTransfer({ payer, mint, programId, decimals, toWallet, amount }) {
 
 async function sendToken(toWallet, amount, onSending) {
   const { web3 } = libs();
-  const conn = new web3.Connection(config.solanaRpc, 'confirmed');
+  const conn = connection();
   const payer = treasury();
   const { mint, programId, decimals } = await getMintInfo(conn);
   const txn = buildTransfer({ payer: payer.publicKey, mint, programId, decimals, toWallet, amount });
@@ -95,7 +103,7 @@ async function sendToken(toWallet, amount, onSending) {
 async function treasuryStatus() {
   if (!config.tokenMint || !config.solanaRpc || !config.payouts.treasurySecret) return { configured: false };
   const { web3, spl } = libs();
-  const conn = new web3.Connection(config.solanaRpc, 'confirmed');
+  const conn = connection();
   const payer = treasury();
   const { mint, programId, decimals } = await getMintInfo(conn);
   const ata = spl.getAssociatedTokenAddressSync(mint, payer.publicKey, false, programId);
@@ -116,7 +124,7 @@ async function processQueue({ onSent } = {}) {
     // Gas check: every payout costs the treasury ~0.000005 SOL, plus ~0.002 SOL the first time a winner
     // receives the token. If SOL runs low, wait (payouts stay 'approved') instead of failing them.
     const { web3 } = libs();
-    const lamports = await new web3.Connection(config.solanaRpc, 'confirmed').getBalance(treasury().publicKey);
+    const lamports = await connection().getBalance(treasury().publicKey);
     if (lamports < MIN_SOL * 1e9) {
       if (Date.now() - lowGasWarned > 3600e3) { lowGasWarned = Date.now(); console.warn(`payouts paused: treasury has ${lamports / 1e9} SOL, needs at least ${MIN_SOL} SOL for network fees`); }
       return;

@@ -279,7 +279,7 @@ function start(user, id) {
     if (!e.started_at) db.prepare('UPDATE entries SET started_at=? WHERE tournament_id=? AND user_id=?').run(now, id, user.id);
     const startedAt = e.started_at || now;
     const limitMs = SKILL_GAMES[t.game].limitMs;
-    const seed = t.game === 'math' ? `${t.seed}:${user.id}` : t.seed;
+    const seed = `${t.seed}:${user.id}`; // each player gets their own board, so a second account can't preview it
     const out = { game: t.game, startedAt, limitMs, now, deadline: Math.min(startedAt + limitMs, t.ends_at) };
     if (t.game === 'g2048') out.seed = seed;
     else out.questions = Skill.mathQuestions(seed).map((q) => q.q); // answers stay on the server
@@ -297,7 +297,7 @@ function submit(user, id, payload = {}) {
     const late = now > Math.min(e.started_at + SKILL_GAMES[t.game].limitMs, t.ends_at) + 5000;
     let score = 0;
     if (!late) {
-      const seed = t.game === 'math' ? `${t.seed}:${user.id}` : t.seed;
+      const seed = `${t.seed}:${user.id}`;
       score = t.game === 'g2048' ? Skill.g2048Replay(seed, String(payload.moves || '')).score : Skill.mathScore(seed, payload.answers);
     }
     db.prepare('UPDATE entries SET submitted_at=?, score=? WHERE tournament_id=? AND user_id=?').run(now, score, id, user.id);
@@ -445,7 +445,8 @@ function settleDue() {
     for (const t of db.prepare("SELECT * FROM tournaments WHERE status='live'").all()) {
       const left = db.prepare('SELECT COUNT(*) AS n FROM entries WHERE tournament_id=? AND submitted_at IS NULL').get(t.id).n;
       const allDone = !isCup(t) && left === 0;
-      if (allDone || now > t.ends_at + 6000) { const r = settle(t); onSettled(t, r); }
+      // One broken tournament must not stop the others (or crash the server): log it and move on.
+      if (allDone || now > t.ends_at + 6000) { try { const r = settle(t); onSettled(t, r); } catch (e) { console.error('settle tournament', t.id, e); } }
     }
     for (const t of db.prepare("SELECT * FROM tournaments WHERE status='open' AND created_at < ?").all(now - OPEN_TTL)) {
       tx(() => {
@@ -456,7 +457,7 @@ function settleDue() {
     // Hosted cups nobody paid for in time are dropped (a late payment is refunded in full, see hosted.js).
     db.prepare("UPDATE tournaments SET status='cancelled' WHERE kind='hosted' AND status='funding' AND created_at < ?").run(now - config.hosted.fundMinutes * 60000);
     ensureOpen();
-  } finally { settling = false; }
+  } catch (e) { console.error('settleDue', e); } finally { settling = false; }
 }
 
 // Free tournaments were retired: refund and close every lobby that hasn't started. Ones already
