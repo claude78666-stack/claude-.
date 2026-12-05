@@ -3,7 +3,7 @@
 Builds Milo and Buffer from the same measurements as src/phone/kit.tsx, then renders a character
 sheet and one key frame per shot, and saves the scene as a .blend file.
 
-Run:  pip install bpy   &&   python3 blender/build_previs.py <output-dir>
+Run:  pip install bpy   &&   python3 blender/build_previs.py flow/blender
 
 Coordinates below are written in the kit's convention (y up, characters face +x) and converted
 to Blender's (z up) by P().
@@ -271,8 +271,7 @@ def studio():
 
 # ---------------------------------------------------------------- character sheet
 def sheet():
-    reset('#c9ccd4', 1.0, 1920, 1080)
-    floor('#c9ccd4', size=400, rough=0.9)
+    reset('#c9ccd4', 1.0, 1920, 720)
     studio()
     # camera looks down -z (kit), so +x is screen right; rot_y turns Milo toward the camera
     for i, r in enumerate((-math.pi / 2, -math.pi / 4, 0, math.pi / 2)):
@@ -281,7 +280,7 @@ def sheet():
         milo((2.0 + i * 1.45, 0, 0), rot_y=-math.pi / 2 + 0.25, head_tilt=0.03, **kw)
     buffer((2.6, 2.95, 0), 0.9)
     buffer((5.6, 2.95, 0), 0.9, scared=1)
-    camera((1.0, 2.6, 30), (1.0, 1.75, 0), ortho=13.4)
+    camera((0.5, 1.75, 30), (0.5, 1.75, 0), ortho=14.6)
     render('character_sheet', blend=True)
 
 

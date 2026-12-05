@@ -56,3 +56,12 @@ Pick ONE and use it for all five shots:
 
 Save as `shot1.mp4` … `shot5.mp4` in `~/Desktop/work/channel/flow_ep01/`. Report for each: credits used,
 which reference mode worked, and anything off-model.
+
+## Blender preview (added)
+
+`flow/blender/` holds the same character and shots built in Blender (Cycles), made by `blender/build_previs.py`:
+
+- `character_sheet.jpg` + `character_sheet.blend` — Milo turnaround, four expressions, Buffer calm and scared. Use this sheet as the character reference image.
+- `shot1_bedroom.jpg`, `shot2_home.jpg`, `shot3_boss.jpg`, `shot4_dark.jpg`, `shot5_doors.jpg` — one key frame per shot. Use the matching one as the first frame / ingredient image for that shot.
+
+These have softer, more film-like lighting than the `previs/` frames, so they pull Flow toward the film-quality look. The `previs/` start and end frames still show the exact motion for each shot.
