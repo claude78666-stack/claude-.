@@ -46,14 +46,23 @@ export const G = {
   phone: rbox(0.3, 0.56, 0.04, 0.05, 0.012),
 };
 
+/** Characters and hero props wrap themselves in this to get a thin ink outline. */
+export const Ink = React.createContext(0);
+
 type MeshP = {geo: THREE.BufferGeometry; color: string; position?: V3; rotation?: V3; scale?: V3 | number};
 
 /** Soft-shaded solid that casts and receives shadows. */
-export const Solid: React.FC<MeshP & {rough?: number; metal?: number; thick?: number; noShadow?: boolean}> = ({geo, color, position, rotation, scale, rough = 0.62, metal = 0, noShadow}) => (
-  <mesh geometry={geo} position={position} rotation={rotation} scale={scale} castShadow={!noShadow} receiveShadow>
-    <meshStandardMaterial color={color} roughness={rough} metalness={metal} />
-  </mesh>
-);
+export const Solid: React.FC<MeshP & {rough?: number; metal?: number; thick?: number; noShadow?: boolean}> = ({geo, color, position, rotation, scale, rough = 0.62, metal = 0, noShadow}) => {
+  const ink = React.useContext(Ink);
+  return (
+    <group position={position} rotation={rotation} scale={scale}>
+      <mesh geometry={geo} castShadow={!noShadow} receiveShadow>
+        <meshStandardMaterial color={color} roughness={rough} metalness={metal} />
+      </mesh>
+      {ink > 0 && <mesh geometry={geo} scale={1 + ink}><meshBasicMaterial color={INK} side={THREE.BackSide} /></mesh>}
+    </group>
+  );
+};
 export const Outlined = Solid;
 
 /** Unlit colour (screens, eyes, decals). */
@@ -101,6 +110,7 @@ export const Guy: React.FC<GuyProps> = ({position = [0, 0, 0], rotY = 0, lean = 
   const open = (1 + fear * 0.45) * (1 - sleepy * 0.55) * (fear > 0.6 ? 1 : blink);
   const breathe = 1 + Math.sin(f * 0.11) * 0.015;
   return (
+    <Ink.Provider value={0.045}>
     <group position={position} rotation={[0, rotY, 0]} scale={scale}>
       <group rotation={[0, 0, lean]}>
         {/* hoodie */}
@@ -157,6 +167,7 @@ export const Guy: React.FC<GuyProps> = ({position = [0, 0, 0], rotY = 0, lean = 
         </group>
       </group>
     </group>
+    </Ink.Provider>
   );
 };
 
@@ -175,6 +186,7 @@ export const Buffer: React.FC<{position: V3; scale?: number; spin: number; talk?
         })}
       </group>
       <mesh geometry={G.sphere} scale={0.25} castShadow><meshStandardMaterial color="#f2fdff" roughness={0.3} emissive="#7fdcff" emissiveIntensity={0.35} /></mesh>
+      <mesh geometry={G.sphere} scale={0.268}><meshBasicMaterial color={INK} side={THREE.BackSide} /></mesh>
       {[-1, 1].map((s) => (
         <group key={s}>
           <mesh geometry={G.ball} position={[s * 0.09, 0.04, 0.22]} scale={[0.42, (0.3 + scared * 0.45) * (scared > 0.5 ? 1 : blink), 0.2]}><meshBasicMaterial color={INK} /></mesh>

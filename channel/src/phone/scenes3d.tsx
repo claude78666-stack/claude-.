@@ -1,7 +1,7 @@
 import React from 'react';
 import * as THREE from 'three';
 import {random} from 'remotion';
-import {Buffer, Cam, Flat, G, Glow, Guy, INK, Rig, Solid, V3, clamp01, rbox, smooth} from './kit';
+import {Buffer, Cam, Flat, G, Glow, Guy, INK, Ink, Rig, Solid, V3, clamp01, rbox, smooth} from './kit';
 
 export type SceneProps = {t: number; dur: number; f: number; milo: number; buf: number; since: (key: string) => number};
 
@@ -170,6 +170,7 @@ const Glyph: React.FC<{i: number}> = ({i}) => {
   );
 };
 const Icon3: React.FC<{i: number; badge?: boolean}> = ({i, badge}) => (
+  <Ink.Provider value={0.03}>
   <group>
     <Solid geo={g.icon} color={APP[i % APP.length]} rough={0.35} />
     <mesh geometry={G.sphere} position={[-0.25, 0.42, 0.3]} scale={[0.5, 0.22, 0.02]}><meshBasicMaterial color="#ffffff" transparent opacity={0.22} depthWrite={false} /></mesh>
@@ -181,6 +182,7 @@ const Icon3: React.FC<{i: number; badge?: boolean}> = ({i, badge}) => (
       </group>
     )}
   </group>
+  </Ink.Provider>
 );
 
 export const Home: React.FC<SceneProps> = ({t, f, milo, buf, since}) => {
@@ -241,6 +243,7 @@ export const Home: React.FC<SceneProps> = ({t, f, milo, buf, since}) => {
 /* ---------- 4. Boss fight: Storage Full ---------- */
 export const EXPLODE = 1.75; // seconds after the "win" line starts
 const Boss: React.FC<{t: number; hurt: number; lunge: number}> = ({t, hurt, lunge}) => (
+  <Ink.Provider value={0.03}>
   <group>
     <Solid geo={g.panel} color={hurt > 0 ? '#ffd9de' : '#f6f2ff'} rough={0.4} />
     <Solid geo={g.bar} color="#ff3b4f" position={[0, 0.67, 0]} rough={0.4} />
@@ -266,6 +269,7 @@ const Boss: React.FC<{t: number; hurt: number; lunge: number}> = ({t, hurt, lung
       </group>
     ))}
   </group>
+  </Ink.Provider>
 );
 
 export const Fight: React.FC<SceneProps> = ({t, f, milo, buf, since}) => {

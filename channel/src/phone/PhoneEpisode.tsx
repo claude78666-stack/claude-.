@@ -1,7 +1,7 @@
 import React from 'react';
 import {ThreeCanvas} from '@remotion/three';
 import {AbsoluteFill, Audio, Sequence, interpolate, random, spring, staticFile, useCurrentFrame} from 'remotion';
-import {BODY, DISPLAY} from '../fonts';
+import {BLOCK, BODY, DISPLAY} from '../fonts';
 import {FPS, Timeline} from '../timeline';
 import {INK, clamp01} from './kit';
 import {DOOR_COLORS, EXPLODE, SCENES3D} from './scenes3d';
@@ -29,6 +29,10 @@ const chunk = (text: string): string[] => {
   return out;
 };
 
+const HOT = ['#ffd600', '#aeea00', '#ff5252', '#40c4ff'];
+const extrude = (d: number) => Array.from({length: d}).map((_, i) => `${i + 1}px ${i + 1}px 0 ${INK}`).join(', ');
+
+/** Block captions: each word pops in on its own, the last word of every group is highlighted. */
 const Captions: React.FC<{frame: number; line: Timeline['lines'][number] | null; y: number}> = ({frame, line, y}) => {
   if (!line) return null;
   const chunks = chunk(line.text);
@@ -45,14 +49,37 @@ const Captions: React.FC<{frame: number; line: Timeline['lines'][number] | null;
     acc += weights[i];
     startP = acc;
   }
+  const span = (weights[idx] / total) * (line.end - line.start);
   const chunkStart = line.start + (startP / total) * (line.end - line.start);
-  const s = spring({frame: frame - chunkStart, fps: FPS, config: {damping: 12, stiffness: 260, mass: 0.5}});
+  const words = chunks[idx].split(' ');
+  const hot = line.speaker === 'narrator' ? HOT[(line.index + idx) % HOT.length] : COLOR[line.speaker];
   return (
-    <div style={{position: 'absolute', top: y, left: 40, right: 40, textAlign: 'center'}}>
-      <span style={{display: 'inline-block', fontFamily: DISPLAY, fontSize: 112, lineHeight: 1.05, letterSpacing: 2, textTransform: 'uppercase', color: COLOR[line.speaker] ?? '#fff', WebkitTextStroke: `16px ${INK}`, paintOrder: 'stroke fill', textShadow: `0 10px 0 ${INK}`, transform: `scale(${0.7 + 0.3 * s}) rotate(${idx % 2 ? 1.5 : -1.5}deg)`}}>
-        {chunks[idx]}
-      </span>
+    <div style={{position: 'absolute', top: y, left: 50, right: 50, display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '0 38px', transform: `rotate(${idx % 2 ? 2 : -2}deg)`}}>
+      {words.map((w, i) => {
+        const at = chunkStart + (i / words.length) * span * 0.7;
+        const s = spring({frame: frame - at, fps: FPS, config: {damping: 9, stiffness: 320, mass: 0.45}});
+        if (frame < at) return <span key={i} style={{fontFamily: BLOCK, fontSize: 118, opacity: 0}}>{w}</span>;
+        const last = i === words.length - 1;
+        return (
+          <span key={i} style={{display: 'inline-block', fontFamily: BLOCK, fontSize: 118, lineHeight: 1.12, letterSpacing: 1, textTransform: 'uppercase', color: last ? hot : '#fff8e1', WebkitTextStroke: `10px ${INK}`, paintOrder: 'stroke fill', textShadow: extrude(12), transform: `scale(${0.5 + 0.5 * s}) translateY(${(1 - s) * 30}px)`}}>
+            {w}
+          </span>
+        );
+      })}
     </div>
+  );
+};
+
+/** Quick digital glitch on every cut, like a screen changing channel. */
+const Glitch: React.FC<{local: number; seed: number}> = ({local, seed}) => {
+  if (local >= 5) return null;
+  return (
+    <AbsoluteFill>
+      {Array.from({length: 9}).map((_, i) => {
+        const top = random(`g${seed}-${local}-${i}`) * 1920;
+        return <div key={i} style={{position: 'absolute', left: 0, right: 0, top, height: 20 + random(`h${seed}-${local}-${i}`) * 110, background: ['#40c4ff', '#ff4081', '#ffffff'][i % 3], opacity: 0.55 * (1 - local / 5), mixBlendMode: 'screen', transform: `translateX(${(random(`x${seed}-${local}-${i}`) - 0.5) * 240}px)`}} />;
+      })}
+    </AbsoluteFill>
   );
 };
 
@@ -197,10 +224,12 @@ export const PhoneEpisode: React.FC<{ep: PhoneEp; tl: Timeline}> = ({ep, tl}) =>
           </div>
         )}
         {seg.scene === 'fight' && <FightHud frame={frame} start={seg.start} wt={wt} />}
+        {seg.scene !== 'bedroom' && seg.scene !== 'suck' && <AbsoluteFill style={{background: 'repeating-linear-gradient(0deg, rgba(0,0,0,0.07) 0 2px, transparent 2px 6px)'}} />}
+        {seg.start > 0 && <Glitch local={local} seed={seg.start} />}
         <AbsoluteFill style={{background: '#fff', opacity: Math.max(flashA, flashB)}} />
         {vote && frame >= vote.start && <Vote ep={ep} tl={tl} frame={frame} start={vote.start} end={vote.end} />}
         <Hud ep={ep} frame={frame} scene={seg.scene} battery={battery} />
-        <Captions frame={frame} line={line} y={vote && frame >= vote.start ? 1260 : 1390} />
+        <Captions frame={frame} line={line} y={vote && frame >= vote.start ? 1250 : 1370} />
       </AbsoluteFill>
 
       <Audio src={staticFile('sfx/music.wav')} loop volume={(f) => interpolate(f, [0, 10, tl.total - 30, tl.total], [0, 0.15, 0.15, 0], clamp)} />
