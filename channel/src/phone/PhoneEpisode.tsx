@@ -184,7 +184,7 @@ const Sfx: React.FC<{at: number; name: string; volume?: number}> = ({at, name, v
   </Sequence>
 );
 
-export const PhoneEpisode: React.FC<{ep: PhoneEp; tl: Timeline}> = ({ep, tl}) => {
+export const PhoneEpisode: React.FC<{ep: PhoneEp; tl: Timeline; clean?: boolean}> = ({ep, tl, clean}) => {
   const frame = useCurrentFrame();
   const line = tl.lines.find((l) => frame >= l.start && frame < l.end + 4) ?? null;
   const seg = tl.segments.find((s) => frame >= s.start && frame < s.end) ?? tl.segments[tl.segments.length - 1];
@@ -218,6 +218,7 @@ export const PhoneEpisode: React.FC<{ep: PhoneEp; tl: Timeline}> = ({ep, tl}) =>
           <AbsoluteFill style={{backdropFilter: 'blur(14px) brightness(1.25) saturate(1.3)', opacity: 0.18, mixBlendMode: 'screen'}} />
           <AbsoluteFill style={{background: 'radial-gradient(75% 60% at 50% 45%, rgba(0,0,0,0) 55%, rgba(10,6,30,0.5) 100%)'}} />
         </AbsoluteFill>
+        {!clean && <>
         {seg.scene === 'dark' && local >= 26 && local < 70 && (
           <div style={{position: 'absolute', top: 330, left: 0, right: 0, textAlign: 'center', transform: `scale(${pop(local, 26)})`}}>
             <span style={{...pill, display: 'inline-block', fontSize: 60, background: '#111', color: '#fff', padding: '16px 34px 10px'}}>DARK MODE: ON</span>
@@ -230,6 +231,7 @@ export const PhoneEpisode: React.FC<{ep: PhoneEp; tl: Timeline}> = ({ep, tl}) =>
         {vote && frame >= vote.start && <Vote ep={ep} tl={tl} frame={frame} start={vote.start} end={vote.end} />}
         <Hud ep={ep} frame={frame} scene={seg.scene} battery={battery} />
         <Captions frame={frame} line={line} y={vote && frame >= vote.start ? 1250 : 1370} />
+        </>}
       </AbsoluteFill>
 
       <Audio src={staticFile('sfx/music.wav')} loop volume={(f) => interpolate(f, [0, 10, tl.total - 30, tl.total], [0, 0.15, 0.15, 0], clamp)} />
