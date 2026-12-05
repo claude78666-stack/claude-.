@@ -54,11 +54,11 @@ const FX = {
     const done = () => { o.remove(); view && view.classList.remove('fx-frozen', 'fx-rewinding'); this._busy = false; };
     if (reduce) { o.classList.add('float'); setTimeout(done, 1800); return; }
 
-    // 1. Freeze: colour drains out, a scan line passes.
+    // 1. Freeze: color drains out, a scan line passes.
     view && view.classList.add('fx-frozen');
     // 2. Rewind: the screen jitters back for a moment.
     setTimeout(() => { o.classList.add('rewind'); view && view.classList.add('fx-rewinding'); }, 650);
-    // 3. Gravity off: colour comes back and the win floats up, weightless, with drifting chips.
+    // 3. Gravity off: color comes back and the win floats up, weightless, with drifting chips.
     setTimeout(() => {
       view && view.classList.remove('fx-frozen', 'fx-rewinding');
       o.classList.remove('rewind'); o.classList.add('float');

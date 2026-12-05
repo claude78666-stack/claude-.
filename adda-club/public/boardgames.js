@@ -1,7 +1,7 @@
-/* Ludo and Rummy against the computer. Free play: no chips, nothing on the server. */
+/* Ludo and Gin Rummy against the computer. Free play: no chips, nothing on the server. */
 const FunGames = {};
-Object.assign(GAME_COLORS, { ludo: ['#ef4444', '#3b82f6'], rummy: ['#9333ea', '#f43f5e'] });
-Object.assign(GAME_ICONS, { ludo: '🎲', rummy: '🃏' });
+Object.assign(GAME_COLORS, { ludo: ['#ef4444', '#3b82f6'], gin: ['#9333ea', '#f43f5e'] });
+Object.assign(GAME_ICONS, { ludo: '🎲', gin: '♥️' });
 const rnd = (n) => Math.floor(Math.random() * n);
 const shuffleArr = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
@@ -163,190 +163,209 @@ FunGames.ludo = (el) => {
   return () => { dead = true; };
 };
 
-// ======================= RUMMY (13 cards, 1 vs computer) =======================
-// Make at least 2 sequences, one of them pure (no joker). The rest can be sequences or sets.
-const R_SUITS = 'SHDC';
-const rPts = (c) => (c.pj ? 0 : c.r >= 10 ? 10 : c.r);
-function rummyDeck() {
-  const d = []; let id = 0;
-  for (let k = 0; k < 2; k++) for (const s of R_SUITS) for (let r = 2; r <= 14; r++) d.push({ id: id++, r, s });
-  d.push({ id: id++, pj: true }, { id: id++, pj: true });
+// ======================= GIN RUMMY (1 vs computer) =======================
+// 10 cards each. Draw from the stock or the discard pile, then discard. Melds: 3–4 of a kind, or runs of 3+
+// in one suit (Ace is low). Knock with 10 or less deadwood; gin is 0. Play to 100.
+Object.assign(GAME_COLORS, { gin: ['#9333ea', '#f43f5e'] });
+Object.assign(GAME_ICONS, { gin: '♥️' });
+const G_SUITS = 'SHDC';
+const gVal = (c) => Math.min(c.r, 10); // A = 1, faces = 10
+const gView = (c) => ({ r: c.r === 1 ? 14 : c.r, s: c.s }); // cardHtml shows 14 as A
+const gLabel = (c) => `${{ 1: 'A', 11: 'J', 12: 'Q', 13: 'K' }[c.r] || c.r}${{ S: '♠', H: '♥', D: '♦', C: '♣' }[c.s]}`;
+function ginDeck() {
+  const d = [];
+  for (const s of G_SUITS) for (let r = 1; r <= 13; r++) d.push({ id: s + r, r, s });
   return shuffleArr(d);
 }
-// every meld in `hand` as a bitmask: { mask, seq, pure }
-function allMelds(hand, wild) {
-  const isJ = (c) => c.pj || c.r === wild;
-  const jokers = hand.map((c, i) => (isJ(c) ? i : -1)).filter((i) => i >= 0);
-  const found = new Map();
-  const add = (idx, seq, pure) => { const mask = idx.reduce((m, i) => m | (1 << i), 0); const f = found.get(mask); if (f) { f.pure ||= pure; f.seq ||= seq; } else found.set(mask, { mask, seq, pure, idx }); };
-  const combos = (arr, k, from = 0, cur = [], out = []) => { if (cur.length === k) { out.push(cur.slice()); return out; } for (let i = from; i < arr.length; i++) { cur.push(arr[i]); combos(arr, k, i + 1, cur, out); cur.pop(); } return out; };
-  // sequences
-  for (const s of R_SUITS) {
-    const byRank = {}; hand.forEach((c, i) => { if (!c.pj && c.s === s) (byRank[c.r] ||= []).push(i); });
-    for (let start = 1; start <= 12; start++) {
-      for (let len = 3; start + len - 1 <= 14 && len <= 13; len++) {
-        const ranks = Array.from({ length: len }, (_, j) => (start + j === 1 ? 14 : start + j));
-        // choose for each rank: one of its natural cards, or "missing" (filled with a joker)
-        const walk = (j, used, missing) => {
-          if (missing > jokers.length) return;
-          if (j === len) {
-            if (used.length === 0) return;
-            if (!missing) { add(used, true, true); return; }
-            const free = jokers.filter((x) => !used.includes(x));
-            if (free.length < missing) return;
-            for (const js of combos(free, missing)) add([...used, ...js], true, false);
-            return;
-          }
-          for (const i of byRank[ranks[j]] || []) walk(j + 1, [...used, i], missing);
-          walk(j + 1, used, missing + 1);
-        };
-        walk(0, [], 0);
-      }
+// Every possible meld in a hand, as index lists.
+function ginMelds(hand) {
+  const out = [];
+  const combos = (arr, k, from = 0, cur = []) => { if (cur.length === k) { out.push(cur.slice()); return; } for (let i = from; i < arr.length; i++) { cur.push(arr[i]); combos(arr, k, i + 1, cur); cur.pop(); } };
+  const byR = {}; hand.forEach((c, i) => (byR[c.r] ||= []).push(i));
+  for (const idx of Object.values(byR)) { if (idx.length >= 3) combos(idx, 3); if (idx.length === 4) out.push(idx.slice()); }
+  for (const s of G_SUITS) {
+    const at = {}; hand.forEach((c, i) => { if (c.s === s) at[c.r] = i; });
+    for (let a = 1; a <= 11; a++) for (let b = a + 2; b <= 13; b++) {
+      const run = []; for (let r = a; r <= b; r++) { if (at[r] == null) { run.length = 0; break; } run.push(at[r]); }
+      if (run.length) out.push(run);
     }
   }
-  // sets: one rank, different suits, 3 or 4 cards
-  const byR = {}; hand.forEach((c, i) => { if (!c.pj) (byR[c.r] ||= []).push(i); });
-  for (const idxs of Object.values(byR)) {
-    for (let k = 1; k <= 4; k++) for (const nat of combos(idxs, k)) {
-      if (new Set(nat.map((i) => hand[i].s)).size !== k) continue;
-      const free = jokers.filter((x) => !nat.includes(x));
-      for (let t = Math.max(0, 3 - k); k + t <= 4 && t <= free.length; t++) for (const js of combos(free, t)) add([...nat, ...js], false, false);
-    }
-  }
-  return [...found.values()];
+  return out;
 }
-// best arrangement: DP over subsets; state = (sequences: 0/1/2+, has pure: 0/1)
-function rummyBest(hand, wild) {
-  const n = hand.length, melds = allMelds(hand, wild);
-  const pts = hand.map((c) => (c.pj || c.r === wild ? 0.01 : rPts(c)));
-  const byLow = Array.from({ length: n }, () => []);
-  for (const m of melds) byLow[Math.min(...m.idx)].push(m);
+// The arrangement with the least deadwood: { deadwood, melds: [[idx]], loose: [idx] }.
+function ginBest(hand) {
+  const n = hand.length, melds = ginMelds(hand).map((idx) => ({ idx, mask: idx.reduce((m, i) => m | (1 << i), 0) }));
   const memo = new Map();
   const g = (mask) => {
-    if (mask === 0) return { v: [0, Infinity, Infinity, Infinity, Infinity, Infinity], ch: [] };
-    let r = memo.get(mask); if (r) return r;
+    if (!mask) return { d: 0, pick: null };
+    if (memo.has(mask)) return memo.get(mask);
     let b = 0; while (!(mask & (1 << b))) b++;
-    const v = Array(6).fill(Infinity), ch = Array(6).fill(null);
-    const dw = g(mask & ~(1 << b));
-    for (let k = 0; k < 6; k++) if (dw.v[k] + pts[b] < v[k]) { v[k] = dw.v[k] + pts[b]; ch[k] = { m: null, rest: mask & ~(1 << b), k }; }
-    for (const m of byLow[b]) {
+    let best = { d: gVal(hand[b]) + g(mask & ~(1 << b)).d, pick: { loose: b } };
+    for (const m of melds) {
       if (!(m.mask & (1 << b)) || (m.mask & mask) !== m.mask) continue;
-      const c = g(mask & ~m.mask);
-      for (let k = 0; k < 6; k++) {
-        if (c.v[k] === Infinity) continue;
-        const nk = Math.min(2, (k >> 1) + (m.seq ? 1 : 0)) * 2 + ((k & 1) | (m.pure ? 1 : 0));
-        if (c.v[k] < v[nk]) { v[nk] = c.v[k]; ch[nk] = { m, rest: mask & ~m.mask, k }; }
+      const d = g(mask & ~m.mask).d;
+      if (d < best.d) best = { d, pick: { meld: m } };
+    }
+    memo.set(mask, best); return best;
+  };
+  const full = (1 << n) - 1, res = { deadwood: g(full).d, melds: [], loose: [] };
+  for (let mask = full; mask;) {
+    const { pick } = g(mask);
+    if (pick.meld) { res.melds.push(pick.meld.idx.slice()); mask &= ~pick.meld.mask; } else { res.loose.push(pick.loose); mask &= ~(1 << pick.loose); }
+  }
+  return res;
+}
+// Lay the defender's loose cards off on the knocker's melds (repeats, since a run keeps growing).
+function ginLayoff(knockerMelds, loose) {
+  const melds = knockerMelds.map((m) => m.slice()), left = loose.slice(), laid = [];
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const c of left.slice()) {
+      for (const m of melds) {
+        const isSet = m.every((x) => x.r === m[0].r);
+        const fits = isSet ? m.length < 4 && c.r === m[0].r
+          : c.s === m[0].s && (c.r === Math.min(...m.map((x) => x.r)) - 1 || c.r === Math.max(...m.map((x) => x.r)) + 1);
+        if (fits) { m.push(c); left.splice(left.indexOf(c), 1); laid.push(c); changed = true; break; }
       }
     }
-    r = { v, ch }; memo.set(mask, r); return r;
-  };
-  const full = (1 << n) - 1, root = g(full);
-  const penalty = [45, 25, 30, 12, 30, 0]; // nudges toward a pure sequence and a second sequence
-  let bestK = 0; for (let k = 1; k < 6; k++) if (root.v[k] + penalty[k] < root.v[bestK] + penalty[bestK]) bestK = k;
-  const groups = [], loose = [];
-  for (let mask = full, k = bestK; mask;) { const c = g(mask).ch[k]; if (c.m) groups.push(c.m); else loose.push(Math.log2(mask & ~c.rest)); mask = c.rest; k = c.k; }
-  const valid = root.v[5] < 0.005;
-  // points if the game ended now: everything counts until there is a pure sequence (cap 80)
-  const looseBestPts = Math.floor(root.v[bestK]);
-  const points = Math.min(80, valid ? 0 : (bestK & 1) ? looseBestPts : Math.floor(hand.reduce((a, c, i) => a + (pts[i] >= 1 ? pts[i] : 0), 0)));
-  return { score: root.v[bestK] + penalty[bestK], groups, loose, valid, points, k: bestK };
+  }
+  return { left, laid, deadwood: left.reduce((a, c) => a + gVal(c), 0) };
+}
+// Points for one hand. kind: 'knock' | 'gin'. Returns who scores and how much.
+function ginScore(kind, knockerDw, defenderDw) {
+  if (kind === 'gin') return { to: 'knocker', pts: 25 + defenderDw, undercut: false };
+  if (defenderDw <= knockerDw) return { to: 'defender', pts: knockerDw - defenderDw + 25, undercut: true };
+  return { to: 'knocker', pts: defenderDw - knockerDw, undercut: false };
 }
 
-FunGames.rummy = (el) => {
-  let dead = false, stock, pile, me, bot, wild, cut, phase, sel = null, order = 'group', over = false;
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const cHtml = (c, extra = '') => (c.pj ? `<span class="pcard joker ${extra}">🃏<small>JOKER</small></span>` : cardHtml(c).replace('class="pcard', `class="pcard ${extra} ${c.r === wild ? 'wild' : ''}`));
-  el.innerHTML = `<div class="rummy">
+FunGames.gin = (el) => {
+  let dead = false, stock, pile, me, bot, phase, sel = null, takenId = null, score = { me: 0, bot: 0 }, starter = 0, over = false, reveal = null;
+  const TARGET = 100;
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms * (window.ginSpeed || 1)));
+  const cHtml = (c, extra = '') => cardHtml(gView(c)).replace('class="pcard', `class="pcard ${extra}`);
+  el.innerHTML = `<div class="rummy gin">
     <div class="r-top"><div class="r-bot"><b>🤖 Computer</b> <span class="muted" id="botinfo"></span><div class="r-backs" id="backs"></div></div>
-      <div class="r-wild"><span class="muted">Wild joker</span><div id="wild"></div></div></div>
+      <div class="gin-score" id="gscore"></div></div>
     <div class="r-table"><button class="r-stock" id="stock"><span class="pcard back"></span><small id="left"></small></button><button class="r-pile" id="pile"></button><div class="r-msg" id="msg"></div></div>
     <div class="r-hand" id="hand"></div>
-    <div class="row r-acts"><button class="btn" id="sort">Sort by suit</button><button class="btn" id="grp">Group melds</button><span style="flex:1"></span>
-      <button class="btn" id="discard" disabled>Discard</button><button class="btn primary" id="declare" disabled>Declare</button><button class="btn small" id="restart">New game</button></div>
-    <p class="muted" style="font-size:12px">Draw from the deck or the open pile, then discard one card. Win by arranging all 13 cards into sequences and sets: at least 2 sequences, and one must be <b>pure</b> (no joker). Printed 🃏 and every card of the wild rank are jokers.</p></div>`;
-  const deal = () => {
-    stock = rummyDeck(); me = stock.splice(0, 13); bot = stock.splice(0, 13);
-    cut = stock.shift(); wild = cut.pj ? 14 : cut.r; stock.push(cut);
-    pile = [stock.shift()]; phase = 'draw'; sel = null; over = false;
-    say('Your turn: draw a card from the deck or the open pile.'); render();
-  };
+    <div class="row r-acts"><span class="gin-dw" id="dw"></span><span style="flex:1"></span>
+      <button class="btn" id="discard" disabled>Discard</button><button class="btn" id="knock" disabled>Knock</button><button class="btn primary" id="gin" disabled>Gin!</button><button class="btn small" id="restart">New game</button></div>
+    <p class="muted" style="font-size:12px">Draw from the stock or the discard pile, then discard one card. Melds are 3 or 4 of a kind, or 3+ in a row of one suit (Ace is low). Unmatched cards are <b>deadwood</b> (face cards 10, Ace 1). Knock when your deadwood is 10 or less; the computer can lay cards off on your melds. Gin (no deadwood) scores 25 bonus. First to ${TARGET} wins.</p></div>`;
   const say = (t) => { $('#msg', el).innerHTML = t; };
-  function draw(from) {
-    if (stock.length === 0) { const top = pile.pop(); stock = shuffleArr(pile); pile = [top]; }
-    return from === 'pile' ? pile.pop() : stock.shift();
+  function deal() {
+    stock = ginDeck(); me = stock.splice(0, 10); bot = stock.splice(0, 10); pile = [stock.shift()];
+    sel = null; takenId = null; over = false; reveal = null;
+    if (starter === 0) { phase = 'draw'; say('Your turn: draw from the stock or the discard pile.'); render(); } else { phase = 'bot'; render(); setTimeout(botTurn, 600); }
+    starter = 1 - starter;
+  }
+  function newGame() { score = { me: 0, bot: 0 }; starter = 0; deal(); }
+  const sortKey = (c) => G_SUITS.indexOf(c.s) * 20 + c.r;
+  // The deadwood you'd have after discarding the selected card (11 cards in hand).
+  const afterDiscard = () => (sel == null || me.length !== 11 ? null : ginBest(me.filter((c) => c.id !== sel)).deadwood);
+  function groupsHtml(hand, opts = {}) {
+    const best = ginBest(hand), sortIdx = (idx) => idx.slice().sort((a, b) => sortKey(hand[a]) - sortKey(hand[b]));
+    const rows = [...best.melds.map((m) => ({ idx: sortIdx(m), label: hand[m[0]].r === hand[m[1]].r ? 'Set' : 'Run', meld: true })),
+      ...(best.loose.length ? [{ idx: sortIdx(best.loose), label: `Deadwood ${best.deadwood}` }] : [])];
+    return rows.map((r) => `<div class="r-group ${r.meld ? 'meld' : 'loose'}"><div class="r-cards">${r.idx.map((i) => {
+      const c = hand[i], laid = opts.laid && opts.laid.some((x) => x.id === c.id);
+      return opts.static ? `<span class="r-card">${cHtml(c, laid ? 'laid' : '')}</span>` : `<button class="r-card ${sel === c.id ? 'sel' : ''} ${r.meld ? 'in-meld' : ''}" data-id="${c.id}">${cHtml(c)}</button>`;
+    }).join('')}</div><small>${r.label}</small></div>`).join('');
   }
   function render() {
-    const best = rummyBest(me, wild);
-    let rows;
-    if (order === 'group') rows = [...best.groups.map((g) => ({ idx: g.idx.slice().sort((a, b) => sortKey(me[a]) - sortKey(me[b])), label: g.seq ? (g.pure ? 'Pure sequence ✓' : 'Sequence') : 'Set' })), ...(best.loose.length ? [{ idx: best.loose.slice().sort((a, b) => sortKey(me[a]) - sortKey(me[b])), label: 'Unmatched' }] : [])];
-    else rows = R_SUITS.split('').map((s) => ({ idx: me.map((c, i) => i).filter((i) => !me[i].pj && me[i].s === s).sort((a, b) => me[a].r - me[b].r), label: '' })).concat([{ idx: me.map((c, i) => i).filter((i) => me[i].pj), label: '' }]).filter((r) => r.idx.length);
-    $('#hand', el).innerHTML = rows.map((r) => `<div class="r-group ${r.label === 'Unmatched' ? 'loose' : ''}"><div class="r-cards">${r.idx.map((i) => `<button class="r-card ${sel === me[i].id ? 'sel' : ''}" data-id="${me[i].id}">${cHtml(me[i])}</button>`).join('')}</div>${r.label ? `<small>${r.label}</small>` : ''}</div>`).join('');
-    $('#wild', el).innerHTML = cHtml(cut, 'mini');
-    $('#backs', el).innerHTML = '<span class="pcard back mini"></span>'.repeat(Math.min(bot.length, 13));
+    $('#hand', el).innerHTML = groupsHtml(me);
+    $('#backs', el).innerHTML = reveal ? `<div class="gin-reveal">${reveal}</div>` : '<span class="pcard back mini"></span>'.repeat(bot.length);
     $('#left', el).textContent = stock.length + ' left';
     $('#pile', el).innerHTML = pile.length ? cHtml(pile[pile.length - 1]) : '<span class="pcard empty"></span>';
-    const myTurn = !over && (phase === 'draw' || phase === 'discard');
-    $('#stock', el).disabled = $('#pile', el).disabled = !(myTurn && phase === 'draw');
-    $('#discard', el).disabled = !(phase === 'discard' && sel != null && !over);
-    $('#declare', el).disabled = !(phase === 'discard' && sel != null && !over);
+    $('#gscore', el).innerHTML = `<b>You ${score.me}</b> · Computer ${score.bot}<small>to ${TARGET}</small>`;
+    const myTurn = !over && phase === 'draw';
+    $('#stock', el).disabled = $('#pile', el).disabled = !myTurn;
+    const dwNow = ginBest(me).deadwood, dwAfter = afterDiscard();
+    $('#dw', el).innerHTML = me.length === 11 ? (dwAfter == null ? `Pick a card to discard` : `Deadwood after discard: <b>${dwAfter}</b>`) : `Deadwood: <b>${dwNow}</b>`;
+    const canAct = phase === 'discard' && sel != null && !over && sel !== takenId;
+    $('#discard', el).disabled = !canAct;
+    $('#knock', el).disabled = !canAct || dwAfter == null || dwAfter > 10 || dwAfter === 0;
+    $('#gin', el).disabled = !canAct || dwAfter !== 0;
     $('#botinfo', el).textContent = over ? '' : phase === 'bot' ? 'thinking…' : '';
-    $$('.r-card', el).forEach((b) => b.onclick = () => { if (phase !== 'discard' || over) return; const id = Number(b.dataset.id); sel = sel === id ? null : id; render(); });
+    $$('.r-card[data-id]', el).forEach((b) => b.onclick = () => { if (phase !== 'discard' || over) return; sel = sel === b.dataset.id ? null : b.dataset.id; render(); });
   }
-  const sortKey = (c) => (c.pj ? 999 : R_SUITS.indexOf(c.s) * 20 + c.r);
-  $('#stock', el).onclick = () => { if (phase !== 'draw' || over) return; me.push(draw('stock')); phase = 'discard'; say('Tap a card to choose it, then Discard (or Declare if your hand is complete).'); render(); };
-  $('#pile', el).onclick = () => { if (phase !== 'draw' || over || !pile.length) return; me.push(draw('pile')); phase = 'discard'; say('Tap a card to choose it, then Discard (or Declare if your hand is complete).'); render(); };
-  $('#sort', el).onclick = () => { order = 'suit'; render(); };
-  $('#grp', el).onclick = () => { order = 'group'; render(); };
-  $('#restart', el).onclick = () => deal();
+  function draw(from) {
+    return from === 'pile' ? pile.pop() : stock.shift();
+  }
+  // Only 2 cards left in the stock: nobody wins the hand.
+  function stockDone() {
+    if (stock.length > 2) return false;
+    over = true; phase = 'over';
+    reveal = groupsHtml(bot, { static: true }); render();
+    say(`The stock ran out: no score this hand. <button class="btn small primary" id="again">Next hand</button>`);
+    $('#again', el).onclick = deal;
+    return true;
+  }
+  $('#stock', el).onclick = () => { if (phase !== 'draw' || over) return; if (stockDone()) return; me.push(draw('stock')); takenId = null; phase = 'discard'; say('Tap a card to pick it, then Discard, Knock or Gin.'); render(); };
+  $('#pile', el).onclick = () => { if (phase !== 'draw' || over || !pile.length) return; const c = draw('pile'); me.push(c); takenId = c.id; phase = 'discard'; say("Tap a card to pick it, then Discard, Knock or Gin. (You can't throw back the card you just took.)"); render(); };
+  $('#restart', el).onclick = () => newGame();
+  const takeSel = () => { const i = me.findIndex((c) => c.id === sel); return i < 0 ? null : me.splice(i, 1)[0]; };
   $('#discard', el).onclick = () => {
-    const i = me.findIndex((c) => c.id === sel); if (i < 0) return;
-    pile.push(me.splice(i, 1)[0]); sel = null; phase = 'bot'; say(''); render();
+    if (sel === takenId) return toast("You can't throw back the card you just took", 'err');
+    const c = takeSel(); if (!c) return;
+    pile.push(c); sel = null; phase = 'bot'; say(''); render();
     setTimeout(botTurn, 700);
   };
-  $('#declare', el).onclick = () => {
-    const i = me.findIndex((c) => c.id === sel); if (i < 0) return;
-    const rest = me.filter((c) => c.id !== sel), r = rummyBest(rest, wild);
-    if (!r.valid) { toast(r.k & 1 ? 'Not yet: every card must be in a sequence or set, with at least 2 sequences.' : 'Not yet: you need a pure sequence (no joker).', 'err'); return; }
-    pile.push(me.splice(i, 1)[0]); sel = null; finish('me');
-  };
-  function finish(winner) {
-    over = true; phase = 'over'; order = 'group';
-    const loserPts = rummyBest(winner === 'me' ? bot : me, wild).points;
+  $('#knock', el).onclick = () => { if (sel === takenId) return; const c = takeSel(); if (!c) return; pile.push(c); sel = null; settle('me', 'knock'); };
+  $('#gin', el).onclick = () => { if (sel === takenId) return; const c = takeSel(); if (!c) return; pile.push(c); sel = null; settle('me', 'gin'); };
+  // A hand ends: the defender lays off (not after gin) and the points go to whoever earned them.
+  function settle(knocker, kind) {
+    over = true; phase = 'over';
+    const kHand = knocker === 'me' ? me : bot, dHand = knocker === 'me' ? bot : me;
+    const kb = ginBest(kHand), db = ginBest(dHand);
+    const kMelds = kb.melds.map((m) => m.map((i) => kHand[i]));
+    const lay = kind === 'gin' ? { left: db.loose.map((i) => dHand[i]), laid: [], deadwood: db.deadwood } : ginLayoff(kMelds, db.loose.map((i) => dHand[i]));
+    const r = ginScore(kind, kb.deadwood, lay.deadwood);
+    const winner = r.to === 'knocker' ? knocker : knocker === 'me' ? 'bot' : 'me';
+    score[winner] += r.pts;
+    reveal = groupsHtml(bot, { static: true, laid: knocker === 'me' ? lay.laid : [] });
     render();
-    if (winner === 'me') say(`🎉 <b>Rummy! You win.</b> The computer had ${loserPts} points left. <button class="btn small primary" id="again">Play again</button>`);
-    else {
-      const best = rummyBest(bot, wild);
-      say(`🤖 The computer declared: ${best.groups.map((g) => g.idx.map((i) => cardLabel(bot[i])).join(' ')).join(' · ')}<br>You had ${loserPts} points. <button class="btn small primary" id="again">Play again</button>`);
-    }
-    $('#again', el).onclick = deal;
+    if (knocker === 'bot') $('#hand', el).innerHTML = groupsHtml(me, { static: true, laid: lay.laid });
+    const who = knocker === 'me' ? 'You' : 'The computer';
+    const laidTxt = lay.laid.length ? ` ${knocker === 'me' ? 'The computer' : 'You'} laid off ${lay.laid.map(gLabel).join(' ')}.` : '';
+    const what = kind === 'gin' ? `🎯 ${who} went <b>gin</b>!` : r.undercut ? `😮 ${who} knocked with ${kb.deadwood}, but got <b>undercut</b> (${lay.deadwood}).` : `✊ ${who} knocked with ${kb.deadwood} vs ${lay.deadwood}.`;
+    const gameOver = score.me >= TARGET || score.bot >= TARGET;
+    say(`${what}${laidTxt} <b>${winner === 'me' ? 'You' : 'Computer'} +${r.pts}</b>${gameOver ? `<br>${score.me >= TARGET ? '🏆 <b>You win the game!</b>' : '🤖 <b>The computer wins the game.</b>'}` : ''}
+      <button class="btn small primary" id="again">${gameOver ? 'Play again' : 'Next hand'}</button>`);
+    $('#again', el).onclick = gameOver ? newGame : deal;
+    return r;
   }
-  const cardLabel = (c) => (c.pj ? '🃏' : `${{ 11: 'J', 12: 'Q', 13: 'K', 14: 'A' }[c.r] || c.r}${{ S: '♠', H: '♥', D: '♦', C: '♣' }[c.s]}`);
-  function bestDiscard(hand) {
+  // The bot's discard: the card whose removal leaves the least deadwood; ties go to the least useful card.
+  function botDiscard(hand, keepId) {
     let best = null;
     hand.forEach((c, i) => {
-      const rest = hand.filter((_, j) => j !== i), r = rummyBest(rest, wild);
-      const isJ = c.pj || c.r === wild;
-      const s = r.score + (isJ ? 25 : 0) - rPts(c) * 0.05 + Math.random() * 0.5;
-      if (!best || s < best.s) best = { i, s, valid: r.valid };
+      if (c.id === keepId) return;
+      const dw = ginBest(hand.filter((_, j) => j !== i)).deadwood;
+      const useful = hand.filter((x) => x !== c && (x.r === c.r || (x.s === c.s && Math.abs(x.r - c.r) <= 2))).length;
+      const s = dw + useful * 0.6 - gVal(c) * 0.05;
+      if (!best || s < best.s) best = { i, s, dw };
     });
     return best;
   }
   async function botTurn() {
     if (dead || over) return;
     render(); await wait(600);
-    const top = pile[pile.length - 1];
-    const now = rummyBest(bot, wild).score;
-    const withTop = bestDiscard([...bot, top]);
-    const takePile = top && (top.pj || top.r === wild || withTop.s < now - 3) && Math.random() > 0.1;
-    bot.push(draw(takePile ? 'pile' : 'stock'));
-    say(`🤖 The computer drew from the ${takePile ? 'open pile' : 'deck'}.`); render(); await wait(700);
     if (dead || over) return;
-    const d = bestDiscard(bot);
-    const card = bot.splice(d.i, 1)[0];
-    pile.push(card);
-    if (d.valid) return finish('bot');
-    phase = 'draw'; say(`🤖 The computer discarded ${cardLabel(card)}. Your turn: draw a card.`); render();
+    if (stock.length <= 2) { stockDone(); return; }
+    const top = pile[pile.length - 1];
+    const now = ginBest(bot).deadwood;
+    const withTop = top ? botDiscard([...bot, top], top.id) : null;
+    const takePile = withTop && withTop.dw < now;
+    const c = draw(takePile ? 'pile' : 'stock'); bot.push(c);
+    say(`🤖 The computer took ${takePile ? `${gLabel(c)} from the discard pile` : 'from the stock'}.`); render(); await wait(700);
+    if (dead || over) return;
+    const d = botDiscard(bot, takePile ? c.id : null);
+    const out = bot.splice(d.i, 1)[0]; pile.push(out);
+    if (d.dw === 0) return settle('bot', 'gin');
+    const waitForGin = d.dw <= 3 && stock.length > 14 && Math.random() < 0.5;
+    if (d.dw <= 10 && !waitForGin) return settle('bot', 'knock');
+    phase = 'draw'; say(`🤖 The computer discarded ${gLabel(out)}. Your turn: draw a card.`); render();
   }
-  deal();
+  newGame();
   return () => { dead = true; };
 };
+window.GinRules = { ginMelds, ginBest, ginLayoff, ginScore };

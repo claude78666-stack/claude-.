@@ -4,7 +4,7 @@
 const { db, tx, adjust, balanceOf } = require('./db');
 const T = () => require('./tournaments'); // lazy: tournaments.js also requires this file
 const { nextRound, shuffle } = require('./fair');
-const G2 = require('./games2'); // more YONO-style games
+const G2 = require('./games2'); // more house games
 
 const MAX_BET = 1_000_000;
 const round2 = (x) => Math.floor(x * 100) / 100;
@@ -44,14 +44,7 @@ const SLOTS = (() => {
 })();
 function slotReel(rng) { let t = rng() * SLOT_TOTAL_W; for (const x of SLOT_SYMBOLS) { if ((t -= x.w) < 0) return x.s; } return SLOT_SYMBOLS[0].s; }
 
-// Jhandi Munda: 6 dice, each with 6 symbols. Pays by how many dice show your symbol.
-const JHANDI_SYMBOLS = ['♥', '♠', '♦', '♣', '👑', '🚩'];
-const JHANDI = (() => {
-  const shape = { 0: 0, 1: 0, 2: 2.5, 3: 6, 4: 25, 5: 150, 6: 1000 };
-  let ev = 0; for (let k = 0; k <= 6; k++) ev += binom(6, k) * (1 / 6) ** k * (5 / 6) ** (6 - k) * shape[k];
-  const out = {}; for (let k = 0; k <= 6; k++) out[k] = round2((shape[k] * 0.97) / ev);
-  return out;
-})();
+
 
 // Keno: 40 numbers, 10 drawn, pick 1–10. Each paytable is scaled to 97% RTP.
 const KENO = (() => {
@@ -74,18 +67,18 @@ const RACERS = [
 
 const RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
 
-// ---------- Teen Patti hand ranking ----------
-function teenPattiRank(cards) {
+// ---------- Three-card hand ranking (Three Card Poker) ----------
+function threeCardRank(cards) {
   const v = cards.map((c) => c.r).sort((a, b) => b - a);
   const flush = cards.every((c) => c.s === cards[0].s);
   let seqTop = 0;
-  if (v[0] - 1 === v[1] && v[1] - 1 === v[2]) seqTop = v[0] === 14 ? 28 : v[0] * 2; // A-K-Q highest
-  if (v[0] === 14 && v[1] === 3 && v[2] === 2) seqTop = 27;                            // A-2-3 second
+  if (v[0] - 1 === v[1] && v[1] - 1 === v[2]) seqTop = v[0] * 2; // A-K-Q highest
+  if (v[0] === 14 && v[1] === 3 && v[2] === 2) seqTop = 3;                             // A-2-3 is the lowest straight
   const base = (a, b, c) => a * 225 + b * 15 + c;
-  if (v[0] === v[1] && v[1] === v[2]) return { cat: 6, name: 'Trail', score: 6e6 + v[0] };
-  if (seqTop && flush) return { cat: 5, name: 'Pure Sequence', score: 5e6 + seqTop };
-  if (seqTop) return { cat: 4, name: 'Sequence', score: 4e6 + seqTop };
-  if (flush) return { cat: 3, name: 'Color', score: 3e6 + base(...v) };
+  if (seqTop && flush) return { cat: 6, name: 'Straight Flush', score: 6e6 + seqTop };
+  if (v[0] === v[1] && v[1] === v[2]) return { cat: 5, name: 'Three of a Kind', score: 5e6 + v[0] };
+  if (seqTop) return { cat: 4, name: 'Straight', score: 4e6 + seqTop };
+  if (flush) return { cat: 3, name: 'Flush', score: 3e6 + base(...v) };
   if (v[0] === v[1] || v[1] === v[2]) {
     const pair = v[1], kicker = v[0] === v[1] ? v[2] : v[0];
     return { cat: 2, name: 'Pair', score: 2e6 + pair * 15 + kicker };
@@ -154,33 +147,6 @@ const INSTANT = {
     if (p.pick === outcome) mult = outcome === 'tie' ? 16 : 2;
     else if (outcome === 'tie') mult = 0.5; // half back on a tie
     return { mult, detail: { dragon: d, tiger: t, outcome, pick: p.pick } };
-  },
-  andarbahar(rng, p) {
-    const deck = shuffle(rng, 52);
-    const joker = cardOf(deck[0]);
-    const andar = [], bahar = [];
-    let outcome = null;
-    for (let i = 1; i < 52 && !outcome; i++) {
-      const c = cardOf(deck[i]);
-      (i % 2 === 1 ? andar : bahar).push(c);
-      if (c.r === joker.r) outcome = i % 2 === 1 ? 'andar' : 'bahar';
-    }
-    const pays = { andar: 1.9, bahar: 2 };
-    return { mult: p.pick === outcome ? pays[outcome] : 0, detail: { joker, andar, bahar, outcome, pick: p.pick, pays } };
-  },
-  teenpatti(rng) {
-    const deck = shuffle(rng, 52);
-    const player = [0, 2, 4].map((i) => cardOf(deck[i]));
-    const dealer = [1, 3, 5].map((i) => cardOf(deck[i]));
-    const pr = teenPattiRank(player), dr = teenPattiRank(dealer);
-    const outcome = pr.score > dr.score ? 'win' : pr.score < dr.score ? 'lose' : 'tie';
-    return { mult: outcome === 'win' ? 1.96 : outcome === 'tie' ? 1 : 0, detail: { player, dealer, playerHand: pr.name, dealerHand: dr.name, outcome } };
-  },
-  jhandimunda(rng, p) {
-    const pick = JHANDI_SYMBOLS.includes(p.pick) ? p.pick : JHANDI_SYMBOLS[0];
-    const dice = Array.from({ length: 6 }, () => JHANDI_SYMBOLS[Math.floor(rng() * 6)]);
-    const hits = dice.filter((d) => d === pick).length;
-    return { mult: JHANDI[hits], detail: { dice, pick, hits, table: JHANDI } };
   },
   keno(rng, p) {
     const picks = [...new Set((Array.isArray(p.picks) ? p.picks : []).map(Number).filter((n) => n >= 1 && n <= 40))].slice(0, 10);
@@ -401,10 +367,8 @@ function hasAnyLive(userId) { const p = userId + ':'; for (const k of live.keys(
 
 const CATALOG = [
   { id: 'crash', name: 'Rocket', rtp: 99, type: 'live', desc: 'Cash out before the rocket blows up. Everyone plays the same round.' },
-  { id: 'teenpatti', name: 'Teen Patti', rtp: 98, desc: 'Your 3 cards vs the dealer. Trail beats everything.' },
-  { id: 'andarbahar', name: 'Andar Bahar', rtp: 97, desc: 'Which side gets the joker\'s match first?' },
   { id: 'dragontiger', name: 'Dragon Tiger', rtp: 97, desc: 'One card each. Higher card wins.' },
-  { id: 'sevenup', name: '7 Up 7 Down', rtp: 97, desc: 'Two dice: over 7, under 7, or exactly 7.' },
+  { id: 'sevenup', name: 'Over/Under 7', rtp: 97, desc: 'Two dice: over 7, under 7, or exactly 7.' },
   { id: 'mines', name: 'Mines', rtp: 99, desc: 'Find the gems, avoid the mines, cash out any time.' },
   { id: 'blackjack', name: 'Blackjack', rtp: 99, desc: 'Get closer to 21 than the dealer.' },
   { id: 'roulette', name: 'Roulette', rtp: 97.3, desc: 'European wheel, single zero.' },
@@ -415,7 +379,6 @@ const CATALOG = [
   { id: 'wheel', name: 'Lucky Wheel', rtp: 98, desc: 'Spin for up to big multipliers.' },
   { id: 'slots', name: 'Fruit Slots', rtp: 96, desc: 'Three in a row pays.' },
   { id: 'colors', name: 'Color Rush', rtp: 97, type: 'live', desc: 'Red, green or violet? A new shared round every 30 seconds.' },
-  { id: 'jhandimunda', name: 'Jhandi Munda', rtp: 97, desc: 'Six dice. Pick a symbol: the more dice show it, the bigger the win.' },
   { id: 'hilo', name: 'Hi-Lo', rtp: 99, desc: 'Higher or lower? Build a streak, cash out any time.' },
   { id: 'keno', name: 'Keno', rtp: 97, desc: 'Pick up to 10 numbers; 10 of 40 are drawn.' },
   { id: 'racers', name: 'Lucky Racers', rtp: 97, desc: 'Back a racer. Long shots pay up to 97x.' },
@@ -423,4 +386,4 @@ const CATALOG = [
 ];
 Object.assign(INSTANT, G2.INSTANT2);
 
-module.exports = { playInstant, stepGame, current, hasLive, hasAnyLive, CATALOG, PLINKO, WHEEL, SLOTS, JHANDI, JHANDI_SYMBOLS, KENO, RACERS, teenPattiRank, INSTANT };
+module.exports = { playInstant, stepGame, current, hasLive, hasAnyLive, CATALOG, PLINKO, WHEEL, SLOTS, KENO, RACERS, threeCardRank, INSTANT };

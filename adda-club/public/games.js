@@ -1,13 +1,13 @@
 /* House games: free chips only. Each UI mounts into an element and returns a cleanup function. */
 const GameUIs = {};
-// Brand colour pair for each game's tile (Playmate palette).
-const GAME_COLORS = { crash: ['#ff3d8b', '#ff6a4d'], colors: ['#8b5cf6', '#ff3d8b'], teenpatti: ['#ff6a4d', '#ffb43d'], andarbahar: ['#f43f5e', '#fb923c'],
-  dragontiger: ['#ef4444', '#f59e0b'], blackjack: ['#6366f1', '#38bdf8'], hilo: ['#10b981', '#38bdf8'], jhandimunda: ['#f59e0b', '#facc15'],
+// Brand color pair for each game's tile (Playmate palette).
+const GAME_COLORS = { crash: ['#ff3d8b', '#ff6a4d'], colors: ['#8b5cf6', '#ff3d8b'], 
+  dragontiger: ['#ef4444', '#f59e0b'], blackjack: ['#6366f1', '#38bdf8'], hilo: ['#10b981', '#38bdf8'],
   sevenup: ['#ec4899', '#8b5cf6'], dice: ['#06b6d4', '#3b82f6'], keno: ['#8b5cf6', '#6366f1'], limbo: ['#14b8a6', '#22c55e'],
   coinflip: ['#eab308', '#f97316'], mines: ['#475569', '#8b5cf6'], plinko: ['#d946ef', '#ec4899'], racers: ['#22c55e', '#06b6d4'],
   wheel: ['#f97316', '#ec4899'], roulette: ['#dc2626', '#16a34a'], slots: ['#e11d48', '#f59e0b'], g2048: ['#38bdf8', '#8b5cf6'], math: ['#22c55e', '#38bdf8'], rooms: ['#ff3d8b', '#8b5cf6'] };
 const gameColors = (id) => { const [a, b] = GAME_COLORS[id] || ['#ff3d8b', '#ffb43d']; return `--c1:${a};--c2:${b}`; };
-const GAME_ICONS = { colors: '🎨', jhandimunda: '👑', hilo: '🔼', keno: '🔢', racers: '🏎️', crash: '🚀', teenpatti: '🃏', andarbahar: '🎴', dragontiger: '🐉', sevenup: '🎲', mines: '💣', blackjack: '♠️', roulette: '🎡', plinko: '🔻', dice: '🎯', limbo: '📈', coinflip: '🪙', wheel: '🎰', slots: '🍒', g2048: '🔢', math: '🧮' };
+const GAME_ICONS = { colors: '🎨', hilo: '🔼', keno: '🔢', racers: '🏎️', crash: '🚀', dragontiger: '🐉', sevenup: '🎲', mines: '💣', blackjack: '♠️', roulette: '🎡', plinko: '🔻', dice: '🎯', limbo: '📈', coinflip: '🪙', wheel: '🎰', slots: '🍒', g2048: '🔢', math: '🧮' };
 
 function layout(controls, stage) {
   return `<div class="game-wrap"><div class="card controls"><div class="stack">${controls}</div></div><div class="card stage">${stage}</div></div>`;
@@ -68,58 +68,6 @@ const lockGo = (fn) => guard(async (e) => {
   try { await fn(e); } finally { if (b) b.disabled = false; }
 });
 
-// ---------- Teen Patti ----------
-GameUIs.teenpatti = (el) => {
-  el.innerHTML = layout(`${betInput()}<button class="btn primary big" id="go">Deal</button>
-    <p class="muted" style="font-size:13px">Win pays 1.96x, tie returns your bet.<br>Trail › Pure sequence › Sequence › Color › Pair › High card.</p>`,
-  `<div class="hand-label">Dealer</div><div id="dealer">${cardHtml()}${cardHtml()}${cardHtml()}</div><div class="hand-label" id="dh"></div>
-   <div class="result" id="res"></div>
-   <div id="player">${cardHtml()}${cardHtml()}${cardHtml()}</div><div class="hand-label">You <b id="ph"></b></div><div id="fair"></div>`);
-  wireBet(el);
-  $('#go', el).onclick = lockGo(async () => {
-    $('#go', el).disabled = true;
-    try {
-      const r = await play('teenpatti', { bet: getBet(el) });
-      const d = r.detail;
-      $('#player', el).innerHTML = ''; $('#dealer', el).innerHTML = cardHtml() + cardHtml() + cardHtml(); $('#res', el).innerHTML = ''; $('#dh', el).textContent = '';
-      for (const c of d.player) { $('#player', el).insertAdjacentHTML('beforeend', cardHtml(c)); await sleep(180); }
-      $('#ph', el).textContent = d.playerHand;
-      await sleep(400);
-      $('#dealer', el).innerHTML = d.dealer.map((c) => cardHtml(c)).join('');
-      $('#dh', el).textContent = d.dealerHand;
-      $('#res', el).innerHTML = (d.outcome === 'win' ? '🎉 You win! ' : d.outcome === 'tie' ? '🤝 Tie. ' : '😬 Dealer wins. ') + resultHtml(r);
-      $('#fair', el).innerHTML = fairHtml(r.proof);
-    } finally { $('#go', el).disabled = false; }
-  });
-};
-
-// ---------- Andar Bahar ----------
-GameUIs.andarbahar = (el) => {
-  let pick = 'andar';
-  el.innerHTML = layout(`${betInput()}<div><label>Your side</label><div class="row"><button class="btn sel" data-p="andar">Andar 1.9x</button><button class="btn" data-p="bahar">Bahar 2x</button></div></div>
-    <button class="btn primary big" id="go">Deal</button><p class="muted" style="font-size:13px">A joker card is shown. Cards are dealt to Andar and Bahar in turn. The side that gets a matching rank first wins.</p>`,
-  `<div class="hand-label">Joker</div><div id="joker">${cardHtml()}</div>
-   <div style="width:100%"><div class="hand-label">Andar</div><div id="andar" style="min-height:60px"></div><div class="hand-label">Bahar</div><div id="bahar" style="min-height:60px"></div></div>
-   <div class="result" id="res"></div><div id="fair"></div>`);
-  wireBet(el);
-  $$('[data-p]', el).forEach((b) => b.onclick = () => { pick = b.dataset.p; $$('[data-p]', el).forEach((x) => x.classList.toggle('sel', x === b)); });
-  $('#go', el).onclick = lockGo(async () => {
-    $('#go', el).disabled = true;
-    try {
-      const r = await play('andarbahar', { bet: getBet(el), pick });
-      const d = r.detail;
-      $('#joker', el).innerHTML = cardHtml(d.joker); $('#andar', el).innerHTML = ''; $('#bahar', el).innerHTML = ''; $('#res', el).innerHTML = '';
-      const delay = Math.max(40, Math.min(220, 2600 / (d.andar.length + d.bahar.length)));
-      for (let i = 0; i < Math.max(d.andar.length, d.bahar.length); i++) {
-        if (d.andar[i]) { $('#andar', el).insertAdjacentHTML('beforeend', cardHtml(d.andar[i], true)); await sleep(delay); }
-        if (d.bahar[i]) { $('#bahar', el).insertAdjacentHTML('beforeend', cardHtml(d.bahar[i], true)); await sleep(delay); }
-      }
-      $('#res', el).innerHTML = `${d.outcome.toUpperCase()} wins! ` + resultHtml(r);
-      $('#fair', el).innerHTML = fairHtml(r.proof);
-    } finally { $('#go', el).disabled = false; }
-  });
-};
-
 // ---------- Dragon Tiger ----------
 GameUIs.dragontiger = (el) => {
   let pick = 'dragon';
@@ -136,10 +84,10 @@ GameUIs.dragontiger = (el) => {
   });
 };
 
-// ---------- 7 Up 7 Down ----------
+// ---------- Over/Under 7 ----------
 GameUIs.sevenup = (el) => {
   let pick = 'up'; const faces = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
-  el.innerHTML = layout(`${betInput()}<div><label>Your pick</label><div class="row"><button class="btn" data-p="down">7 Down 2.32x</button><button class="btn" data-p="seven">Lucky 7 5.82x</button><button class="btn sel" data-p="up">7 Up 2.32x</button></div></div>
+  el.innerHTML = layout(`${betInput()}<div><label>Your pick</label><div class="row"><button class="btn" data-p="down">Under 7 · 2.32x</button><button class="btn" data-p="seven">Exactly 7 · 5.82x</button><button class="btn sel" data-p="up">Over 7 · 2.32x</button></div></div>
     <button class="btn primary big" id="go">Roll</button>`,
   `<div class="row"><span class="dice-face" id="d1">⚀</span><span class="dice-face" id="d2">⚀</span></div><div class="bigmult" id="sum" style="font-size:48px">–</div><div class="result" id="res"></div><div id="fair"></div>`);
   wireBet(el);
@@ -439,7 +387,7 @@ GameUIs.colors = (el) => {
   const dot = (c) => ({ red: '#ff3d5f', green: '#21c77a', violet: '#9b5cff' }[c]);
   const ballBg = (n) => { const cs = n === 0 ? ['red', 'violet'] : n === 5 ? ['green', 'violet'] : n % 2 ? ['green'] : ['red']; return cs.length > 1 ? `linear-gradient(135deg, ${dot(cs[0])} 50%, ${dot(cs[1])} 50%)` : dot(cs[0]); };
   el.innerHTML = layout(`${betInput()}
-    <div><label>Pick a colour</label><div class="row"><button class="btn colorbtn" style="background:#21c77a" data-pick="green">Green</button><button class="btn colorbtn" style="background:#9b5cff" data-pick="violet">Violet</button><button class="btn colorbtn" style="background:#ff3d5f" data-pick="red">Red</button></div></div>
+    <div><label>Pick a color</label><div class="row"><button class="btn colorbtn" style="background:#21c77a" data-pick="green">Green</button><button class="btn colorbtn" style="background:#9b5cff" data-pick="violet">Violet</button><button class="btn colorbtn" style="background:#ff3d5f" data-pick="red">Red</button></div></div>
     <div><label>…or a number</label><div class="numgrid">${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button class="ball" data-pick="${n}" style="background:${ballBg(n)}">${n}</button>`).join('')}</div></div>
     <div class="row"><button class="btn" style="flex:1" data-pick="small">Small 0-4</button><button class="btn" style="flex:1" data-pick="big">Big 5-9</button></div>
     <p class="muted" style="font-size:12px" id="pays"></p>`,
@@ -453,7 +401,7 @@ GameUIs.colors = (el) => {
   function render() {
     if (!st) return;
     offset = st.now - Date.now();
-    $('#pays', el).textContent = `Pays: colour ${st.pays.color}x (${st.pays.colorOnViolet}x on 0/5) · violet ${st.pays.violet}x · number ${st.pays.number}x · big/small ${st.pays.size}x`;
+    $('#pays', el).textContent = `Pays: color ${st.pays.color}x (${st.pays.colorOnViolet}x on 0/5) · violet ${st.pays.violet}x · number ${st.pays.number}x · big/small ${st.pays.size}x`;
     $('#phase', el).textContent = st.phase === 'betting' ? `Round ${st.id}: place your bets` : `Round ${st.id} result`;
     if (st.phase === 'result') { $('#result', el).textContent = st.result; $('#result', el).style.background = ballBg(st.result); }
     else { $('#result', el).textContent = '?'; $('#result', el).style.background = ''; }
@@ -467,25 +415,6 @@ GameUIs.colors = (el) => {
   timer = setInterval(() => { if (st) { const left = Math.max(0, (st.endsAt - (Date.now() + offset)) / 1000); $('#cd', el).textContent = st.phase === 'betting' ? `00:${String(Math.ceil(left)).padStart(2, '0')}` : '⏳'; $('#cd', el).classList.toggle('low', left < 5); } }, 200);
   window.onColorsState = (s) => { st = s; render(); if (s.phase === 'result' && window.TCTX) TCTX.refresh(); };
   return () => { clearInterval(timer); window.onColorsState = null; };
-};
-
-// ---------- Jhandi Munda ----------
-GameUIs.jhandimunda = (el) => {
-  const { table, symbols } = App.gameMeta.jhandi;
-  let pick = symbols[4];
-  el.innerHTML = layout(`${betInput()}<div><label>Your symbol</label><div class="row">${symbols.map((s) => `<button class="btn sym ${s === pick ? 'sel' : ''}" data-s="${s}">${s}</button>`).join('')}</div></div>
-    <button class="btn primary big" id="go">Roll 6 dice</button>
-    <div class="paytable">${[2, 3, 4, 5, 6].map((k) => `<span>${k} match</span><span>${table[k]}x</span><span></span>`).join('')}</div>`,
-  `<div class="jdice" id="dice">${symbols.map((s) => `<span class="jdie">${s}</span>`).join('')}</div><div class="result" id="res"></div><div id="fair"></div>`);
-  wireBet(el);
-  $$('[data-s]', el).forEach((b) => b.onclick = () => { pick = b.dataset.s; $$('[data-s]', el).forEach((x) => x.classList.toggle('sel', x === b)); });
-  $('#go', el).onclick = lockGo(async () => {
-    const r = await play('jhandimunda', { bet: getBet(el), pick });
-    const dies = $$('.jdie', el);
-    for (let i = 0; i < 8; i++) { dies.forEach((d) => d.textContent = symbols[Math.floor(Math.random() * 6)]); await sleep(70); }
-    dies.forEach((d, i) => { d.textContent = r.detail.dice[i]; d.classList.toggle('hit', r.detail.dice[i] === pick); });
-    $('#res', el).innerHTML = `${r.detail.hits} × ${pick} · ` + resultHtml(r); $('#fair', el).innerHTML = fairHtml(r.proof);
-  });
 };
 
 // ---------- Hi-Lo ----------

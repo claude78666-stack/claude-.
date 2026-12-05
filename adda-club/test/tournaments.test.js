@@ -32,7 +32,7 @@ test('free cup pays tokens to eligible finishers only', () => {
   // everyone except "quitter" plays all rounds
   for (const u of players.slice(0, 4)) {
     for (let i = 0; i < t.rounds; i++) {
-      if (games.INSTANT[t.game]) games.playInstant(u, t.game, { bet: 100, pick: 'andar', tournamentId: t.id });
+      if (games.INSTANT[t.game]) games.playInstant(u, t.game, { bet: 100, tournamentId: t.id });
       else if (t.game === 'crash' || t.game === 'colors') { db.prepare('UPDATE entries SET rounds_left=0 WHERE tournament_id=? AND user_id=?').run(t.id, u.id); tourn.afterPlay(u.id, t.id); break; }
       else { db.prepare('UPDATE entries SET rounds_left=0 WHERE tournament_id=? AND user_id=?').run(t.id, u.id); tourn.afterPlay(u.id, t.id); break; }
     }
@@ -57,13 +57,13 @@ test('chance games never take token entry fees', () => {
   assert.throws(() => tourn.join(user('x1'), t.id, { country: 'GB' }), /only take free chips/);
 });
 
-test('color rush, jhandi munda, keno, racers pay about 97%', () => {
+test('color rush, chuck-a-luck, keno, racers pay about 97%', () => {
   let ev = 0; for (let n = 0; n < 10; n++) ev += payoutMult('green', n) / 10;
   assert.ok(Math.abs(ev - 0.97) < 0.005, 'green ' + ev);
   for (const pick of ['violet', '7', 'big', 'small']) { let e = 0; for (let n = 0; n < 10; n++) e += payoutMult(pick, n) / 10; assert.ok(Math.abs(e - 0.97) < 0.005, pick + ' ' + e); }
   assert.deepEqual(colorsOf(0), ['red', 'violet']);
   const { floatStream } = require('../server/fair');
-  for (const [g, p] of [['jhandimunda', { pick: '👑' }], ['keno', { picks: [3, 9, 14, 22, 37] }], ['racers', { pick: 'taxi' }]]) {
+  for (const [g, p] of [['chuckaluck', { pick: 3 }], ['keno', { picks: [3, 9, 14, 22, 37] }], ['racers', { pick: 'taxi' }]]) {
     let ret = 0; const N = 150000;
     for (let i = 0; i < N; i++) ret += games.INSTANT[g](floatStream('s' + g, 'c', i), p).mult;
     console.log(g, ((ret / N) * 100).toFixed(2) + '%');

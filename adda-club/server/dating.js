@@ -46,7 +46,7 @@ CREATE TABLE IF NOT EXISTS blocks (
 const GENDERS = ['woman', 'man']; // Female or Male, nothing else
 const SHOW_ME = ['women', 'men', 'everyone'];
 const LOOKING = ['friends', 'dating', 'both'];
-const INTERESTS = ['Gaming nights', 'Teen Patti', 'Esports', 'Anime', 'Music', 'Movies', 'Travel', 'Food', 'Fitness', 'Cricket', 'Football',
+const INTERESTS = ['Gaming nights', 'Poker', 'Esports', 'Anime', 'Music', 'Movies', 'Travel', 'Food', 'Fitness', 'Baseball', 'Football',
   'Basketball', 'Crypto', 'Memes', 'Art', 'Photography', 'Books', 'Coding', 'Fashion', 'Dancing', 'Karaoke', 'Pets', 'Coffee', 'Startups'];
 const LIMITS = { likesPerDay: 100, supersPerDay: 3, photos: 1 }; // one profile picture
 const err = (msg, status = 400) => Object.assign(new Error(msg), { status });

@@ -1,13 +1,13 @@
-/* More YONO-style house games (free chips). Uses the helpers from games.js. */
+/* More house games (free chips). Uses the helpers from games.js. */
 Object.assign(GAME_COLORS, {
   baccarat: ['#b91c1c', '#f59e0b'], holdem: ['#047857', '#22c55e'], videopoker: ['#1d4ed8', '#8b5cf6'], sicbo: ['#be123c', '#f97316'],
   carroulette: ['#0ea5e9', '#22c55e'], zoo: ['#16a34a', '#facc15'], fishing: ['#0284c7', '#06b6d4'], scratch: ['#a1a1aa', '#facc15'],
-  gems: ['#7c3aed', '#06b6d4'], lucky777: ['#dc2626', '#facc15'], tower: ['#4f46e5', '#ec4899'], penalty: ['#15803d', '#84cc16'], cricket: ['#0369a1', '#f59e0b'],
-  ludo: ['#ef4444', '#3b82f6'], rummy: ['#9333ea', '#f43f5e'],
+  gems: ['#7c3aed', '#06b6d4'], lucky777: ['#dc2626', '#facc15'], tower: ['#4f46e5', '#ec4899'], penalty: ['#15803d', '#84cc16'], homerun: ['#1e3a8a', '#dc2626'],
+  ludo: ['#ef4444', '#3b82f6'], gin: ['#9333ea', '#f43f5e'], spades: ['#0f766e', '#1e3a8a'],
 });
 Object.assign(GAME_ICONS, {
   baccarat: '🎴', holdem: '♣️', videopoker: '🂡', sicbo: '🎲', carroulette: '🚗', zoo: '🦁', fishing: '🎣', scratch: '🎟️',
-  gems: '💎', lucky777: '7️⃣', tower: '🗼', penalty: '⚽', cricket: '🏏', ludo: '🎲', rummy: '🃏',
+  gems: '💎', lucky777: '7️⃣', tower: '🗼', penalty: '⚽', homerun: '⚾', ludo: '🎲', gin: '♥️', spades: '♠️',
 });
 const M2 = () => App.gameMeta.more;
 // one row of choice buttons; returns a getter for the current choice
@@ -296,27 +296,27 @@ GameUIs.penalty = (el) => {
   });
 };
 
-// ---------- Cricket: Super Over ----------
-GameUIs.cricket = (el) => {
-  const shotLabel = { defend: '🛡️ Defend', drive: '🏏 Drive', loft: '🚀 Loft' };
-  mountStep(el, 'cricket', {
-    controls: `${betInput()}<button class="btn primary big" id="start">Walk out to bat</button>
-      <div class="stack hidden" id="shots">${Object.keys(shotLabel).map((k) => `<button class="btn" data-shot="${k}"></button>`).join('')}</div>
-      <button class="btn win big hidden" id="cash">Retire & cash out</button>
-      <p class="muted" style="font-size:13px">Six balls. Defend: 1 run, 10% out · Drive: 4 runs, 25% out · Loft: 6 runs, 40% out. Survive to grow your win.</p>`,
-    stage: `<div class="scoreboard"><div><small>RUNS</small><b id="runs">0</b></div><div><small>WIN</small><b id="mult">–</b></div></div>
-      <div class="overs" id="overs">${'<span>•</span>'.repeat(6)}</div><div class="shot-call" id="call">🏏</div><div class="result" id="res"></div><div id="fair"></div>`,
+// ---------- Home Run Derby ----------
+GameUIs.homerun = (el) => {
+  const swing = { bunt: '🪶 Bunt', liner: '💥 Line drive', fences: '🚀 Swing for the fences' };
+  mountStep(el, 'homerun', {
+    controls: `${betInput()}<button class="btn primary big" id="start">Step up to the plate</button>
+      <div class="stack hidden" id="shots">${Object.keys(swing).map((k) => `<button class="btn" data-shot="${k}"></button>`).join('')}</div>
+      <button class="btn win big hidden" id="cash">Cash out</button>
+      <p class="muted" style="font-size:13px">Six pitches. Bunt: 1 base, 10% out · Line drive: 2 bases, 25% out · Swing for the fences: home run, 40% out. Stay alive to grow your win.</p>`,
+    stage: `<div class="scoreboard"><div><small>BASES</small><b id="runs">0</b></div><div><small>WIN</small><b id="mult">–</b></div></div>
+      <div class="overs" id="overs">${'<span>•</span>'.repeat(6)}</div><div class="shot-call" id="call">⚾</div><div class="result" id="res"></div><div id="fair"></div>`,
     render(st, act) {
       const live = st && !st.done;
       $('#start', el).classList.toggle('hidden', !!live); $('#shots', el).classList.toggle('hidden', !live); $('#cash', el).classList.toggle('hidden', !live);
       $('#cash', el).disabled = !live || !st.balls.length; $('#cash', el).onclick = () => act('cashout');
       if (!st) return;
-      $('#runs', el).textContent = st.runs; $('#mult', el).textContent = st.currentMult ? st.currentMult + 'x' : '–';
-      $('#overs', el).innerHTML = Array.from({ length: 6 }, (_, i) => { const b = st.balls[i]; return `<span class="${b ? (b.out ? 'out' : 'r' + b.runs) : ''}">${b ? (b.out ? 'W' : b.runs) : '•'}</span>`; }).join('');
+      $('#runs', el).textContent = st.bases; $('#mult', el).textContent = st.currentMult ? st.currentMult + 'x' : '–';
+      $('#overs', el).innerHTML = Array.from({ length: 6 }, (_, i) => { const b = st.balls[i]; return `<span class="${b ? (b.out ? 'out' : 'r' + (b.bases === 4 ? 6 : b.bases === 2 ? 4 : 1)) : ''}">${b ? (b.out ? 'K' : b.bases === 4 ? 'HR' : b.bases === 2 ? '2B' : '1B') : '•'}</span>`; }).join('');
       const b = st.balls[st.balls.length - 1];
-      $('#call', el).textContent = !b ? '🏏' : b.out ? '☝️ OUT!' : b.runs === 6 ? '🚀 SIX!' : b.runs === 4 ? '💥 FOUR!' : '✅ 1 run';
+      $('#call', el).textContent = !b ? '⚾' : b.out ? '❌ You\'re out!' : b.bases === 4 ? '🚀 HOME RUN!' : b.bases === 2 ? '💥 Double!' : '✅ Single';
       $('#call', el).className = 'shot-call ' + (b ? 'pop' : '');
-      if (live) $$('[data-shot]', el).forEach((x) => { const s = st.shots[x.dataset.shot]; x.innerHTML = `${shotLabel[x.dataset.shot]} <small>${Math.round(s.out * 100)}% out → ${s.next}x</small>`; x.onclick = () => act('shot', { shot: x.dataset.shot }); });
+      if (live) $$('[data-shot]', el).forEach((x) => { const s = st.shots[x.dataset.shot]; x.innerHTML = `${swing[x.dataset.shot]} <small>${Math.round(s.out * 100)}% out → ${s.next}x</small>`; x.onclick = () => act('shot', { shot: x.dataset.shot }); });
     },
   });
 };
@@ -445,35 +445,8 @@ GameUIs.roadcross = (el) => {
   });
 };
 
-Object.assign(GAME_COLORS, { muflis: ['#0e7490', '#f43f5e'], jokerpatti: ['#6d28d9', '#facc15'], bullbull: ['#9a3412', '#fbbf24'], fantan: ['#14532d', '#d97706'] });
-Object.assign(GAME_ICONS, { muflis: '🔻', jokerpatti: '🤡', bullbull: '🐂', fantan: '🫘' });
-
-// ---------- Teen Patti variants: Muflis (lowest wins) and Joker (wild cards) ----------
-function tpVariant(id, { help, joker }) {
-  return (el) => {
-    el.innerHTML = layout(`${betInput()}<button class="btn primary big" id="go">Deal</button><p class="muted" style="font-size:13px">${help}</p>`,
-    `${joker ? '<div class="hand-label">Joker</div><div id="joker" class="tpv-joker">' + cardHtml() + '</div>' : ''}
-     <div class="hand-label">Dealer</div><div id="dealer">${cardHtml()}${cardHtml()}${cardHtml()}</div><div class="hand-label" id="dh"></div>
-     <div class="result" id="res"></div>
-     <div id="player">${cardHtml()}${cardHtml()}${cardHtml()}</div><div class="hand-label">You <b id="ph"></b></div><div id="fair"></div>`);
-    wireBet(el);
-    const show = (c, wild) => cardHtml(c).replace('class="pcard', `class="pcard${wild && c.r === wild ? ' wild' : ''}`);
-    $('#go', el).onclick = guard(() => busy($('#go', el), async () => {
-      const r = await play(id, { bet: getBet(el) }); const d = r.detail, w = d.joker && d.joker.r;
-      $('#player', el).innerHTML = ''; $('#dealer', el).innerHTML = cardHtml() + cardHtml() + cardHtml(); $('#res', el).innerHTML = ''; $('#dh', el).textContent = ''; $('#ph', el).textContent = '';
-      if (joker) { $('#joker', el).innerHTML = cardHtml(d.joker); await sleep(450); }
-      for (const c of d.player) { $('#player', el).insertAdjacentHTML('beforeend', show(c, w)); await sleep(180); }
-      $('#ph', el).textContent = d.playerHand;
-      await sleep(400);
-      $('#dealer', el).innerHTML = d.dealer.map((c) => show(c, w)).join('');
-      $('#dh', el).textContent = d.dealerHand;
-      $('#res', el).innerHTML = (d.outcome === 'win' ? '🎉 You win! ' : d.outcome === 'tie' ? '🤝 Tie. ' : '😬 Dealer wins. ') + resultHtml(r);
-      $('#fair', el).innerHTML = fairHtml(r.proof);
-    }));
-  };
-}
-GameUIs.muflis = tpVariant('muflis', { help: 'Everything is upside down: the <b>lowest</b> hand wins. Best: 2-3-5 of mixed suits. Worst: a trail.<br>Win pays 1.96x, tie returns your bet.' });
-GameUIs.jokerpatti = tpVariant('jokerpatti', { joker: true, help: 'A joker card is turned up first. Every card of that rank is <b>wild</b> and becomes whatever makes your best hand.<br>Win pays 1.96x, tie returns your bet.' });
+Object.assign(GAME_COLORS, { threecard: ['#0e7490', '#f43f5e'], craps: ['#166534', '#dc2626'], chuckaluck: ['#b45309', '#facc15'], bullbull: ['#9a3412', '#fbbf24'], fantan: ['#14532d', '#d97706'] });
+Object.assign(GAME_ICONS, { threecard: '🃏', craps: '🎲', chuckaluck: '🎰', bullbull: '🐂', fantan: '🫘' });
 
 // ---------- Bull Bull ----------
 GameUIs.bullbull = (el) => {
@@ -531,5 +504,79 @@ GameUIs.fantan = (el) => {
     $$('#beans i:not(.gone)', el).forEach((b) => b.classList.add('last'));
     $('#count', el).innerHTML = `<b>${d.left}</b> left`;
     $('#res', el).innerHTML = `🫘 ${d.left} · ${d.left % 2 ? 'odd' : 'even'} · ${d.left <= 2 ? 'small' : 'big'} — ` + resultHtml(r); $('#fair', el).innerHTML = fairHtml(r.proof);
+  }));
+};
+
+// ---------- Three Card Poker ----------
+GameUIs.threecard = (el) => {
+  mountStep(el, 'threecard', {
+    controls: `${betInput()}<button class="btn primary big" id="start">Deal (Ante)</button>
+      <div class="row hidden" id="acts"><button class="btn win" id="play" style="flex:1">Play (1× Ante)</button><button class="btn" id="fold" style="flex:1">Fold</button></div>
+      <p class="muted" style="font-size:13px">Your bet is the Ante. Look at your 3 cards, then Play (bet one more Ante) or Fold. The dealer needs Queen-high to qualify; if not, your Ante pays 1:1 and your Play comes back. Beat a qualifying dealer and both pay 1:1.<br>
+      <b>Ante Bonus</b>, win or lose: Straight 1:1 · Three of a Kind 4:1 · Straight Flush 5:1.<br>Tip: Play with Queen-6-4 or better.</p>`,
+    stage: `<div class="hand-label">Dealer <b id="dh"></b></div><div id="dealer">${cardHtml().repeat(3)}</div>
+      <div id="you">${cardHtml().repeat(3)}</div><div class="hand-label">You <b id="yh"></b></div><div class="result" id="res"></div><div id="fair"></div>`,
+    render(st, act) {
+      const live = st && !st.done;
+      $('#start', el).classList.toggle('hidden', !!live); $('#acts', el).classList.toggle('hidden', !live);
+      if (!st) return;
+      $('#you', el).innerHTML = st.you.map((c) => cardHtml(c)).join('');
+      $('#dealer', el).innerHTML = st.dealer ? st.dealer.map((c) => cardHtml(c)).join('') : cardHtml().repeat(3);
+      $('#yh', el).textContent = st.youHand || '';
+      $('#dh', el).textContent = st.dealerHand ? st.dealerHand + (st.qualifies === false ? " (doesn't qualify)" : '') : '';
+      if (st.stage === 'folded') $('#res', el).innerHTML = `<span class="lose">Folded: −${fmt(st.bet)} chips</span>`;
+      else if (st.done) $('#res', el).insertAdjacentHTML('afterbegin', `${{ win: '🎉 You beat the dealer! ', tie: '🤝 Push. ', lose: '😬 Dealer wins. ', noqualify: '🙃 Dealer doesn\'t qualify. ' }[st.outcome] || ''}${st.bonus ? `⭐ Ante Bonus ${st.bonus}:1 · ` : ''}`);
+      $('#play', el).onclick = () => act('play'); $('#fold', el).onclick = () => act('fold');
+    },
+  });
+};
+
+// ---------- Craps ----------
+GameUIs.craps = (el) => {
+  const m = M2().craps;
+  const c = choices(el, 'pick', [['pass', `Pass Line<small>${m.pass}x</small>`], ['dontpass', `Don't Pass<small>${m.dontpass}x</small>`], ['field', `Field<small>${m.field}x · 2 = ${m.field2}x · 12 = ${m.field12}x</small>`]], 'pass');
+  el.innerHTML = layout(`${betInput()}<div><label>Your bet</label>${c.html}</div><button class="btn primary big" id="go">Roll the dice</button>
+    <p class="muted" style="font-size:13px"><b>Pass Line:</b> 7 or 11 on the come-out wins, 2, 3 or 12 loses. Any other number is the point: roll it again before a 7 to win.<br>
+    <b>Don't Pass:</b> the opposite. A 12 on the come-out is a push.<br><b>Field:</b> one roll. 3, 4, 9, 10, 11 win; 2 pays double, 12 triple.</p>`,
+  `<div class="cr-table"><div class="cr-point" id="point">OFF</div><div class="row cr-dice"><span class="dice-face" id="d1">⚀</span><span class="dice-face" id="d2">⚀</span></div>
+     <div class="cr-total" id="total">&nbsp;</div><div class="cr-log" id="log"></div></div><div class="result" id="res"></div><div id="fair"></div>`);
+  wireBet(el); c.wire();
+  const F = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  $('#go', el).onclick = guard(() => busy($('#go', el), async () => {
+    $('#res', el).innerHTML = ''; $('#log', el).innerHTML = ''; $('#point', el).textContent = 'OFF'; $('#point', el).classList.remove('on');
+    const r = await play('craps', { bet: getBet(el), pick: c.get() }); const d = r.detail;
+    const rolls = d.rolls.length > 14 ? [...d.rolls.slice(0, 6), ...d.rolls.slice(-8)] : d.rolls; // very long hands are shortened on screen
+    for (const [i, roll] of rolls.entries()) {
+      if (!reduced) for (let k = 0; k < 5; k++) { $('#d1', el).textContent = F[1 + ((k + i) * 5) % 6]; $('#d2', el).textContent = F[1 + ((k + i) * 3) % 6]; await sleep(50); }
+      $('#d1', el).textContent = F[roll[0]]; $('#d2', el).textContent = F[roll[1]];
+      const t = roll[0] + roll[1];
+      $('#total', el).textContent = t;
+      $('#log', el).insertAdjacentHTML('beforeend', `<span class="${t === 7 ? 'seven' : t === d.point ? 'pt' : ''}">${t}</span>`);
+      if (i === 0 && d.point) { $('#point', el).textContent = 'POINT ' + d.point; $('#point', el).classList.add('on'); }
+      await sleep(reduced ? 60 : 380);
+    }
+    const head = d.pick === 'field' ? `Field: ${d.total}` : d.point ? (d.passWins ? `🎯 Hit the point ${d.point}!` : '7 out!') : d.passWins ? 'Natural on the come-out!' : 'Craps on the come-out!';
+    $('#res', el).innerHTML = `${head} — ` + resultHtml(r); $('#fair', el).innerHTML = fairHtml(r.proof);
+  }));
+};
+
+// ---------- Chuck-a-Luck ----------
+GameUIs.chuckaluck = (el) => {
+  const m = M2().chuckaluck;
+  const F = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+  const c = choices(el, 'pick', [1, 2, 3, 4, 5, 6].map((n) => [String(n), `${F[n]}<small>${n}</small>`]), '6');
+  el.innerHTML = layout(`${betInput()}<div><label>Your number</label>${c.html}</div><button class="btn primary big" id="go">Spin the cage</button>
+    <div class="paytable"><span>1 die</span><span>${m[1]}x</span><span></span><span>2 dice</span><span>${m[2]}x</span><span></span><span>3 dice</span><span>${m[3]}x</span><span></span></div>`,
+  `<div class="ck-cage" id="cage"><span class="dice-face">⚀</span><span class="dice-face">⚀</span><span class="dice-face">⚀</span></div><div class="result" id="res"></div><div id="fair"></div>`);
+  wireBet(el); c.wire();
+  $('#go', el).onclick = guard(() => busy($('#go', el), async () => {
+    $('#res', el).innerHTML = '';
+    const r = await play('chuckaluck', { bet: getBet(el), pick: Number(c.get()) }); const d = r.detail;
+    const faces = $$('#cage .dice-face', el);
+    $('#cage', el).classList.remove('spin'); void el.offsetWidth; $('#cage', el).classList.add('spin');
+    for (let i = 0; i < 10; i++) { faces.forEach((f, k) => { f.textContent = F[1 + ((i + k * 2) * 5) % 6]; f.classList.remove('hit'); }); await sleep(70); }
+    faces.forEach((f, k) => { f.textContent = F[d.dice[k]]; f.classList.toggle('hit', d.dice[k] === d.pick); });
+    $('#res', el).innerHTML = `${d.hits ? `${d.hits} × ${F[d.pick]}` : `No ${F[d.pick]}`} — ` + resultHtml(r); $('#fair', el).innerHTML = fairHtml(r.proof);
   }));
 };

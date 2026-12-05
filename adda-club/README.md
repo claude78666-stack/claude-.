@@ -1,13 +1,13 @@
 # Playmate ❤️
 
 A social games platform: Solana wallet login, Instagram-style feed, chat, video party rooms,
-32 free-chip house games (the YONO-style lineup), Ludo and Rummy vs the computer, tournaments for every game, and **free $MATE cups** that send
+38 free-chip house games, Ludo, Spades and Gin Rummy vs the computer, tournaments for every game, and **free $MATE cups** that send
 token prizes straight to winners' wallets.
 
 - **Launching? Follow [`LAUNCH.md`](LAUNCH.md)** (domain, hosting, wallets, first payout, safety).
-- New screens (landing, phone preview, video call, stories/streaks/Discover, all games, Ludo and Rummy): [`docs/screens/`](docs/screens/)
+- New screens (landing, phone preview, video call, stories/streaks/Discover, all games, Ludo and the card tables): [`docs/screens/`](docs/screens/)
 - Phone and desktop screenshots: [`docs/layouts/index.html`](docs/layouts/index.html) (or `docs/layouts/board.png`)
-- How similar sites work (YONO, Stake.us, Shuffle, Rollbit) and India's 2025 law: [`docs/research.md`](docs/research.md)
+- How similar sites work (Stake.us, Shuffle, Rollbit) and the legal notes: [`docs/research.md`](docs/research.md)
 
 ## Run it on your computer
 
@@ -43,8 +43,8 @@ with `DEMO_LOGIN=false` (see [`LAUNCH.md`](LAUNCH.md)).
 | Feed | Posts with photos, likes, comments, follow, "For you" / "Following", share a win (with its fairness proof), report, delete. |
 | Chat | Global lobby, a room per game, tournament rooms, direct messages, big-win announcements, rate limit, word filter. |
 | Party rooms | Video + voice for up to 6 friends (WebRTC). The call stays docked while everyone moves between games, and shows what each person is playing. |
-| House games (free chips) | 32 games. Live rounds: Rocket (crash), Color Rush. Cards: Teen Patti, Andar Bahar, Dragon Tiger, Baccarat, Blackjack, Casino Hold'em, Video Poker (Jacks or Better), Hi-Lo. Wheels: Car Roulette, Zoo Roulette, Roulette, Lucky Wheel. Dice & numbers: Jhandi Munda, 7 Up 7 Down, Sic Bo, Dice, Keno, Limbo, Coin Flip. Arcade & slots: Mines, Tower, Plinko, Lucky Fishing, Scratch Card, Gem Match, Slots, Lucky 777, Lucky Racers. Sports: Penalty Shootout, Super Over (cricket). 96–99.5% RTP, all provably fair, each with its own Sit & Go and cup. |
-| Board & table games | Ludo (you vs 3 computer players) and 13-card Rummy (you vs the computer). Free play in the browser: no chips, nothing to win or lose. |
+| House games (free chips) | 38 games. Live rounds: Rocket (crash), Color Rush. Cards: Blackjack, Three Card Poker, Casino Hold'em, Video Poker (Jacks or Better), Baccarat, Hi-Lo, Dragon Tiger, Bull Bull, Lucky 7 Card, 32 Cards. Wheels: Roulette, Car Roulette, Zoo Roulette, Lucky Wheel. Dice & numbers: Craps, Chuck-a-Luck, Over/Under 7, Sic Bo, Fan Tan, Dice, Keno, Limbo, Coin Flip. Arcade & slots: Mines, Tower, Balloon, Road Cross, Plinko, Lucky Fishing, Scratch Card, Gem Match, Fruit Slots, Lucky 777, Lucky Racers. Sports: Penalty Shootout, Home Run Derby. 96–99.5% RTP, all provably fair, each with its own Sit & Go and cup. |
+| Board & table games | Ludo (you vs 3 computer players), Cutthroat Spades (you vs 3 bots) and Gin Rummy (you vs the computer). Free play in the browser: no chips, nothing to win or lose. |
 | Free $MATE cups | Free to enter. Always `FREEROLL_CONCURRENT` cups running, rotating through the games. Everyone gets the same chip stack and number of rounds; when the timer ends the top 10 stacks split `FREEROLL_PRIZE` tokens, paid on-chain from the treasury. |
 | Chip Sit & Go | Every game has 5- and 10-player chip cups (30 rounds, same stack, bet limits). Top places win chips. |
 | Player cups | Anyone signed in with a wallet can host a cup on any house game: name, prize, 30 min to 24 h, up to 5 to 500 players, public or invite-only. Players enter free. The host pays the prize in the token only (`TOKEN_MINT`) with a Solana Pay QR/link; the server finds the payment on-chain (right token, full amount, from the host's wallet, used once) before the cup goes live. Winners are paid from the treasury; any unwon part goes back to the host. The platform keeps `HOST_FEE_PCT` (10%) of the pool, shown to the host before paying and on the cup as "after 10% fee". |
@@ -81,7 +81,7 @@ Before switching `PAID_MODE` on you need: a lawyer's sign-off on skill-gaming ru
 ## Not built yet (next milestones)
 
 - **On-chain deposits and withdrawals of the token.** `token_balance` is an internal ledger only. Plan: an Anchor vault program that accepts only `TOKEN_MINT`, Helius webhooks to credit deposits, withdrawals signed by a Squads multisig with daily limits, most funds in cold storage, audit before launch.
-- **Multiplayer tables**: Ludo and Rummy with friends (today they are vs the computer), Teen Patti / Poker between players (chips only), and Carrom.
+- **Multiplayer tables**: Ludo, Spades and Gin Rummy with friends (today they are vs the computer), Poker between players (chips only), and Checkers.
 - **TURN server** for video (`ICE_SERVERS`). Without one, roughly 10–20% of users on strict networks can't connect video. Use coturn, Twilio, or switch to LiveKit for larger rooms.
 - Server-authoritative 2048 moves and bot detection for high-stakes tournaments (today the client knows the tile seed).
 - Postgres + Redis instead of SQLite when you scale past one server.

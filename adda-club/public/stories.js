@@ -47,7 +47,7 @@ const Stories = {
     this.refreshBar = () => document.body.contains(el) && this.bar(el);
   },
 
-  // ＋ Story: a photo from your gallery, or a text story on a colour background.
+  // ＋ Story: a photo from your gallery, or a text story on a color background.
   pick() {
     if (typeof menuSheet === 'function') return menuSheet([['📷', 'Photo story', () => this.photo()], ['Aa', 'Text story', () => this.text()]]);
     this.photo();
@@ -62,7 +62,7 @@ const Stories = {
     input.click();
   },
 
-  // Text story: type, pick a colour, and it's drawn as an image (so it works everywhere stories do).
+  // Text story: type, pick a color, and it's drawn as an image (so it works everywhere stories do).
   text() {
     let bg = 0;
     const o = document.createElement('div');

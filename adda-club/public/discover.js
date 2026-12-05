@@ -270,7 +270,7 @@ function profileEditor() {
       </div>
     </div>
     <div class="card stack">
-      <h3>Favourite games</h3><div class="pick" id="fg">${allGames.map((g) => `<button data-v="${g}" class="${st.favGames.has(g) ? 'on' : ''}">${GAME_ICONS[g] || '🎮'} ${esc(gameName(g))}</button>`).join('')}</div>
+      <h3>Favorite games</h3><div class="pick" id="fg">${allGames.map((g) => `<button data-v="${g}" class="${st.favGames.has(g) ? 'on' : ''}">${GAME_ICONS[g] || '🎮'} ${esc(gameName(g))}</button>`).join('')}</div>
       <h3>Interests</h3><div class="pick" id="it">${o.interests.map((t) => `<button data-v="${esc(t)}" class="${st.interests.has(t) ? 'on' : ''}">${esc(t)}</button>`).join('')}</div>
     </div>
     <div class="card spread"><label style="margin:0;display:flex;gap:8px;align-items:center;font-size:15px;color:var(--text)"><input type="checkbox" id="vis" ${p.visible !== false ? 'checked' : ''}> Show me in Discover</label>

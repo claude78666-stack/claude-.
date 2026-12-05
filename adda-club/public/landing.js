@@ -16,18 +16,18 @@ function phoneMock() {
         <div class="dc-stack">
           <div class="dc dc-back">${lpImg('m-sun')}</div>
           <div class="dc dc-front">${lpImg('w-happy')}<span class="stamp">LIKE</span>
-            <div class="dc-info"><b>Aisha, 24</b><small>📍 3 km · online now</small><div class="dc-tags"><span>🃏 Teen Patti</span><span>🚀 Crash</span><span>📹 Video</span></div></div></div>
+            <div class="dc-info"><b>Ashley, 24</b><small>📍 3 km · online now</small><div class="dc-tags"><span>♠️ Blackjack</span><span>🚀 Crash</span><span>📹 Video</span></div></div></div>
         </div>
         <div class="dc-btns"><i>✕</i><i class="st">⭐</i><i class="lk">💘</i></div>
-        <div class="match-pop"><div class="mp-avs">${lpImg('m-denim')}${lpImg('w-happy')}</div><b>It's a match!</b><small>You both love Teen Patti</small><span class="mp-btn">📹 Start a video room</span></div>
+        <div class="match-pop"><div class="mp-avs">${lpImg('m-denim')}${lpImg('w-happy')}</div><b>It's a match!</b><small>You both love Blackjack</small><span class="mp-btn">📹 Start a video room</span></div>
       </div>
 
       <div class="scr scr-video" data-name="Video rooms">
         <div class="sh"><b>Friday night 🎉</b><span class="live">● LIVE</span></div>
         <div class="vr-grid">
-          <div class="vt talk">${lpImg('m-denim')}<span>Arjun</span></div>
+          <div class="vt talk">${lpImg('m-denim')}<span>Jake</span></div>
           <div class="vt">${lpImg('w-orange')}<span>Zoe</span></div>
-          <div class="vt">${lpImg('m-green')}<span>Rahul</span></div>
+          <div class="vt">${lpImg('m-green')}<span>Tyler</span></div>
           <div class="vt">${lpImg('w-happy2')}<span>Mia</span></div>
         </div>
         <div class="vr-game"><div class="vr-top"><b>🚀 Crash · together</b><span class="mult" data-mult>1.00×</span></div>
@@ -45,10 +45,10 @@ function phoneMock() {
       </div>
 
       <div class="scr scr-chat" data-name="Streaks">
-        <div class="sh ch-head">${lpImg('m-floor', '', 'av')}<div><b>Rohan</b><small>playing Teen Patti</small></div><span class="streak">🔥 12</span></div>
+        <div class="sh ch-head">${lpImg('m-floor', '', 'av')}<div><b>Ryan</b><small>playing Craps</small></div><span class="streak">🔥 12</span></div>
         <div class="ch-body">
           <div class="bub them">rematch? 😤</div>
-          <div class="bub me">you're on. loser buys chai ☕</div>
+          <div class="bub me">you're on. loser buys coffee ☕</div>
           <div class="bub sys">🔥 12-day streak! You both kept it going</div>
           <div class="bub them">joining the room 📹</div>
           <div class="bub me">😘 see you there</div>
@@ -63,7 +63,7 @@ function phoneMock() {
 
 function landing() {
   const sym = '$' + esc(App.cfg.tokenSymbol), name = esc(App.cfg.appName);
-  const nGames = App.gameMeta.games.length + 4; // + 2048, Math Sprint, Ludo, Rummy
+  const nGames = App.gameMeta.games.length + 5; // + 2048, Math Sprint, Ludo, Spades, Gin Rummy
   const phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   const inWallet = walletProviders().length > 0; // already inside Phantom/Solflare's browser, or a desktop extension
   const games = [...App.gameMeta.games.map((g) => [GAME_ICONS[g.id], g.name, g.id]), ['🔢', '2048 Speed Run', 'g2048'], ['🧮', 'Math Sprint', 'math']];
@@ -118,7 +118,7 @@ function landing() {
       <div class="lx-head" data-r><span class="kicker">Everything for game night</span><h2>Your friends, your games, <span class="shine">one room.</span></h2></div>
       <div class="bento">
         <a class="bx bx-video" href="#/rooms" data-r>${lpImg('g-group', 'Friends playing games together on a couch')}<div class="bx-shade"></div>
-          <div class="bx-txt"><span class="bx-ico">📹</span><h3>Party rooms on video</h3><p>Up to 6 friends face to face. The call stays open while you hop from Crash to Teen Patti.</p></div>
+          <div class="bx-txt"><span class="bx-ico">📹</span><h3>Party rooms on video</h3><p>Up to 6 friends face to face. The call stays open while you hop from Crash to Blackjack.</p></div>
           <div class="bx-tiles">${['v-wave', 'v-call', 'v-people'].map((f) => `<span>${lpImg(f)}</span>`).join('')}<span class="more">+3</span></div></a>
         <a class="bx bx-discover" href="#/discover" data-r><div class="fan">${lpImg('w-pink')}${lpImg('m-denim2')}${lpImg('w-table')}</div>
           <div class="bx-txt"><span class="bx-ico">💘</span><h3>Discover</h3><p>Swipe on people who play what you play. Friends, dates or both. 18+.</p></div></a>
@@ -154,7 +154,7 @@ function landing() {
       <div class="lx-head" data-r><span class="kicker">Start in a minute</span><h2>Three taps to game night</h2></div>
       <div class="lx-how">
         <div class="card" data-r><span class="l-num">1</span><h3>Connect your wallet</h3><p class="muted">Phantom, Solflare or Backpack. Sign one free message. We never see your keys.</p></div>
-        <div class="card" data-r><span class="l-num">2</span><h3>Make it yours</h3><p class="muted">Pick an avatar, add favourite games, post a story, turn on Discover if you like.</p></div>
+        <div class="card" data-r><span class="l-num">2</span><h3>Make it yours</h3><p class="muted">Pick an avatar, add favorite games, post a story, turn on Discover if you like.</p></div>
         <div class="card" data-r><span class="l-num">3</span><h3>Play &amp; win</h3><p class="muted">Open a video room, swipe for a playmate or join a free cup. Prizes land in your wallet.</p></div>
       </div>
     </section>

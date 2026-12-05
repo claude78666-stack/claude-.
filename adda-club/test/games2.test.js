@@ -63,9 +63,14 @@ test('step games pay ~98% however you play them', () => {
   }
   const pen = stepRtp('penalty', {}, (st, i) => (st.kicks.length >= 1 + (i % 5) ? ['cashout'] : ['shoot', { zone: i % 5 }]));
   console.log(`penalty        ${pen.toFixed(2)}%`); assert.ok(Math.abs(pen - 98) < 2.5);
-  const shots = ['defend', 'drive', 'loft'];
-  const cr = stepRtp('cricket', {}, (st, i) => (st.balls.length >= 1 + (i % 6) ? ['cashout'] : ['shot', { shot: shots[(i + st.balls.length) % 3] }]));
-  console.log(`cricket        ${cr.toFixed(2)}%`); assert.ok(Math.abs(cr - 98) < 2.5);
+  const shots = ['bunt', 'liner', 'fences'];
+  const cr = stepRtp('homerun', {}, (st, i) => (st.balls.length >= 1 + (i % 6) ? ['cashout'] : ['shot', { shot: shots[(i + st.balls.length) % 3] }]));
+  console.log(`homerun        ${cr.toFixed(2)}%`); assert.ok(Math.abs(cr - 98) < 2.5);
+  // Three Card Poker with the classic strategy: play Q-6-4 or better, else fold.
+  const { threeCardRank } = require('../server/games');
+  const q64 = (h) => { const r = threeCardRank(h); if (r.cat > 1) return true; const v = h.map((c) => c.r).sort((a, b) => b - a); return v[0] > 12 || (v[0] === 12 && (v[1] > 6 || (v[1] === 6 && v[2] >= 4))); };
+  const tc = stepRtp('threecard', {}, (st) => [q64(st.you) ? 'play' : 'fold'], 300000);
+  console.log(`threecard      ${tc.toFixed(2)}%`); assert.ok(Math.abs(tc - 98) < 1.2, 'threecard ' + tc);
 });
 
 test('video poker and hold\'em return close to their tables with simple play', () => {
@@ -120,14 +125,15 @@ test('Lucky 7 Card, 32 Cards, Balloon and Road Cross pay what they advertise', (
   assert.equal(st.pumps, 20); assert.equal(r.mult, 7.97);
 });
 
-test('Muflis, Joker Teen Patti, Bull Bull and Fan Tan pay what they say', () => {
-  for (const [id, p, expect] of [['muflis', {}, 98], ['jokerpatti', {}, 98.5], ['bullbull', { pick: 'player' }, 97], ['bullbull', { pick: 'banker' }, 97],
+test('Craps, Chuck-a-Luck, Bull Bull and Fan Tan pay what they say', () => {
+  for (const [id, p, expect] of [['craps', { pick: 'pass' }, 98.6], ['craps', { pick: 'dontpass' }, 98.6], ['craps', { pick: 'field' }, 97.2], ['chuckaluck', { pick: 4 }, 97.2],
+    ['bullbull', { pick: 'player' }, 97], ['bullbull', { pick: 'banker' }, 97],
     ['fantan', { pick: 'n3' }, 97], ['fantan', { pick: 'odd' }, 97], ['fantan', { pick: 'big' }, 97]]) {
-    const r = sim(id, p, id === 'jokerpatti' ? 60000 : 150000);
+    const r = sim(id, p, 200000);
     console.log(`${id.padEnd(12)} ${JSON.stringify(p).padEnd(16)} simulated ${r.toFixed(2)}%`);
     assert.ok(Math.abs(r - expect) < 1.6, `${id} ${JSON.stringify(p)} RTP ${r}`);
   }
-  const { bullOf, bestWithWild } = require('../server/games2');
+  const { bullOf } = require('../server/games2');
   const c = (r, s = 'S') => ({ r, s });
   // 10-J-K make 30; 7 + 3 = 10 -> Bull Bull
   assert.equal(bullOf([c(10), c(11), c(13), c(7, 'H'), c(3, 'D')]).bull, 10);
@@ -135,7 +141,11 @@ test('Muflis, Joker Teen Patti, Bull Bull and Fan Tan pay what they say', () => 
   assert.equal(bullOf([c(2), c(3), c(5), c(9, 'H'), c(4, 'D')]).bull, 3);
   // no three cards make a multiple of ten
   assert.equal(bullOf([c(14), c(14, 'H'), c(14, 'D'), c(2), c(2, 'H')]).bull, 0);
-  // one wild 9 next to K-Q of hearts makes a pure sequence A-K-Q
-  assert.equal(bestWithWild([c(13, 'H'), c(12, 'H'), c(9, 'C')], 9).name, 'Pure Sequence');
-  assert.equal(bestWithWild([c(5, 'H'), c(9, 'D'), c(9, 'C')], 9).name, 'Trail');
+  const { threeCardRank } = require('../server/games');
+  const { threeCardPay } = require('../server/games2');
+  assert.equal(threeCardRank([c(14, 'H'), c(2, 'C'), c(3, 'D')]).name, 'Straight');
+  assert.ok(threeCardRank([c(14, 'H'), c(2, 'C'), c(3, 'D')]).score < threeCardRank([c(4, 'H'), c(2, 'C'), c(3, 'D')]).score, 'A-2-3 is the lowest straight');
+  // dealer J-high doesn't qualify: Ante 1:1, Play back (3 Antes returned), plus 1 for the straight bonus
+  assert.deepEqual(threeCardPay([c(4, 'H'), c(5, 'C'), c(6, 'D')], [c(11, 'H'), c(9, 'C'), c(2, 'D')]), { ret: 4, qualifies: false, bonus: 1, outcome: 'noqualify' });
+  assert.equal(threeCardPay([c(2, 'H'), c(5, 'C'), c(9, 'D')], [c(12, 'H'), c(9, 'C'), c(3, 'D')]).outcome, 'lose');
 });

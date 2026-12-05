@@ -916,7 +916,7 @@ body .layout .view > .discover, body .view > .discover { max-width: 440px; }
 .kicks span { display: flex; flex-direction: column; align-items: center; font-size: 22px; width: 52px; padding: 4px; border-radius: 10px; background: var(--card2); }
 .kicks small { font-size: 11px; color: var(--muted); font-weight: 700; }
 .kicks .goal-ok { background: rgba(46,229,157,.18); } .kicks .goal-miss { background: rgba(255,84,112,.2); }
-/* cricket */
+/* Home Run Derby (scoreboard) */
 .scoreboard { display: flex; gap: 12px; }
 .scoreboard > div { min-width: 110px; padding: 10px 16px; border-radius: 14px; background: #04130d; border: 2px solid #166534; display: flex; flex-direction: column; }
 .scoreboard small { font-size: 11px; letter-spacing: .12em; color: #86efac; }
@@ -966,8 +966,6 @@ body .layout .view > .discover, body .view > .discover { max-width: 440px; }
 .r-stock:not(:disabled) .pcard, .r-pile:not(:disabled) .pcard { box-shadow: 0 0 0 3px var(--sun), 0 6px 18px rgba(0,0,0,.4); }
 .r-msg { flex: 1; color: #ecfdf5; font-weight: 600; }
 .pcard.empty { background: transparent; border: 2px dashed rgba(255,255,255,.3); box-shadow: none; }
-.pcard.joker { background: linear-gradient(135deg, #fdf4ff, #fae8ff); color: #a21caf; font-size: 26px; }
-.pcard.joker small { font-size: 8px; letter-spacing: .1em; }
 .pcard.wild { box-shadow: 0 0 0 3px #d946ef, 0 4px 12px rgba(0,0,0,.4); }
 .r-hand { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; min-height: 120px; }
 .r-group { display: flex; flex-direction: column; align-items: center; padding: 6px 8px 4px; border-radius: 14px; background: rgba(46,229,157,.08); border: 1px solid rgba(46,229,157,.3); }
@@ -1482,9 +1480,8 @@ div.pf-note, .pf-note:not([data-note]) { cursor: default; }
   .view > .reels { max-width: none; width: min(440px, calc((100dvh - var(--top) - 44px) * 9 / 16)); margin: 0 auto; }
 }
 
-/* Teen Patti variants, Bull Bull, Fan Tan */
+/* Bull Bull, Fan Tan */
 .pcard.wild { box-shadow: 0 0 0 3px #facc15, 0 0 18px rgba(250,204,21,.55); }
-.tpv-joker .pcard { transform: rotate(-6deg); }
 .bb-side { width: 100%; text-align: center; border-radius: 14px; padding: 6px 4px; transition: background .3s; }
 .bb-side.won { background: rgba(52,211,153,.12); box-shadow: inset 0 0 0 2px rgba(52,211,153,.5); }
 .bb-hand { display: flex; justify-content: center; gap: 4px; flex-wrap: nowrap; }
@@ -1545,3 +1542,19 @@ div.pf-note, .pf-note:not([data-note]) { cursor: default; }
   .pf-vibe.compact .vibe-ic { font-size: 18px; }
   .pf-vibe.compact .vibe-t b { font-size: 13px; white-space: normal; line-height: 1.2; }
 }
+
+/* Craps, Chuck-a-Luck */
+.cr-table { width: 100%; max-width: 360px; margin: 6px auto 0; padding: 14px; border-radius: 18px; background: radial-gradient(ellipse at 50% 30%, #166534, #0b3b1c); border: 5px solid #78350f; text-align: center; }
+.cr-point { display: inline-block; padding: 3px 12px; border-radius: 20px; font-weight: 800; font-size: 13px; background: #111; color: #aaa; border: 2px solid #444; }
+.cr-point.on { background: #fff; color: #111; border-color: #fff; }
+.cr-dice { justify-content: center; margin: 12px 0 4px; }
+.cr-total { font-size: 34px; font-weight: 800; }
+.cr-log { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; min-height: 26px; }
+.cr-log span { min-width: 26px; padding: 2px 6px; border-radius: 8px; background: rgba(0,0,0,.35); font-weight: 700; font-size: 13px; }
+.cr-log span.pt { background: #facc15; color: #111; }
+.cr-log span.seven { background: #dc2626; }
+.ck-cage { display: flex; justify-content: center; gap: 12px; padding: 22px 26px; margin: 8px auto; border-radius: 50%; border: 3px solid #b45309; box-shadow: inset 0 0 0 6px rgba(180,83,9,.25); width: max-content; }
+.ck-cage.spin { animation: ckSpin .7s ease-out; }
+.ck-cage .dice-face.hit { color: #facc15; text-shadow: 0 0 14px rgba(250,204,21,.8); }
+@keyframes ckSpin { 0% { transform: rotate(0); } 60% { transform: rotate(320deg); } 100% { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ck-cage.spin { animation: none; } }

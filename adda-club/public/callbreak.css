@@ -1,4 +1,4 @@
-/* Callbreak (free play vs the computer) */
+/* Spades (free play vs the computer) and Gin Rummy table styles */
 .cb { position: relative; max-width: 720px; margin: 0 auto; }
 .cb-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-weight: 800; }
 .cb-bar .muted { font-weight: 600; font-size: 13px; }
@@ -68,4 +68,50 @@
   .cb-c, .cb-seat { transition: none; }
   .cb-c.ok, .cb-c.ok:hover { transform: none; }
   .cb .pcard { animation: none; }
+}
+
+/* spades: bid row */
+.cb-bids .btn.nil { width: auto; padding: 0 12px; }
+.cb-bids .btn.more { width: auto; padding: 0 12px; font-size: 14px; }
+.cb-more { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.cb-more.hidden { display: none; }
+.cb-pts { font-size: 12.5px; color: var(--muted, #a6a0c8); font-weight: 700; }
+.cb-tally.bust { color: #fb7185; }
+.cb-score tr.bags td { font-size: 11.5px; color: var(--muted, #a6a0c8); border-bottom: 0; }
+
+/* gin */
+.gin .r-group.meld { background: rgba(46,229,157,.1); border-color: rgba(46,229,157,.45); }
+.gin .r-group.loose > small { color: #fbbf24; }
+.gin .r-group .pcard small, .gin-reveal .pcard small { color: inherit; }
+.gin .r-card.in-meld .pcard { box-shadow: 0 0 0 2px rgba(46,229,157,.7); }
+.gin .pcard.laid { box-shadow: 0 0 0 3px #fbbf24, 0 0 12px rgba(251,191,36,.5); }
+.gin-score { text-align: right; font-size: 14px; }
+.gin-score small { display: block; color: var(--muted, #a6a0c8); font-size: 11.5px; }
+.gin-dw { font-size: 14px; color: var(--muted, #a6a0c8); }
+.gin-dw b { color: var(--text, #fff); font-size: 16px; }
+.gin-reveal { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.gin-reveal .r-group { padding: 4px 6px 2px; }
+.gin-reveal .r-card { cursor: default; }
+.gin-reveal .pcard { width: 40px; height: 56px; font-size: 15px; }
+.gin .r-msg .btn { margin-top: 6px; }
+@media (max-width: 760px) {
+  .gin .r-hand { gap: 8px; }
+  .gin .r-card { margin-left: -24px; }
+  .gin .r-card:first-child { margin-left: 0; }
+  .gin .r-table { padding: 12px; gap: 12px; min-height: 120px; }
+  .gin .r-msg { font-size: 13.5px; }
+}
+.gin .r-backs .gin-reveal .pcard { margin: 0; }
+/* gin: corner index so fanned cards stay readable, and one row per group on phones */
+.gin .r-hand .pcard, .gin-reveal .pcard { justify-content: flex-start; align-items: flex-start; padding: 5px 0 0 6px; line-height: 1.05; letter-spacing: -1px; }
+.gin .r-hand .pcard { font-size: 19px; } .gin .r-hand .pcard small { font-size: 19px; }
+.gin-reveal .pcard { padding: 3px 0 0 4px; font-size: 13px; } .gin-reveal .pcard small { font-size: 13px; }
+.gin .r-card { margin-left: -30px; }
+.gin .r-card:first-child { margin-left: 0; }
+.gin-reveal .r-card { margin-left: -22px; }
+.gin-reveal .r-card:first-child { margin-left: 0; }
+@media (max-width: 760px) {
+  .gin .r-cards { flex-wrap: nowrap; }
+  .gin .r-hand .r-card { margin-left: -38px; }
+  .gin .r-hand .r-card:first-child { margin-left: 0; }
 }

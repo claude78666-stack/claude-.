@@ -1,4 +1,4 @@
-// More YONO-style house games. FREE CHIPS ONLY, like everything in games.js.
+// More house games. FREE CHIPS ONLY, like everything in games.js.
 // Instant games return { mult, detail }. Step games keep state between actions and
 // apply the house edge ONCE (mult = RTP / chance of getting there), so every way of
 // playing them pays back the same RTP on average.
@@ -210,7 +210,7 @@ const towerMult = (lv, k) => { const t = TOWER[lv]; return round2(0.98 / ((t.col
 const PENALTY_KICKS = 5, PENALTY_P = 3 / 5;
 const penMult = (k) => round2(0.98 / PENALTY_P ** k);
 
-const SHOTS = { defend: { out: 0.1, runs: 1 }, drive: { out: 0.25, runs: 4 }, loft: { out: 0.4, runs: 6 } };
+const SHOTS = { bunt: { out: 0.1, bases: 1 }, liner: { out: 0.25, bases: 2 }, fences: { out: 0.4, bases: 4 } }; // Home Run Derby swings
 
 
 // ---------- Balloon: pump, watch the multiplier grow, cash out before it pops ----------
@@ -308,24 +308,40 @@ const STEP = {
       nextMult: penMult(Math.min(PENALTY_KICKS, st.kicks.length + 1)), mults: Array.from({ length: PENALTY_KICKS }, (_, i) => penMult(i + 1)) }),
     detail: (st) => ({ kicks: st.kicks, miss: st.miss }),
   },
-  cricket: {
+  homerun: {
     start(rng) { return { rng, balls: [], survive: 1 }; },
     act(st, action, p) {
       const mult = () => round2(0.98 / st.survive);
-      if (action === 'cashout') { if (!st.balls.length) throw bad('Face at least one ball'); return { mult: mult() }; }
+      if (action === 'cashout') { if (!st.balls.length) throw bad('Take at least one pitch'); return { mult: mult() }; }
       if (action !== 'shot') throw bad('Unknown action');
       const shot = SHOTS[p.shot];
-      if (!shot) throw bad('Pick a shot');
+      if (!shot) throw bad('Pick a swing');
       const out = st.rng() < shot.out;
-      st.balls.push({ shot: p.shot, out, runs: out ? 0 : shot.runs });
+      st.balls.push({ shot: p.shot, out, bases: out ? 0 : shot.bases });
       if (out) return { mult: 0 };
       st.survive *= 1 - shot.out;
       if (st.balls.length === 6) return { mult: mult() };
       return {};
     },
-    view: (st) => ({ balls: st.balls, runs: st.balls.reduce((a, b) => a + b.runs, 0), currentMult: st.balls.length && !st.balls.at(-1).out ? round2(0.98 / st.survive) : 0,
+    view: (st) => ({ balls: st.balls, bases: st.balls.reduce((a, b) => a + b.bases, 0), currentMult: st.balls.length && !st.balls.at(-1).out ? round2(0.98 / st.survive) : 0,
       shots: Object.fromEntries(Object.entries(SHOTS).map(([k, s]) => [k, { ...s, next: round2(0.98 / (st.survive * (1 - s.out))) }])) }),
     detail: (st) => ({ balls: st.balls }),
+  },
+  threecard: {
+    // Three Card Poker: your bet is the Ante. See your 3 cards, then Fold or Play (another Ante).
+    // Dealer needs Queen-high to qualify. Ante Bonus pays on a straight or better, win or lose.
+    start(rng) { const d = shuffle(rng, 52).map(cardOf); return { you: d.slice(0, 3), dealer: d.slice(3, 6), stage: 'deal' }; },
+    act(st, action) {
+      if (action === 'fold') { st.stage = 'folded'; return { mult: 0 }; }
+      if (action !== 'play') throw bad('Unknown action');
+      st.stage = 'showdown';
+      const r = threeCardPay(st.you, st.dealer);
+      Object.assign(st, r);
+      return { extraBet: st.bet, ret: r.ret * st.bet }; // the Play bet is one more Ante
+    },
+    view: (st, done) => ({ you: st.you, dealer: done ? st.dealer : null, stage: st.stage, youHand: tcRank(st.you).name,
+      dealerHand: done ? tcRank(st.dealer).name : null, qualifies: st.qualifies, bonus: st.bonus, outcome: st.outcome, bonusTable: TCP_BONUS }),
+    detail: (st) => ({ you: st.you, dealer: st.dealer, stage: st.stage, outcome: st.outcome }),
   },
   holdem: {
     // Casino Hold'em: ante, see the flop, then fold or call (2x ante). Dealer needs a pair of 4s to qualify.
@@ -388,36 +404,6 @@ function cards32(rng, p) {
 }
 
 
-// ---------- Teen Patti variants: your 3 cards vs the dealer's ----------
-// Both sides are dealt the same way, so a win and a loss are equally likely. Win 1.96x, tie returns the bet (~98%).
-const tpRank = (h) => require('./games').teenPattiRank(h); // loaded on use: games.js requires this file
-// Muflis: everything is upside down, the LOWEST hand wins (2-3-5 of mixed suits is the best).
-function muflis(rng) {
-  const deck = shuffle(rng, 52);
-  const player = [0, 2, 4].map((i) => cardOf(deck[i])), dealer = [1, 3, 5].map((i) => cardOf(deck[i]));
-  const pr = tpRank(player), dr = tpRank(dealer);
-  const outcome = pr.score < dr.score ? 'win' : pr.score > dr.score ? 'lose' : 'tie';
-  return { mult: outcome === 'win' ? 1.96 : outcome === 'tie' ? 1 : 0, detail: { player, dealer, playerHand: pr.name, dealerHand: dr.name, outcome } };
-}
-// Joker: a joker card is turned up first; every card of that rank is wild and becomes whatever makes the best hand.
-function bestWithWild(hand, wildRank) {
-  const fixed = hand.filter((c) => c.r !== wildRank), wild = hand.length - fixed.length;
-  if (!wild) return tpRank(hand);
-  if (wild === 3) return tpRank([{ r: 14, s: 'S' }, { r: 14, s: 'H' }, { r: 14, s: 'D' }]);
-  if (wild === 2) return tpRank([fixed[0], { ...fixed[0], s: 'X' }, { ...fixed[0], s: 'Y' }]); // a trail of the other card
-  let best = null;
-  for (let r = 2; r <= 14; r++) for (const st of 'SHDC') { const x = tpRank([...fixed, { r, s: st }]); if (!best || x.score > best.score) best = x; }
-  return best;
-}
-function jokerpatti(rng) {
-  const deck = shuffle(rng, 52);
-  const joker = cardOf(deck[0]);
-  const player = [1, 3, 5].map((i) => cardOf(deck[i])), dealer = [2, 4, 6].map((i) => cardOf(deck[i]));
-  const pr = bestWithWild(player, joker.r), dr = bestWithWild(dealer, joker.r);
-  const outcome = pr.score > dr.score ? 'win' : pr.score < dr.score ? 'lose' : 'tie';
-  return { mult: outcome === 'win' ? 1.96 : outcome === 'tie' ? 1 : 0, detail: { joker, player, dealer, playerHand: pr.name, dealerHand: dr.name, outcome } };
-}
-
 // ---------- Bull Bull: Player vs Banker, five cards each ----------
 // Find 3 cards that add up to a multiple of 10 (J, Q, K and 10 count 10, A counts 1). The other two cards give
 // your bull (their total's last digit; 0 is Bull Bull, the best). No such 3 = no bull. A tie goes to the higher top card.
@@ -456,7 +442,65 @@ function fantan(rng, p) {
   return { mult: fanWins(pick, left) ? FANTAN[pick] : 0, detail: { beans, left, pick } };
 }
 
-const INSTANT2 = { baccarat, sicbo, zoo, carroulette, fishing, scratch, gems, lucky777, lucky7card, cards32, muflis, jokerpatti, bullbull, fantan };
+
+// ---------- Three Card Poker payouts (in Antes, both bets in: Ante + Play = 2) ----------
+const tcRank = (h) => require('./games').threeCardRank(h); // loaded on use: games.js requires this file
+const TCP_BONUS = { 6: 5, 5: 4, 4: 1 }; // Ante Bonus by hand category: straight flush 5:1, three of a kind 4:1, straight 1:1
+function threeCardPay(you, dealer) {
+  const y = tcRank(you), d = tcRank(dealer);
+  const qualifies = d.cat > 1 || [...dealer].some((c) => c.r >= 12);
+  const bonus = TCP_BONUS[y.cat] || 0;
+  let ret, outcome;
+  if (!qualifies) { ret = 3; outcome = 'noqualify'; }           // Ante pays 1:1, Play is returned
+  else if (y.score > d.score) { ret = 4; outcome = 'win'; }      // both pay 1:1
+  else if (y.score === d.score) { ret = 2; outcome = 'tie'; }    // both returned
+  else { ret = 0; outcome = 'lose'; }
+  return { ret: ret + bonus, qualifies, bonus, outcome };
+}
+
+// ---------- Craps: the whole bet plays out in one go ----------
+// Pass Line: 7 or 11 wins on the come-out roll, 2, 3 or 12 loses; anything else is the point, then roll it again before a 7.
+// Don't Pass is the opposite (12 on the come-out is a push). Field is one roll: 3, 4, 9, 10, 11 pay even money, 2 pays double, 12 triple.
+const CRAPS = { pass: 2, dontpass: 2, field: 2, field2: 3, field12: 4 }; // Pass 98.6%, Don't Pass 98.6%, Field 97.2%
+function crapsRun(rng) {
+  const roll = () => { const a = 1 + Math.floor(rng() * 6), b = 1 + Math.floor(rng() * 6); return [a, b]; };
+  const rolls = [roll()];
+  const sum = (r) => r[0] + r[1];
+  const first = sum(rolls[0]);
+  let point = null, passWins;
+  if ([7, 11].includes(first)) passWins = true;
+  else if ([2, 3, 12].includes(first)) passWins = false;
+  else {
+    point = first;
+    for (let i = 0; i < 500; i++) { const r = roll(); rolls.push(r); if (sum(r) === point) { passWins = true; break; } if (sum(r) === 7) { passWins = false; break; } }
+    if (passWins === undefined) passWins = false;
+  }
+  return { rolls, point, passWins, first };
+}
+function craps(rng, p) {
+  const pick = ['pass', 'dontpass', 'field'].includes(p.pick) ? p.pick : 'pass';
+  if (pick === 'field') {
+    const r = [1 + Math.floor(rng() * 6), 1 + Math.floor(rng() * 6)], t = r[0] + r[1];
+    const mult = t === 2 ? CRAPS.field2 : t === 12 ? CRAPS.field12 : [3, 4, 9, 10, 11].includes(t) ? CRAPS.field : 0;
+    return { mult, detail: { pick, rolls: [r], total: t } };
+  }
+  const run = crapsRun(rng);
+  let mult;
+  if (pick === 'pass') mult = run.passWins ? CRAPS.pass : 0;
+  else mult = run.first === 12 ? 1 : run.passWins ? 0 : CRAPS.dontpass;
+  return { mult, detail: { pick, rolls: run.rolls, point: run.point, passWins: run.passWins } };
+}
+
+// ---------- Chuck-a-Luck: three dice in a cage, pick a number 1–6 ----------
+const CHUCK = { 1: 2, 2: 3, 3: 15 }; // one die: even money; two: 2:1; all three: 14:1 (~97%)
+function chuckaluck(rng, p) {
+  const pick = Math.min(6, Math.max(1, Math.floor(Number(p.pick)) || 1));
+  const dice = [0, 0, 0].map(() => 1 + Math.floor(rng() * 6));
+  const hits = dice.filter((d) => d === pick).length;
+  return { mult: CHUCK[hits] || 0, detail: { dice, pick, hits } };
+}
+
+const INSTANT2 = { baccarat, sicbo, zoo, carroulette, fishing, scratch, gems, lucky777, lucky7card, cards32, bullbull, fantan, craps, chuckaluck };
 
 const CATALOG2 = [
   { id: 'baccarat', name: 'Baccarat', rtp: 98.9, group: 'cards', desc: 'Player or Banker: whose hand gets closest to 9?' },
@@ -475,11 +519,12 @@ const CATALOG2 = [
   { id: 'cards32', name: '32 Cards', rtp: 96.5, group: 'cards', desc: 'Four players on 8, 9, 10 and 11. Highest total after a draw wins.' },
   { id: 'balloon', name: 'Balloon', rtp: 97, group: 'arcade', desc: 'Pump it up and cash out before it pops. Up to 20 pumps.' },
   { id: 'roadcross', name: 'Road Cross', rtp: 97, group: 'arcade', desc: 'Hop the chicken across 10 lanes of traffic. Cash out any time.' },
-  { id: 'muflis', name: 'Muflis Teen Patti', rtp: 98, group: 'cards', desc: 'Teen Patti upside down: the LOWEST hand wins.' },
-  { id: 'jokerpatti', name: 'Joker Teen Patti', rtp: 98.5, group: 'cards', desc: 'A joker rank is turned up. Those cards are wild.' },
+  { id: 'threecard', name: 'Three Card Poker', rtp: 98, group: 'cards', desc: 'Three cards vs the dealer. Ante, then play or fold. Bonus for a straight or better.' },
+  { id: 'craps', name: 'Craps', rtp: 98.6, group: 'dice', desc: 'Pass Line, Don\'t Pass or the Field. Roll the point before a 7.' },
+  { id: 'chuckaluck', name: 'Chuck-a-Luck', rtp: 97, group: 'dice', desc: 'Three dice in the cage. Pick a number: the more dice show it, the more you win.' },
   { id: 'bullbull', name: 'Bull Bull', rtp: 97, group: 'cards', desc: 'Five cards each. Make ten with three, the other two are your bull.' },
   { id: 'fantan', name: 'Fan Tan', rtp: 97, group: 'dice', desc: 'Beans are counted off in fours. Guess what is left: 1, 2, 3 or 4.' },
-  { id: 'cricket', name: 'Super Over', rtp: 98, group: 'sports', desc: 'Six balls. Defend, drive or loft: bigger shots, bigger risk.' },
+  { id: 'homerun', name: 'Home Run Derby', rtp: 98, group: 'sports', desc: 'Six pitches. Bunt, line drive or swing for the fences: bigger swings, bigger risk.' },
 ];
 
-module.exports = { bullOf, bestWithWild, INSTANT2, STEP, CATALOG2, rank5, best7, vpMult, META: { sicbo: SICBO, zoo: { animals: ZOO, group: ZOO_GROUP }, cars: CARS, fish: FISH, gems: GEM_PAYS, lucky7: LUCKY7, scratch: SCRATCH.filter((x) => x.s).map((x) => [x.s, x.m]), videopoker: VP_PAY, tower: TOWER, shots: SHOTS, lucky7card: L7C, cards32: C32, balloon: BALLOON, road: ROAD, bullbull: BULL, fantan: FANTAN } };
+module.exports = { bullOf, threeCardPay, crapsRun, INSTANT2, STEP, CATALOG2, rank5, best7, vpMult, META: { sicbo: SICBO, zoo: { animals: ZOO, group: ZOO_GROUP }, cars: CARS, fish: FISH, gems: GEM_PAYS, lucky7: LUCKY7, scratch: SCRATCH.filter((x) => x.s).map((x) => [x.s, x.m]), videopoker: VP_PAY, tower: TOWER, shots: SHOTS, lucky7card: L7C, cards32: C32, balloon: BALLOON, road: ROAD, bullbull: BULL, fantan: FANTAN, craps: CRAPS, chuckaluck: CHUCK, threecard: TCP_BONUS } };

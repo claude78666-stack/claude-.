@@ -467,7 +467,7 @@ setInterval(() => { try { social.cleanup(); } catch (e) { console.error('stories
 
 // ---------- house games (free chips) ----------
 app.get('/api/games', (req, res) => res.json({ games: games.CATALOG, plinko: games.PLINKO, wheel: games.WHEEL, slots: games.SLOTS,
-  jhandi: { table: games.JHANDI, symbols: games.JHANDI_SYMBOLS }, keno: games.KENO, racers: games.RACERS, more: require('./games2').META }));
+  keno: games.KENO, racers: games.RACERS, more: require('./games2').META }));
 app.get('/api/fair', auth.requireUser, wrap((req) => fair.publicSeeds(req.user.id)));
 app.post('/api/fair/rotate', auth.requireUser, wrap((req) => {
   // Revealing the server seed while a round is open would reveal that round's outcome (mines, cards).

@@ -30,7 +30,7 @@ window.addEventListener('hashchange', route);
 async function home() {
   if (!App.me) return landing();
   const meta = App.gameMeta;
-  const hot = ['crash', 'colors', 'teenpatti', 'andarbahar', 'jhandimunda', 'dragontiger'];
+  const hot = ['crash', 'blackjack', 'craps', 'roulette', 'threecard', 'plinko'];
   let bonus = '';
   if (App.me) {
     const ready = Date.now() >= App.me.nextBonusAt;
@@ -40,7 +40,7 @@ async function home() {
     <section class="hero">
       <span class="eyebrow">❤️ Games are better together</span>
       <h1>Play with your people.</h1>
-      <p>Jump on video with friends, play ${App.gameMeta.games.length + 4} games together (Ludo and Rummy too), chat with everyone and win free $${esc(App.cfg.tokenSymbol)} tournaments.</p>
+      <p>Jump on video with friends, play ${App.gameMeta.games.length + 5} games together (Ludo, Spades and Gin Rummy too), chat with everyone and win free $${esc(App.cfg.tokenSymbol)} tournaments.</p>
       <div class="row">${App.me ? `<a class="btn primary" href="#/discover">💘 Find a playmate</a><a class="btn" href="#/rooms">📹 Start a room</a>${bonus}` : `<button class="btn primary" data-action="connect">Connect wallet</button><a class="btn" href="#/games">Browse games</a>`}</div>
     </section>
     <div id="free-cups"></div>
@@ -89,7 +89,7 @@ function terms() {
     <h3>Safety</h3><p>Meet in public, never send money or seed phrases to anyone, and use Block and Report. We remove accounts that harass, scam or post explicit content.</p>
     ${siteFooter()}</div>`;
 }
-const NEW_GAMES = new Set(['muflis', 'jokerpatti', 'bullbull', 'fantan', 'callbreak']);
+const NEW_GAMES = new Set(['threecard', 'craps', 'chuckaluck', 'homerun', 'spades', 'gin']);
 function gameCard(g) {
   return `<a class="card game-card" style="${gameColors(g.id)}" href="#/game/${g.id}">${g.type === 'live' ? '<span class="badge hot live">live</span>' : `<span class="badge">${g.rtp}% RTP</span>`}${NEW_GAMES.has(g.id) ? '<span class="badge hot new-g">new</span>' : ''}
     <div class="icon">${GAME_ICONS[g.id]}</div><h3>${esc(g.name)}</h3><p>${esc(g.desc)}</p></a>`;
@@ -98,11 +98,11 @@ function gameCard(g) {
 // ---------- Games ----------
 const GAME_GROUPS = [
   ['Live rounds', ['crash', 'colors']],
-  ['Cards', ['teenpatti', 'muflis', 'jokerpatti', 'andarbahar', 'bullbull', 'dragontiger', 'lucky7card', 'cards32', 'baccarat', 'blackjack', 'holdem', 'videopoker', 'hilo']],
+  ['Cards', ['blackjack', 'threecard', 'holdem', 'videopoker', 'baccarat', 'hilo', 'bullbull', 'dragontiger', 'lucky7card', 'cards32']],
   ['Wheels', ['carroulette', 'zoo', 'roulette', 'wheel']],
-  ['Dice & numbers', ['jhandimunda', 'sevenup', 'fantan', 'sicbo', 'dice', 'keno', 'limbo', 'coinflip']],
+  ['Dice & numbers', ['craps', 'chuckaluck', 'sevenup', 'sicbo', 'fantan', 'dice', 'keno', 'limbo', 'coinflip']],
   ['Arcade & slots', ['balloon', 'roadcross', 'mines', 'tower', 'plinko', 'fishing', 'scratch', 'gems', 'slots', 'lucky777', 'racers']],
-  ['Sports', ['penalty', 'cricket']],
+  ['Sports', ['homerun', 'penalty']],
 ];
 function gamesPage() {
   const by = (ids) => ids.map((id) => App.gameMeta.games.find((g) => g.id === id)).filter(Boolean).map(gameCard).join('');
@@ -116,13 +116,13 @@ function gamesPage() {
     <p class="note">Play any game solo with <b>free chips</b>, or enter it as a <a href="#/tournaments"><b>tournament</b></a>: free $${esc(App.cfg.tokenSymbol)} cups and chip Sit &amp; Go lobbies run for every game. RTP = how much of every bet comes back on average. Every result is provably fair.</p>
     ${GAME_GROUPS.map(([title, ids]) => `<div class="section-title"><h2>${title}</h2></div><div class="grid">${by(ids)}</div>`).join('')}
     <div class="section-title"><h2>Skill games</h2></div><div class="grid">
-      <a class="card game-card" style="${gameColors('g2048')}" href="#/practice/g2048"><span class="badge skill">skill</span><div class="icon">🔢</div><h3>2048 Speed Run</h3><p>Practise free, then enter a tournament.</p></a>
-      <a class="card game-card" style="${gameColors('math')}" href="#/practice/math"><span class="badge skill">skill</span><div class="icon">🧮</div><h3>Math Sprint</h3><p>Practise free, then enter a tournament.</p></a></div>
+      <a class="card game-card" style="${gameColors('g2048')}" href="#/practice/g2048"><span class="badge skill">skill</span><div class="icon">🔢</div><h3>2048 Speed Run</h3><p>Practice free, then enter a tournament.</p></a>
+      <a class="card game-card" style="${gameColors('math')}" href="#/practice/math"><span class="badge skill">skill</span><div class="icon">🧮</div><h3>Math Sprint</h3><p>Practice free, then enter a tournament.</p></a></div>
     <div class="section-title"><h2>Board &amp; table games</h2><span class="muted" style="font-size:13px">vs the computer · just for fun, no chips</span></div><div class="grid">
       <a class="card game-card" style="${gameColors('ludo')}" href="#/fun/ludo"><span class="badge">free play</span><div class="icon">🎲</div><h3>Ludo</h3><p>Race your 4 tokens home against 3 computer players.</p></a>
-      <a class="card game-card" style="${gameColors('rummy')}" href="#/fun/rummy"><span class="badge">free play</span><div class="icon">🃏</div><h3>Rummy</h3><p>13 cards. Make sequences and sets, then declare.</p></a>
-      <a class="card game-card" style="${gameColors('callbreak')}" href="#/fun/callbreak"><span class="badge">free play</span><span class="badge hot new-g">new</span><div class="icon">♠️</div><h3>Callbreak</h3><p>Bid your tricks, spades are trump. 5 rounds vs 3 bots.</p></a></div>
-    <p class="note" style="margin-top:20px">Coming next: Carrom, and Ludo, Rummy and Callbreak tables with your friends.</p>
+      <a class="card game-card" style="${gameColors('spades')}" href="#/fun/spades"><span class="badge">free play</span><span class="badge hot new-g">new</span><div class="icon">♠️</div><h3>Spades</h3><p>Cutthroat Spades: bid your tricks, watch your bags. vs 3 bots.</p></a>
+      <a class="card game-card" style="${gameColors('gin')}" href="#/fun/gin"><span class="badge">free play</span><span class="badge hot new-g">new</span><div class="icon">♥️</div><h3>Gin Rummy</h3><p>10 cards. Make sets and runs, knock or go gin. First to 100.</p></a></div>
+    <p class="note" style="margin-top:20px">Coming next: Checkers, and Spades and Gin Rummy tables with your friends.</p>
     ${disclaimer()}</div>`;
   $('[data-hub="make"]').onclick = guard(() => Cups.create());
   $('[data-hub="call"]').onclick = guard(() => Create.call());
@@ -162,7 +162,7 @@ function practice(game) {
 
 function funGame(game) {
   if (!FunGames[game]) return gamesPage();
-  window.currentGameName = { ludo: 'Ludo', rummy: 'Rummy', callbreak: 'Callbreak' }[game];
+  window.currentGameName = { ludo: 'Ludo', spades: 'Spades', gin: 'Gin Rummy' }[game];
   view.innerHTML = `<div><div class="spread"><h1>${GAME_ICONS[game]} ${window.currentGameName}</h1><span class="row"><span class="badge">vs computer · free play</span><button class="btn small primary" data-call>${callLabel()}</button></span></div><div id="fun"></div></div>`;
   App.cleanup = FunGames[game]($('#fun')) || null;
 }
@@ -323,7 +323,7 @@ async function tournaments() {
     token: !App.cfg.paidMode ? `<p class="note">${sym} entry fees are only for <b>skill</b> games and only where allowed. Coming soon, once deposits are audited and the legal setup is done.</p>`
       : !App.cfg.paidAvailableHere ? `<p class="note">Token skill cups aren't available in your region.</p>` : `<p class="note">Skill only. Fixed entry fee; the platform keeps a fixed cut and the rest goes to winners.</p>`,
   };
-  view.innerHTML = `<div><div class="spread"><h1>🏆 Tournaments</h1><div class="row"><a class="btn small" href="#/rewards">💸 My rewards</a><a class="btn small" href="#/practice/g2048">Practise 2048</a></div></div>
+  view.innerHTML = `<div><div class="spread"><h1>🏆 Tournaments</h1><div class="row"><a class="btn small" href="#/rewards">💸 My rewards</a><a class="btn small" href="#/practice/g2048">Practice 2048</a></div></div>
     <div class="row kind-tabs" style="margin:12px 0;overflow-x:auto;flex-wrap:nowrap">${tabs.map(([k, l]) => `<button class="btn small ${tab === k ? 'sel' : ''}" data-t="${k}">${l}</button>`).join('')}</div>
     ${notes[tab]}
     <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">${shown.map(tCard).join('') || '<p class="muted">No tournaments right now.</p>'}</div>${disclaimer()}</div>`;
@@ -635,7 +635,7 @@ async function profileHistory(u, tab, mine) {
     box.innerHTML = `<div class="pf-tiles">
         <div><b>${fmt(u.stats.plays)}</b><small>games played</small></div><div><b>${winRate}%</b><small>rounds won</small></div>
         <div><b>${fmt(u.stats.bestWin)}</b><small>best win</small></div><div><b>🔥 ${h.streak.days}</b><small>day streak</small></div></div>
-      ${h.perGame.length ? `<h3>Favourite games</h3><div class="pf-fav">${h.perGame.map((g) => `<a class="pf-fav-g" href="#/game/${esc(g.game)}"><span>${GAME_ICONS[g.game] || '🎮'}</span><b>${esc(gameName(g.game))}</b>
+      ${h.perGame.length ? `<h3>Favorite games</h3><div class="pf-fav">${h.perGame.map((g) => `<a class="pf-fav-g" href="#/game/${esc(g.game)}"><span>${GAME_ICONS[g.game] || '🎮'}</span><b>${esc(gameName(g.game))}</b>
           <small>${fmt(g.plays)} played · ${fmt(g.wins)} won</small><em class="${g.net >= 0 ? 'win' : 'lose'}">${g.net >= 0 ? '+' : ''}${fmt(g.net)}</em></a>`).join('')}</div>` : ''}
       <h3>History</h3>
       ${h.recent.length ? `<div class="pf-list">${h.recent.map((r) => { const net = r.payout - r.bet; return `<a class="pf-row" href="#/game/${esc(r.game)}"><span class="pf-row-ic">${GAME_ICONS[r.game] || '🎮'}</span>

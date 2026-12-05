@@ -33,7 +33,7 @@ const SKILL_TEMPLATES = [
   { game: 'g2048', currency: 'token', fee: 500, max: 20 },
 ];
 const CHANCE_RULES = { start_stack: 10000, min_bet: 100, max_bet: 1000 };
-const SITGO = { rounds: 30, windowMs: 20 * 60 * 1000, fee: 1000, popular: ['crash', 'teenpatti', 'andarbahar', 'colors'] };
+const SITGO = { rounds: 30, windowMs: 20 * 60 * 1000, fee: 1000, popular: ['crash', 'blackjack', 'craps', 'colors'] };
 const SKILL_WINDOW_MS = 15 * 60 * 1000;
 const OPEN_TTL = 24 * 3600 * 1000;
 

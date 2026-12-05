@@ -9,7 +9,7 @@ let n = 0;
 function person(name, profile = {}) {
   db.prepare('INSERT INTO users (wallet, username, created_at) VALUES (?,?,?)').run('W' + (++n) + name, name, Date.now());
   const u = db.prepare('SELECT * FROM users WHERE username=?').get(name);
-  if (profile !== null) dating.saveProfile(u, { birthDate: '1998-05-10', lookingFor: 'friends', gender: 'woman', ...profile }, ['teenpatti', 'crash']);
+  if (profile !== null) dating.saveProfile(u, { birthDate: '1998-05-10', lookingFor: 'friends', gender: 'woman', ...profile }, ['blackjack', 'crash']);
   return u;
 }
 const ids = (userId, mode) => dating.deck(userId, mode).cards.map((c) => c.username);
@@ -23,7 +23,7 @@ test('under-18s cannot create a profile', () => {
 });
 
 test('mutual like makes a match, a pass never does', () => {
-  const a = person('amy', { favGames: ['teenpatti'] }), b = person('ben', { favGames: ['teenpatti'] }), c = person('cal');
+  const a = person('amy', { favGames: ['blackjack'] }), b = person('ben', { favGames: ['blackjack'] }), c = person('cal');
   assert.ok(ids(a.id, 'friends').includes('ben'));
   assert.equal(dating.swipe(a.id, b.id, 'like', 'friends').match, null);
   const r = dating.swipe(b.id, a.id, 'like', 'friends');
@@ -32,7 +32,7 @@ test('mutual like makes a match, a pass never does', () => {
   dating.swipe(a.id, c.id, 'pass', 'friends');
   assert.equal(dating.swipe(c.id, a.id, 'like', 'friends').match, null);
   assert.ok(!ids(a.id, 'friends').includes('ben'), 'swiped people leave the deck');
-  assert.ok(dating.card(b, dating.getProfile(b.id), a.id).sharedGames.includes('teenpatti'));
+  assert.ok(dating.card(b, dating.getProfile(b.id), a.id).sharedGames.includes('blackjack'));
 });
 
 test('dating preferences must match both ways; friends-only people never show in dating', () => {
