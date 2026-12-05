@@ -387,7 +387,76 @@ function cards32(rng, p) {
   return { mult: pick.id === winner ? pick.mult : 0, detail: { pick: pick.id, winner, totals, draws } };
 }
 
-const INSTANT2 = { baccarat, sicbo, zoo, carroulette, fishing, scratch, gems, lucky777, lucky7card, cards32 };
+
+// ---------- Teen Patti variants: your 3 cards vs the dealer's ----------
+// Both sides are dealt the same way, so a win and a loss are equally likely. Win 1.96x, tie returns the bet (~98%).
+const tpRank = (h) => require('./games').teenPattiRank(h); // loaded on use: games.js requires this file
+// Muflis: everything is upside down, the LOWEST hand wins (2-3-5 of mixed suits is the best).
+function muflis(rng) {
+  const deck = shuffle(rng, 52);
+  const player = [0, 2, 4].map((i) => cardOf(deck[i])), dealer = [1, 3, 5].map((i) => cardOf(deck[i]));
+  const pr = tpRank(player), dr = tpRank(dealer);
+  const outcome = pr.score < dr.score ? 'win' : pr.score > dr.score ? 'lose' : 'tie';
+  return { mult: outcome === 'win' ? 1.96 : outcome === 'tie' ? 1 : 0, detail: { player, dealer, playerHand: pr.name, dealerHand: dr.name, outcome } };
+}
+// Joker: a joker card is turned up first; every card of that rank is wild and becomes whatever makes the best hand.
+function bestWithWild(hand, wildRank) {
+  const fixed = hand.filter((c) => c.r !== wildRank), wild = hand.length - fixed.length;
+  if (!wild) return tpRank(hand);
+  if (wild === 3) return tpRank([{ r: 14, s: 'S' }, { r: 14, s: 'H' }, { r: 14, s: 'D' }]);
+  if (wild === 2) return tpRank([fixed[0], { ...fixed[0], s: 'X' }, { ...fixed[0], s: 'Y' }]); // a trail of the other card
+  let best = null;
+  for (let r = 2; r <= 14; r++) for (const st of 'SHDC') { const x = tpRank([...fixed, { r, s: st }]); if (!best || x.score > best.score) best = x; }
+  return best;
+}
+function jokerpatti(rng) {
+  const deck = shuffle(rng, 52);
+  const joker = cardOf(deck[0]);
+  const player = [1, 3, 5].map((i) => cardOf(deck[i])), dealer = [2, 4, 6].map((i) => cardOf(deck[i]));
+  const pr = bestWithWild(player, joker.r), dr = bestWithWild(dealer, joker.r);
+  const outcome = pr.score > dr.score ? 'win' : pr.score < dr.score ? 'lose' : 'tie';
+  return { mult: outcome === 'win' ? 1.96 : outcome === 'tie' ? 1 : 0, detail: { joker, player, dealer, playerHand: pr.name, dealerHand: dr.name, outcome } };
+}
+
+// ---------- Bull Bull: Player vs Banker, five cards each ----------
+// Find 3 cards that add up to a multiple of 10 (J, Q, K and 10 count 10, A counts 1). The other two cards give
+// your bull (their total's last digit; 0 is Bull Bull, the best). No such 3 = no bull. A tie goes to the higher top card.
+// Both sides are dealt the same way, so each wins half the time: 1.94x pays 97%.
+const BULL = { player: 1.94, banker: 1.94 };
+const bullVal = (c) => (c.r === 14 ? 1 : Math.min(c.r, 10));
+const SUIT_ORDER = { D: 0, C: 1, H: 2, S: 3 };
+const topScore = (c) => (c.r === 14 ? 1 : c.r) * 4 + SUIT_ORDER[c.s]; // K high, A low, then spades > hearts > clubs > diamonds
+function bullOf(hand) {
+  let best = { bull: 0, three: null };
+  for (let a = 0; a < 5; a++) for (let b = a + 1; b < 5; b++) for (let c = b + 1; c < 5; c++) {
+    if ((bullVal(hand[a]) + bullVal(hand[b]) + bullVal(hand[c])) % 10) continue;
+    const rest = hand.reduce((t, x, i) => (i === a || i === b || i === c ? t : t + bullVal(x)), 0) % 10 || 10;
+    if (rest > best.bull) best = { bull: rest, three: [a, b, c] };
+  }
+  return { ...best, top: Math.max(...hand.map(topScore)) };
+}
+const bullName = (b) => (b === 10 ? 'Bull Bull' : b ? 'Bull ' + b : 'No bull');
+function bullbull(rng, p) {
+  const pick = BULL[p.pick] ? p.pick : 'player';
+  const deck = shuffle(rng, 52);
+  const player = [0, 2, 4, 6, 8].map((i) => cardOf(deck[i])), banker = [1, 3, 5, 7, 9].map((i) => cardOf(deck[i]));
+  const pb = bullOf(player), bb = bullOf(banker);
+  const outcome = pb.bull !== bb.bull ? (pb.bull > bb.bull ? 'player' : 'banker') : pb.top > bb.top ? 'player' : 'banker';
+  return { mult: pick === outcome ? BULL[pick] : 0, detail: { player, banker, playerBull: pb.bull, bankerBull: bb.bull, playerThree: pb.three, bankerThree: bb.three,
+    playerName: bullName(pb.bull), bankerName: bullName(bb.bull), outcome, pick } };
+}
+
+// ---------- Fan Tan: a pile of beans is counted off in fours; what's left (1–4) wins ----------
+const FANTAN = { n1: 3.88, n2: 3.88, n3: 3.88, n4: 3.88, odd: 1.94, even: 1.94, small: 1.94, big: 1.94 }; // every bet ~97%
+const fanWins = (pick, left) => pick === 'n' + left || (pick === 'odd' && left % 2 === 1) || (pick === 'even' && left % 2 === 0) || (pick === 'small' && left <= 2) || (pick === 'big' && left >= 3);
+function fantan(rng, p) {
+  const pick = FANTAN[p.pick] ? p.pick : 'odd';
+  const left = 1 + Math.floor(rng() * 4);
+  const beans = 4 * (6 + Math.floor(rng() * 7)) + left; // 25–76 beans, just for the show
+  return { mult: fanWins(pick, left) ? FANTAN[pick] : 0, detail: { beans, left, pick } };
+}
+
+const INSTANT2 = { baccarat, sicbo, zoo, carroulette, fishing, scratch, gems, lucky777, lucky7card, cards32, muflis, jokerpatti, bullbull, fantan };
 
 const CATALOG2 = [
   { id: 'baccarat', name: 'Baccarat', rtp: 98.9, group: 'cards', desc: 'Player or Banker: whose hand gets closest to 9?' },
@@ -406,7 +475,11 @@ const CATALOG2 = [
   { id: 'cards32', name: '32 Cards', rtp: 96.5, group: 'cards', desc: 'Four players on 8, 9, 10 and 11. Highest total after a draw wins.' },
   { id: 'balloon', name: 'Balloon', rtp: 97, group: 'arcade', desc: 'Pump it up and cash out before it pops. Up to 20 pumps.' },
   { id: 'roadcross', name: 'Road Cross', rtp: 97, group: 'arcade', desc: 'Hop the chicken across 10 lanes of traffic. Cash out any time.' },
+  { id: 'muflis', name: 'Muflis Teen Patti', rtp: 98, group: 'cards', desc: 'Teen Patti upside down: the LOWEST hand wins.' },
+  { id: 'jokerpatti', name: 'Joker Teen Patti', rtp: 98.5, group: 'cards', desc: 'A joker rank is turned up. Those cards are wild.' },
+  { id: 'bullbull', name: 'Bull Bull', rtp: 97, group: 'cards', desc: 'Five cards each. Make ten with three, the other two are your bull.' },
+  { id: 'fantan', name: 'Fan Tan', rtp: 97, group: 'dice', desc: 'Beans are counted off in fours. Guess what is left: 1, 2, 3 or 4.' },
   { id: 'cricket', name: 'Super Over', rtp: 98, group: 'sports', desc: 'Six balls. Defend, drive or loft: bigger shots, bigger risk.' },
 ];
 
-module.exports = { INSTANT2, STEP, CATALOG2, rank5, best7, vpMult, META: { sicbo: SICBO, zoo: { animals: ZOO, group: ZOO_GROUP }, cars: CARS, fish: FISH, gems: GEM_PAYS, lucky7: LUCKY7, scratch: SCRATCH.filter((x) => x.s).map((x) => [x.s, x.m]), videopoker: VP_PAY, tower: TOWER, shots: SHOTS, lucky7card: L7C, cards32: C32, balloon: BALLOON, road: ROAD } };
+module.exports = { bullOf, bestWithWild, INSTANT2, STEP, CATALOG2, rank5, best7, vpMult, META: { sicbo: SICBO, zoo: { animals: ZOO, group: ZOO_GROUP }, cars: CARS, fish: FISH, gems: GEM_PAYS, lucky7: LUCKY7, scratch: SCRATCH.filter((x) => x.s).map((x) => [x.s, x.m]), videopoker: VP_PAY, tower: TOWER, shots: SHOTS, lucky7card: L7C, cards32: C32, balloon: BALLOON, road: ROAD, bullbull: BULL, fantan: FANTAN } };

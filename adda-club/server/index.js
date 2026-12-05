@@ -393,6 +393,7 @@ app.post('/api/report', auth.requireUser, wrap((req) => {
 const GAME_IDS = () => [...games.CATALOG.map((g) => g.id), 'g2048', 'math'];
 app.get('/api/dating/profile', auth.requireUser, wrap((req) => dating.myProfile(req.user.id)));
 app.put('/api/dating/profile', auth.requireUser, wrap((req) => dating.saveProfile(req.user, req.body || {}, GAME_IDS())));
+app.patch('/api/dating/status', auth.requireUser, wrap((req) => dating.setStatus(req.user.id, req.body || {})));
 app.post('/api/dating/photos', auth.requireUser, wrap((req) => ({ photos: dating.addPhoto(req.user.id, req.body.image) })));
 app.delete('/api/dating/photos/:key', auth.requireUser, wrap((req) => ({ photos: dating.removePhoto(req.user.id, req.params.key) })));
 app.post('/api/dating/photos/:key/main', auth.requireUser, wrap((req) => ({ photos: dating.makeMain(req.user.id, req.params.key) })));
@@ -445,6 +446,20 @@ app.post('/api/stories/:id/reply', auth.requireUser, wrap((req) => {
   if (!text) throw Object.assign(new Error('Write a reply'), { status: 400 });
   sendDM(req.user, s.user_id, `↩️ Replied to your story: ${text}`);
   return { ok: true };
+}));
+// Every direct-message chat you're in, newest first, with the 🔥 streak you share.
+app.get('/api/chats', auth.requireUser, wrap((req) => {
+  const me = req.user.id;
+  const rows = db.prepare(`SELECT m.room, m.text, m.user_id, m.created_at FROM messages m JOIN (SELECT room, MAX(id) AS id FROM messages
+      WHERE room LIKE 'dm:%' AND (room LIKE ? OR room LIKE ?) GROUP BY room) last ON last.id = m.id ORDER BY m.id DESC LIMIT 100`).all(`dm:${me}-%`, `dm:%-${me}`);
+  return rows.map((r) => {
+    const [x, y] = r.room.slice(3).split('-').map(Number);
+    if (x !== me && y !== me) return null;
+    const other = x === me ? y : x;
+    const u = db.prepare('SELECT * FROM users WHERE id=? AND banned=0').get(other);
+    if (!u || dating.isBlocked(me, other)) return null;
+    return { room: r.room, user: publicUser(u), last: { text: r.text, mine: r.user_id === me, createdAt: r.created_at }, streak: social.streakWith(me, other) };
+  }).filter(Boolean);
 }));
 app.get('/api/streaks', auth.requireUser, wrap((req) => ({ streaks: social.streaksOf(req.user.id) })));
 app.get('/api/streaks/:id', auth.requireUser, wrap((req) => social.streakWith(req.user.id, Number(req.params.id))));

@@ -33,6 +33,7 @@ async function discover(sub) {
         <a class="btn small" href="#/matches">💬 Matches</a><a class="btn small ghost" href="#/discover/edit" title="Edit dating profile">⚙️</a>
       </div>
     </div>
+    <div id="disc-vibe" class="pf-vibe compact"></div>
     <div class="deck" id="deck"><div class="radar"><span></span><span></span><span></span><img src="/logo.svg" alt=""></div></div>
     <div class="swipe-actions">
       <button class="sa pass" data-swipe="pass" title="Pass (←)">✕</button>
@@ -48,6 +49,7 @@ async function discover(sub) {
     const dir = { ArrowLeft: 'pass', ArrowRight: 'like', ArrowUp: 'super' }[e.key];
     if (dir) { e.preventDefault(); flyTop(dir); }
   };
+  vibeSwitches($('#disc-vibe'), { compact: true });
   addEventListener('keydown', onKey);
   App.cleanup = () => removeEventListener('keydown', onKey);
   await loadDeck();
@@ -191,30 +193,37 @@ function inviteToPlay(u) {
 // ---------- route: #/matches ----------
 async function matchesPage() {
   if (!App.me) { view.innerHTML = needLogin(); return; }
-  const [list, prof] = await Promise.all([api('/dating/matches'), api('/dating/profile'), Streaks.load()]);
+  const [list, prof, chats] = await Promise.all([api('/dating/matches'), api('/dating/profile'), api('/chats'), Streaks.load()]);
   const streaks = [...Streaks.map.values()].filter((s) => s.count > 0 && s.user).sort((a, b) => b.atRisk - a.atRisk || b.count - a.count);
   D.profile = prof;
-  const fresh = list.filter((m) => !m.last), talking = list.filter((m) => m.last);
+  const fresh = list.filter((m) => !m.last);
+  const matchBy = new Map(list.map((m) => [m.user.id, m]));
   const avatar = (u) => u.photos.length ? `<img src="${photoUrl(u.photos[0])}" alt="">` : `<span style="background:linear-gradient(150deg,${hueOf(u.id)[0]},${hueOf(u.id)[1]})">${esc(u.avatar)}</span>`;
   view.innerHTML = `<div style="max-width:760px">
-    <div class="spread"><h1>💬 Matches</h1><a class="btn primary" href="#/discover">❤️ Discover</a></div>
+    <div class="spread"><h1>💬 Messages</h1><a class="btn primary" href="#/discover">❤️ Discover</a></div>
     ${prof.likedMe ? `<div class="card likes-card"><div class="likes-blur">${'<i></i>'.repeat(Math.min(prof.likedMe, 5))}</div><div><b>${prof.likedMe} ${prof.likedMe > 1 ? 'people like' : 'person likes'} you</b><p class="muted" style="margin:2px 0 0">Keep swiping to find them.</p></div></div>` : ''}
     ${streaks.length ? `<h3 style="margin-top:18px">🔥 Streaks</h3><div class="streak-row">${streaks.map((s) => `<button class="streak-chip ${s.atRisk ? 'risk' : ''}" data-streak="${s.user.id}"><span class="face">${esc(s.user.avatar)}</span><b>${esc(s.user.username)}</b><span>🔥${s.count}${s.atRisk ? ' ⏳' : ''}</span>${s.doneToday ? '<small>✓ today</small>' : s.youSentToday ? '<small>waiting on them</small>' : '<small>your turn</small>'}</button>`).join('')}</div>
     <p class="muted" style="font-size:12px;margin:6px 0 0">Message each other every day to grow your streak. Miss a day and it resets. ⏳ means it ends tonight.</p>` : ''}
     <h3 style="margin-top:18px">New matches</h3>
     <div class="new-matches">${fresh.map((m) => `<button class="nm" data-open="${m.user.id}"><div class="nm-pic ${m.mode}">${avatar(m.user)}</div><small>${esc(m.user.username)}</small></button>`).join('') || '<p class="muted">No new matches yet. Go swipe!</p>'}</div>
-    <h3 style="margin-top:18px">Messages</h3>
-    <div class="card" style="padding:6px">${talking.map((m) => `<div class="conv">
-        <div class="nm-pic small ${m.mode}">${avatar(m.user)}</div>
-        <div class="conv-body" data-open="${m.user.id}"><b>${esc(m.user.username)}</b>${Streaks.badge(m.user.id)} <span class="muted" style="font-size:12px">${m.mode === 'dating' ? '💘' : '🎮'} ${ago(m.last.createdAt)}</span>
-          <div class="muted conv-last">${m.last.mine ? 'You: ' : ''}${esc(m.last.text)}</div></div>
-        <div class="row conv-actions"><button class="btn small" data-play="${m.user.id}" title="Video call">📹</button><button class="btn small ghost" data-more="${m.user.id}" title="More">⋯</button></div>
-      </div>`).join('') || '<p class="muted" style="padding:12px">Say hi to a match and your chats will show up here.</p>'}</div>
+    <h3 style="margin-top:18px">Chats</h3>
+    <div class="card" style="padding:6px">${chats.map((c) => { const m = matchBy.get(c.user.id), st = c.streak;
+        const hint = !st.count ? '' : st.doneToday ? `<span class="cs-hint ok">🔥 ${st.count} · ✓ done today</span>`
+          : st.atRisk ? `<span class="cs-hint risk">⏳ streak ends in ${Math.max(1, Math.ceil(st.hoursLeft))}h${st.youSentToday ? ', waiting on them' : ', your turn'}</span>`
+          : `<span class="cs-hint">🔥 ${st.count} · ${st.youSentToday ? 'waiting on them' : 'your turn today'}</span>`;
+        return `<div class="conv">
+        <div class="nm-pic small ${m ? m.mode : ''}">${m ? avatar(m.user) : c.user.photo ? `<img src="${esc(c.user.photo)}" alt="">` : `<span style="background:linear-gradient(150deg,${hueOf(c.user.id)[0]},${hueOf(c.user.id)[1]})">${esc(c.user.avatar)}</span>`}</div>
+        <div class="conv-body" data-chat="${c.user.id}"><b>${esc(c.user.username)}</b>${Streaks.badge(c.user.id)} <span class="muted" style="font-size:12px">${m ? (m.mode === 'dating' ? '💘 ' : '🎮 ') : ''}${ago(c.last.createdAt)}</span>
+          <div class="muted conv-last">${c.last.mine ? 'You: ' : ''}${esc(c.last.text)}</div>${hint}</div>
+        <div class="row conv-actions"><button class="btn small" data-play="${c.user.id}" title="Video call">📹</button>${m ? `<button class="btn small ghost" data-more="${c.user.id}" title="More">⋯</button>` : `<a class="btn small ghost" href="#/u/${c.user.id}" title="Profile">👤</a>`}</div>
+      </div>`; }).join('') || '<p class="muted" style="padding:12px">No chats yet. Message a friend or a match, and talk every day to start a 🔥 streak.</p>'}</div>
     <p class="note" style="margin-top:18px">Stay safe: keep chats on ${esc(App.cfg.appName)} until you trust someone, meet in public, and <b>never send money, tokens or wallet keys to a match</b>. Report anyone who asks.</p>
   </div>`;
   const byId = new Map(list.map((m) => [m.user.id, m]));
+  const chatBy = new Map(chats.map((c) => [c.user.id, c]));
   $$('[data-open]').forEach((b) => b.onclick = () => openDM(byId.get(Number(b.dataset.open)).user));
-  $$('[data-play]').forEach((b) => b.onclick = () => inviteToPlay(byId.get(Number(b.dataset.play)).user));
+  $$('[data-chat]').forEach((b) => b.onclick = () => openDM(chatBy.get(Number(b.dataset.chat)).user));
+  $$('[data-play]').forEach((b) => b.onclick = () => inviteToPlay((byId.get(Number(b.dataset.play)) || chatBy.get(Number(b.dataset.play))).user));
   $$('[data-streak]').forEach((b) => b.onclick = () => openDM(Streaks.map.get(Number(b.dataset.streak)).user));
   $$('[data-more]').forEach((b) => b.onclick = () => {
     const u = byId.get(Number(b.dataset.more)).user;
@@ -302,3 +311,35 @@ function profileEditor() {
 routes.discover = discover;
 routes.matches = matchesPage;
 window.matchOverlay = matchOverlay;
+
+// ---------- "Here to date / get discovered" switches (own profile and Discover) ----------
+// Two quick switches: 💘 open to dating (adds dating to what you're looking for) and 👀 get discovered
+// (show your card in Discover). Only you see these; Discover is 18+, so the first time sends you to set it up.
+async function vibeSwitches(box, { compact } = {}) {
+  if (!box) return;
+  let p;
+  try { p = await api('/dating/profile'); } catch { return; }
+  if (!box.isConnected) return;
+  if (!p.exists) {
+    box.innerHTML = `<button class="vibe-setup" data-setup><span>💘 👀</span><span><b>Want to date or get discovered?</b><small>Set up your Discover card (18+) and switch it on</small></span><span class="vibe-go">›</span></button>`;
+    $('[data-setup]', box).onclick = () => { location.hash = '#/discover/edit'; };
+    return;
+  }
+  const dating = p.lookingFor !== 'friends';
+  const sw = (key, on, ic, title, sub) => `<button class="vibe-sw ${on ? 'on' : ''}" data-vibe="${key}" role="switch" aria-checked="${on}"><span class="vibe-ic">${ic}</span><span class="vibe-t"><b>${title}</b>${compact ? '' : `<small>${sub}</small>`}</span><span class="vibe-knob"></span></button>`;
+  box.innerHTML = `${compact ? '' : '<div class="vibe-head"><b>Discover</b><small>🔒 Only you see these switches</small></div>'}
+    <div class="vibe-row">${sw('dating', dating, '💘', 'Open to dating', dating ? 'You can match for dates' : 'Playmates only')}
+    ${sw('visible', p.visible, '👀', 'Get discovered', p.visible ? 'Your card shows in Discover' : 'Hidden from Discover')}</div>`;
+  $('[data-vibe="dating"]', box).onclick = guard(async () => {
+    const lookingFor = dating ? 'friends' : 'both';
+    await api('/dating/status', { method: 'PATCH', body: { lookingFor } });
+    toast(dating ? 'Dating off: playmates only' : '💘 Open to dating', 'ok');
+    if (location.hash.startsWith('#/discover')) discover(); else vibeSwitches(box, { compact });
+  });
+  $('[data-vibe="visible"]', box).onclick = guard(async () => {
+    await api('/dating/status', { method: 'PATCH', body: { visible: !p.visible } });
+    toast(p.visible ? 'Hidden from Discover' : '👀 You can be discovered now', 'ok');
+    if (location.hash.startsWith('#/discover')) discover(); else vibeSwitches(box, { compact });
+  });
+}
+window.vibeSwitches = vibeSwitches;

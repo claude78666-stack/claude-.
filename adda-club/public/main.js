@@ -89,7 +89,7 @@ function terms() {
     <h3>Safety</h3><p>Meet in public, never send money or seed phrases to anyone, and use Block and Report. We remove accounts that harass, scam or post explicit content.</p>
     ${siteFooter()}</div>`;
 }
-const NEW_GAMES = new Set(['lucky7card', 'cards32', 'balloon', 'roadcross']);
+const NEW_GAMES = new Set(['muflis', 'jokerpatti', 'bullbull', 'fantan', 'callbreak']);
 function gameCard(g) {
   return `<a class="card game-card" style="${gameColors(g.id)}" href="#/game/${g.id}">${g.type === 'live' ? '<span class="badge hot live">live</span>' : `<span class="badge">${g.rtp}% RTP</span>`}${NEW_GAMES.has(g.id) ? '<span class="badge hot new-g">new</span>' : ''}
     <div class="icon">${GAME_ICONS[g.id]}</div><h3>${esc(g.name)}</h3><p>${esc(g.desc)}</p></a>`;
@@ -98,9 +98,9 @@ function gameCard(g) {
 // ---------- Games ----------
 const GAME_GROUPS = [
   ['Live rounds', ['crash', 'colors']],
-  ['Cards', ['teenpatti', 'andarbahar', 'dragontiger', 'lucky7card', 'cards32', 'baccarat', 'blackjack', 'holdem', 'videopoker', 'hilo']],
+  ['Cards', ['teenpatti', 'muflis', 'jokerpatti', 'andarbahar', 'bullbull', 'dragontiger', 'lucky7card', 'cards32', 'baccarat', 'blackjack', 'holdem', 'videopoker', 'hilo']],
   ['Wheels', ['carroulette', 'zoo', 'roulette', 'wheel']],
-  ['Dice & numbers', ['jhandimunda', 'sevenup', 'sicbo', 'dice', 'keno', 'limbo', 'coinflip']],
+  ['Dice & numbers', ['jhandimunda', 'sevenup', 'fantan', 'sicbo', 'dice', 'keno', 'limbo', 'coinflip']],
   ['Arcade & slots', ['balloon', 'roadcross', 'mines', 'tower', 'plinko', 'fishing', 'scratch', 'gems', 'slots', 'lucky777', 'racers']],
   ['Sports', ['penalty', 'cricket']],
 ];
@@ -120,8 +120,9 @@ function gamesPage() {
       <a class="card game-card" style="${gameColors('math')}" href="#/practice/math"><span class="badge skill">skill</span><div class="icon">🧮</div><h3>Math Sprint</h3><p>Practise free, then enter a tournament.</p></a></div>
     <div class="section-title"><h2>Board &amp; table games</h2><span class="muted" style="font-size:13px">vs the computer · just for fun, no chips</span></div><div class="grid">
       <a class="card game-card" style="${gameColors('ludo')}" href="#/fun/ludo"><span class="badge">free play</span><div class="icon">🎲</div><h3>Ludo</h3><p>Race your 4 tokens home against 3 computer players.</p></a>
-      <a class="card game-card" style="${gameColors('rummy')}" href="#/fun/rummy"><span class="badge">free play</span><div class="icon">🃏</div><h3>Rummy</h3><p>13 cards. Make sequences and sets, then declare.</p></a></div>
-    <p class="note" style="margin-top:20px">Coming next: Ludo and Rummy tables with your friends, and Carrom.</p>
+      <a class="card game-card" style="${gameColors('rummy')}" href="#/fun/rummy"><span class="badge">free play</span><div class="icon">🃏</div><h3>Rummy</h3><p>13 cards. Make sequences and sets, then declare.</p></a>
+      <a class="card game-card" style="${gameColors('callbreak')}" href="#/fun/callbreak"><span class="badge">free play</span><span class="badge hot new-g">new</span><div class="icon">♠️</div><h3>Callbreak</h3><p>Bid your tricks, spades are trump. 5 rounds vs 3 bots.</p></a></div>
+    <p class="note" style="margin-top:20px">Coming next: Carrom, and Ludo, Rummy and Callbreak tables with your friends.</p>
     ${disclaimer()}</div>`;
   $('[data-hub="make"]').onclick = guard(() => Cups.create());
   $('[data-hub="call"]').onclick = guard(() => Create.call());
@@ -161,7 +162,7 @@ function practice(game) {
 
 function funGame(game) {
   if (!FunGames[game]) return gamesPage();
-  window.currentGameName = { ludo: 'Ludo', rummy: 'Rummy' }[game];
+  window.currentGameName = { ludo: 'Ludo', rummy: 'Rummy', callbreak: 'Callbreak' }[game];
   view.innerHTML = `<div><div class="spread"><h1>${GAME_ICONS[game]} ${window.currentGameName}</h1><span class="row"><span class="badge">vs computer · free play</span><button class="btn small primary" data-call>${callLabel()}</button></span></div><div id="fun"></div></div>`;
   App.cleanup = FunGames[game]($('#fun')) || null;
 }
@@ -585,6 +586,7 @@ async function profile(id) {
     <div class="pf-actions">${mine
       ? `<button class="btn" id="edit">Edit profile</button><button class="btn" id="share">Share profile</button><button class="btn icon" id="pf-people" aria-label="Add people">${PF_ICON.addPerson}</button>`
       : `<button class="btn ${u.isFollowing ? '' : 'primary'}" id="follow">${u.isFollowing ? 'Following' : 'Follow'}</button><button class="btn" id="dm">Message</button><button class="btn icon" id="call" aria-label="Video call">📹</button>`}</div>
+    ${mine ? '<div id="pf-vibe" class="pf-vibe"></div>' : ''}
     <div class="pf-tabs" role="tablist">${[['posts', 'grid', 'Posts'], ['reels', 'reels', 'Reels'], ['games', 'games', 'Games'], ['cups', 'cup', 'Tournaments']]
       .map(([k, ic, label]) => `<button class="${tab === k ? 'sel' : ''}" data-pf="${k}" role="tab" aria-label="${label}" title="${label}">${PF_ICON[ic]}</button>`).join('')}</div>
     ${body}
@@ -602,6 +604,7 @@ async function profile(id) {
     $('[data-note]') && ($('[data-note]').onclick = () => noteModal(u.note, () => profile(id)));
     $('#edit').onclick = () => editProfileModal();
     $('#pf-people').onclick = () => Create.people();
+    vibeSwitches($('#pf-vibe'));
     $('#share').onclick = async () => { const url = `${location.origin}/#/u/${u.id}`; try { if (navigator.share) await navigator.share({ title: u.username, url }); else { await navigator.clipboard.writeText(url); toast('Profile link copied', 'ok'); } } catch {} };
     $('#pf-menu').onclick = () => menuSheet([
       ['✏️', 'Edit profile', () => editProfileModal()], ['🔖', 'Saved', () => { location.hash = '#/saved'; }], ['💭', u.note ? 'Change note' : 'Add a note', () => noteModal(u.note, () => profile(id))],

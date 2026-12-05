@@ -252,6 +252,12 @@ const Chat = {
       <div class="msg"><a class="av" href="#/u/${m.user.id}">${esc(m.user.avatar)}</a>
         <div class="body"><a class="name" href="#/u/${m.user.id}">${esc(m.user.username)}</a>${m.user.holder ? '<span class="badge holder">holder</span> ' : ''}<span class="time">${ago(m.createdAt)}</span>
         <span class="flag" data-report="${m.id}" title="Report">⚑</span><div>${callLinks(esc(m.text))}</div></div></div>`).join('') || '<p class="muted" style="text-align:center">No messages yet. Say hi 👋</p>';
+    // In a direct chat: the 🔥 streak you share, and whose turn it is today.
+    const other = window.Streaks && Streaks.roomUser(this.active), st = other && Streaks.map.get(other);
+    if (other) log.insertAdjacentHTML('afterbegin', !st || !st.count
+      ? '<div class="chat-streak">🔥 Message each other every day, both of you, to start a streak</div>'
+      : `<div class="chat-streak on ${st.atRisk ? 'risk' : ''}"><b>🔥 ${st.count}-day streak</b>${st.best > st.count ? ` · best ${st.best}` : ''}<span>${st.doneToday ? '✓ done for today'
+        : st.atRisk ? `⏳ ends in ${Math.max(1, Math.ceil(st.hoursLeft))}h · ${st.youSentToday ? 'waiting on them' : 'send something!'}` : st.youSentToday ? 'waiting on them today' : 'your turn today'}</span></div>`);
     $$('[data-report]', log).forEach((f) => f.onclick = () => reportModal('message', f.dataset.report));
     $$('[data-join-call]', log).forEach((b) => b.onclick = () => joinCall(b.dataset.joinCall));
     if (atBottom || c?.justOpened !== false) { log.scrollTop = log.scrollHeight; if (c) c.justOpened = false; }

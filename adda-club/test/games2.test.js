@@ -119,3 +119,23 @@ test('Lucky 7 Card, 32 Cards, Balloon and Road Cross pay what they advertise', (
   let r = {}; for (let k = 0; k < 20 && r.mult == null; k++) r = STEP.balloon.act(st, 'pump');
   assert.equal(st.pumps, 20); assert.equal(r.mult, 7.97);
 });
+
+test('Muflis, Joker Teen Patti, Bull Bull and Fan Tan pay what they say', () => {
+  for (const [id, p, expect] of [['muflis', {}, 98], ['jokerpatti', {}, 98.5], ['bullbull', { pick: 'player' }, 97], ['bullbull', { pick: 'banker' }, 97],
+    ['fantan', { pick: 'n3' }, 97], ['fantan', { pick: 'odd' }, 97], ['fantan', { pick: 'big' }, 97]]) {
+    const r = sim(id, p, id === 'jokerpatti' ? 60000 : 150000);
+    console.log(`${id.padEnd(12)} ${JSON.stringify(p).padEnd(16)} simulated ${r.toFixed(2)}%`);
+    assert.ok(Math.abs(r - expect) < 1.6, `${id} ${JSON.stringify(p)} RTP ${r}`);
+  }
+  const { bullOf, bestWithWild } = require('../server/games2');
+  const c = (r, s = 'S') => ({ r, s });
+  // 10-J-K make 30; 7 + 3 = 10 -> Bull Bull
+  assert.equal(bullOf([c(10), c(11), c(13), c(7, 'H'), c(3, 'D')]).bull, 10);
+  // 2-3-5 make 10; 9 + 4 = 13 -> Bull 3
+  assert.equal(bullOf([c(2), c(3), c(5), c(9, 'H'), c(4, 'D')]).bull, 3);
+  // no three cards make a multiple of ten
+  assert.equal(bullOf([c(14), c(14, 'H'), c(14, 'D'), c(2), c(2, 'H')]).bull, 0);
+  // one wild 9 next to K-Q of hearts makes a pure sequence A-K-Q
+  assert.equal(bestWithWild([c(13, 'H'), c(12, 'H'), c(9, 'C')], 9).name, 'Pure Sequence');
+  assert.equal(bestWithWild([c(5, 'H'), c(9, 'D'), c(9, 'C')], 9).name, 'Trail');
+});

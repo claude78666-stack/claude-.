@@ -116,6 +116,16 @@ function saveProfile(user, body, gameIds = []) {
   return myProfile(user.id);
 }
 
+// The quick switches on your profile: open to dating, and whether you show up in Discover at all.
+function setStatus(userId, body) {
+  const p = getProfile(userId);
+  if (!p) throw Object.assign(err('Set up your Discover profile first (18+)', 409), { needsProfile: true });
+  const lookingFor = LOOKING.includes(body.lookingFor) ? body.lookingFor : p.looking_for;
+  const visible = typeof body.visible === 'boolean' ? (body.visible ? 1 : 0) : p.visible;
+  db.prepare('UPDATE dating_profiles SET looking_for=?, visible=?, updated_at=? WHERE user_id=?').run(lookingFor, visible, Date.now(), userId);
+  return { lookingFor, visible: !!visible };
+}
+
 function addPhoto(userId, dataUrl) {
   const { mime, buf } = require('./media').decodeImage(dataUrl, 1_000_000);
   const key = crypto.randomBytes(12).toString('hex');
@@ -245,4 +255,4 @@ function block(userId, targetId) {
   return { ok: true };
 }
 
-module.exports = { myProfile, saveProfile, addPhoto, removePhoto, makeMain, photo, deck, swipe, matchesOf, unmatch, block, isBlocked, ageOf, compatible, card, getProfile, LIMITS, INTERESTS };
+module.exports = { setStatus, myProfile, saveProfile, addPhoto, removePhoto, makeMain, photo, deck, swipe, matchesOf, unmatch, block, isBlocked, ageOf, compatible, card, getProfile, LIMITS, INTERESTS };

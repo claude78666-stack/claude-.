@@ -5,6 +5,13 @@ const Streaks = {
     if (!App.me) return;
     try { const { streaks } = await api('/streaks'); this.map = new Map(streaks.map((s) => [s.user.id, s])); } catch {}
     Chat.render();
+    // Once a day: a heads-up when a streak is about to end and it's your turn.
+    const risky = [...this.map.values()].filter((s) => s.atRisk && !s.youSentToday && s.user);
+    const key = 'pm_streak_warn_' + new Date().toISOString().slice(0, 10);
+    if (risky.length && !localStorage.getItem(key)) {
+      localStorage.setItem(key, '1');
+      toast(`⏳ Your 🔥${risky[0].count} streak with ${risky[0].user.username}${risky.length > 1 ? ` and ${risky.length - 1} more` : ''} ends tonight. Send a message!`, 'err');
+    }
   },
   set(userId, s) { this.map.set(userId, { ...this.map.get(userId), ...s }); Chat.render(); },
   badge(userId) {

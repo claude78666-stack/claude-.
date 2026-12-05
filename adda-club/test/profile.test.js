@@ -63,3 +63,27 @@ test('game history: recent rounds, per-game totals and tournaments, hidden from 
   await call('/block/' + a.id, { method: 'POST', token: v.token });
   assert.equal((await call(`/users/${a.id}/games`, { token: v.token })).status, 404);
 });
+
+test('date / get-discovered switches need a Discover profile, then flip', async () => {
+  const a = await login('switchy');
+  assert.equal((await call('/dating/status', { method: 'PATCH', token: a.token, body: { visible: false } })).status, 409);
+  await call('/dating/profile', { method: 'PUT', token: a.token, body: { birthDate: '1996-04-02', gender: 'woman', lookingFor: 'friends' } });
+  assert.deepEqual((await call('/dating/status', { method: 'PATCH', token: a.token, body: { lookingFor: 'both' } })).json, { lookingFor: 'both', visible: true });
+  assert.deepEqual((await call('/dating/status', { method: 'PATCH', token: a.token, body: { visible: false } })).json, { lookingFor: 'both', visible: false });
+  const p = (await call('/dating/profile', { token: a.token })).json;
+  assert.equal(p.lookingFor, 'both'); assert.equal(p.visible, false);
+});
+
+test('chats list every DM with its streak, and hides blocked people', async () => {
+  const social = require('../server/social');
+  const a = await login('chatA'), b = await login('chatB'), c = await login('chatC');
+  const dm = (x, y, text) => db.prepare('INSERT INTO messages (room, user_id, text, created_at) VALUES (?,?,?,?)').run(`dm:${Math.min(x.id, y.id)}-${Math.max(x.id, y.id)}`, x.id, text, Date.now());
+  dm(a, b, 'gg'); social.onMessage(a.id, b.id); dm(b, a, 'rematch?'); social.onMessage(b.id, a.id);
+  dm(c, a, 'hi');
+  const chats = (await call('/chats', { token: a.token })).json;
+  assert.deepEqual(chats.map((x) => x.user.id), [c.id, b.id]);
+  assert.equal(chats[1].streak.count, 1); assert.equal(chats[1].streak.doneToday, true);
+  assert.equal(chats[1].last.text, 'rematch?'); assert.equal(chats[1].last.mine, false);
+  await call('/block/' + c.id, { method: 'POST', token: a.token });
+  assert.deepEqual((await call('/chats', { token: a.token })).json.map((x) => x.user.id), [b.id]);
+});

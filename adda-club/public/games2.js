@@ -444,3 +444,92 @@ GameUIs.roadcross = (el) => {
     },
   });
 };
+
+Object.assign(GAME_COLORS, { muflis: ['#0e7490', '#f43f5e'], jokerpatti: ['#6d28d9', '#facc15'], bullbull: ['#9a3412', '#fbbf24'], fantan: ['#14532d', '#d97706'] });
+Object.assign(GAME_ICONS, { muflis: '🔻', jokerpatti: '🤡', bullbull: '🐂', fantan: '🫘' });
+
+// ---------- Teen Patti variants: Muflis (lowest wins) and Joker (wild cards) ----------
+function tpVariant(id, { help, joker }) {
+  return (el) => {
+    el.innerHTML = layout(`${betInput()}<button class="btn primary big" id="go">Deal</button><p class="muted" style="font-size:13px">${help}</p>`,
+    `${joker ? '<div class="hand-label">Joker</div><div id="joker" class="tpv-joker">' + cardHtml() + '</div>' : ''}
+     <div class="hand-label">Dealer</div><div id="dealer">${cardHtml()}${cardHtml()}${cardHtml()}</div><div class="hand-label" id="dh"></div>
+     <div class="result" id="res"></div>
+     <div id="player">${cardHtml()}${cardHtml()}${cardHtml()}</div><div class="hand-label">You <b id="ph"></b></div><div id="fair"></div>`);
+    wireBet(el);
+    const show = (c, wild) => cardHtml(c).replace('class="pcard', `class="pcard${wild && c.r === wild ? ' wild' : ''}`);
+    $('#go', el).onclick = guard(() => busy($('#go', el), async () => {
+      const r = await play(id, { bet: getBet(el) }); const d = r.detail, w = d.joker && d.joker.r;
+      $('#player', el).innerHTML = ''; $('#dealer', el).innerHTML = cardHtml() + cardHtml() + cardHtml(); $('#res', el).innerHTML = ''; $('#dh', el).textContent = ''; $('#ph', el).textContent = '';
+      if (joker) { $('#joker', el).innerHTML = cardHtml(d.joker); await sleep(450); }
+      for (const c of d.player) { $('#player', el).insertAdjacentHTML('beforeend', show(c, w)); await sleep(180); }
+      $('#ph', el).textContent = d.playerHand;
+      await sleep(400);
+      $('#dealer', el).innerHTML = d.dealer.map((c) => show(c, w)).join('');
+      $('#dh', el).textContent = d.dealerHand;
+      $('#res', el).innerHTML = (d.outcome === 'win' ? '🎉 You win! ' : d.outcome === 'tie' ? '🤝 Tie. ' : '😬 Dealer wins. ') + resultHtml(r);
+      $('#fair', el).innerHTML = fairHtml(r.proof);
+    }));
+  };
+}
+GameUIs.muflis = tpVariant('muflis', { help: 'Everything is upside down: the <b>lowest</b> hand wins. Best: 2-3-5 of mixed suits. Worst: a trail.<br>Win pays 1.96x, tie returns your bet.' });
+GameUIs.jokerpatti = tpVariant('jokerpatti', { joker: true, help: 'A joker card is turned up first. Every card of that rank is <b>wild</b> and becomes whatever makes your best hand.<br>Win pays 1.96x, tie returns your bet.' });
+
+// ---------- Bull Bull ----------
+GameUIs.bullbull = (el) => {
+  const m = M2().bullbull;
+  const c = choices(el, 'pick', [['player', `👤 Player<small>${m.player}x</small>`], ['banker', `🏦 Banker<small>${m.banker}x</small>`]], 'player');
+  el.innerHTML = layout(`${betInput()}<div><label>Who wins?</label>${c.html}</div><button class="btn primary big" id="go">Deal</button>
+    <p class="muted" style="font-size:13px">Five cards each. Find 3 cards that add up to 10, 20 or 30 (J, Q, K, 10 count 10; A counts 1). The other two cards are your bull: their total's last digit, and 0 is <b>Bull Bull</b>, the best. Same bull? The higher top card wins.</p>`,
+  `<div class="bb-side" id="bk"><div class="hand-label">🏦 Banker <b data-name></b></div><div class="bb-hand" data-hand>${cardHtml().repeat(5)}</div></div>
+   <div class="result" id="res"></div>
+   <div class="bb-side" id="pl"><div class="bb-hand" data-hand>${cardHtml().repeat(5)}</div><div class="hand-label">👤 Player <b data-name></b></div></div><div id="fair"></div>`);
+  wireBet(el); c.wire();
+  const paint = (side, hand, three, name, won) => {
+    const s = $(side, el); s.classList.toggle('won', won);
+    $('[data-hand]', s).innerHTML = hand.map((x, i) => cardHtml(x).replace('class="pcard', `class="pcard${three && three.includes(i) ? ' ten' : ''}`)).join('');
+    $('[data-name]', s).textContent = '· ' + name;
+  };
+  $('#go', el).onclick = guard(() => busy($('#go', el), async () => {
+    $('#res', el).innerHTML = ''; $$('.bb-side', el).forEach((s) => { s.classList.remove('won'); $('[data-name]', s).textContent = ''; $('[data-hand]', s).innerHTML = cardHtml().repeat(5); });
+    const r = await play('bullbull', { bet: getBet(el), pick: c.get() }); const d = r.detail;
+    for (let i = 1; i <= 5; i++) {
+      $('#pl [data-hand]', el).innerHTML = d.player.slice(0, i).map((x) => cardHtml(x)).join('') + cardHtml().repeat(5 - i);
+      $('#bk [data-hand]', el).innerHTML = d.banker.slice(0, i).map((x) => cardHtml(x)).join('') + cardHtml().repeat(5 - i);
+      await sleep(160);
+    }
+    await sleep(300);
+    paint('#pl', d.player, d.playerThree, d.playerName, d.outcome === 'player');
+    paint('#bk', d.banker, d.bankerThree, d.bankerName, d.outcome === 'banker');
+    $('#res', el).innerHTML = `🐂 ${d.outcome === 'player' ? 'Player' : 'Banker'} wins${d.playerBull === d.bankerBull ? ' on the top card' : ''} — ` + resultHtml(r); $('#fair', el).innerHTML = fairHtml(r.proof);
+  }));
+};
+
+// ---------- Fan Tan ----------
+GameUIs.fantan = (el) => {
+  const m = M2().fantan;
+  const c = choices(el, 'pick', [['n1', `1<small>${m.n1}x</small>`], ['n2', `2<small>${m.n2}x</small>`], ['n3', `3<small>${m.n3}x</small>`], ['n4', `4<small>${m.n4}x</small>`],
+    ['odd', `Odd 1·3<small>${m.odd}x</small>`], ['even', `Even 2·4<small>${m.even}x</small>`], ['small', `Small 1·2<small>${m.small}x</small>`], ['big', `Big 3·4<small>${m.big}x</small>`]], 'odd');
+  el.innerHTML = layout(`${betInput()}<div><label>Your bet</label>${c.html}</div><button class="btn primary big" id="go">Lift the cup</button>
+    <p class="muted" style="font-size:13px">A cup covers a pile of beans. The dealer takes them away four at a time. Bet on what's left at the end: 1, 2, 3 or 4.</p>`,
+  `<div class="ft-table"><div class="ft-cup" id="cup">🥣</div><div class="ft-beans" id="beans"></div></div>
+   <div class="ft-count" id="count">&nbsp;</div><div class="result" id="res"></div><div id="fair"></div>`);
+  wireBet(el); c.wire();
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  $('#go', el).onclick = guard(() => busy($('#go', el), async () => {
+    $('#res', el).innerHTML = ''; $('#beans', el).innerHTML = ''; $('#count', el).innerHTML = '&nbsp;'; $('#cup', el).classList.remove('up');
+    const r = await play('fantan', { bet: getBet(el), pick: c.get() }); const d = r.detail;
+    $('#beans', el).innerHTML = '<i></i>'.repeat(d.beans);
+    await sleep(250); $('#cup', el).classList.add('up'); await sleep(450);
+    let n = d.beans;
+    while (n > 4) {
+      const beans = $$('#beans i:not(.gone)', el);
+      for (let k = 0; k < 4; k++) beans[beans.length - 1 - k].classList.add('gone');
+      n -= 4; $('#count', el).textContent = `${n} beans left`;
+      await sleep(reduced ? 20 : Math.max(60, 260 - d.beans * 2));
+    }
+    $$('#beans i:not(.gone)', el).forEach((b) => b.classList.add('last'));
+    $('#count', el).innerHTML = `<b>${d.left}</b> left`;
+    $('#res', el).innerHTML = `🫘 ${d.left} · ${d.left % 2 ? 'odd' : 'even'} · ${d.left <= 2 ? 'small' : 'big'} — ` + resultHtml(r); $('#fair', el).innerHTML = fairHtml(r.proof);
+  }));
+};
