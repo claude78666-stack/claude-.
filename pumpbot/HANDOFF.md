@@ -1,0 +1,50 @@
+# Pumpbot handoff
+
+Read this first if you are a new Claude session continuing the pump.fun bot work.
+
+## What this is
+A **paper-trading** bot for new pump.fun coins on Solana. It is simulation only: there is no wallet, no keys and no real orders. Keep it that way unless the user explicitly asks otherwise, and even then warn them.
+
+- It reads every pump.fun trade from the free Solana RPC (`logsSubscribe`) and judges each new coin with four filters: rug, bundle, holders and heat. It buys with paper SOL and exits by stop-loss, a take-profit ladder, a trailing stop, max hold, a stale timer, or when the dev sells.
+- Code is in `pumpbot/`. Commands are `run`, `replay`, `report`, `tune`, `serve` and `optimize`. Tests are in `tests/` (14 pass).
+- The branch with the latest code is `claude/busy-davinci-0rym9a` (user-approved "main") in `claude78666-stack/claude-.`.
+
+## Where it runs
+It runs on the user's Mac mini as the launchd agent `com.pumpbot.paper`.
+
+- Plist: `~/Library/LaunchAgents/com.pumpbot.paper.plist`. Its env sets PORT=8787, DATA_DIR=~/pumpbot-data and MAX_DATA_GB=1.5. Its command is `python -m pumpbot -c <abs>/config.toml --log "" serve`.
+- Code is in `~/pumpbot-run/pumpbot`, with a venv in `.venv`. Settings are in `config.toml`, and the `optimize` command rewrites them.
+- Data is in `~/pumpbot-data`:
+  - hourly recordings `rec-YYYY-MM-DD_HH.jsonl.gz` (the 01 and 06 UTC files from 2026-12-09 are damaged but readable);
+  - `paper.db`, **the wallet: never delete or replace it**;
+  - `bot.log`, `TOKEN`, `optimize_log.jsonl`.
+- Status page: `curl "localhost:8787/?token=$(cat ~/pumpbot-data/TOKEN)"`. Health: `localhost:8787/health`.
+- Restart with `launchctl kickstart -k gui/$(id -u)/com.pumpbot.paper`. It sells open positions at the current price on stop, so restarts are safe.
+
+## Rules the user set
+- **The balance never resets**, just like real money. Cash is saved after every fill. Positions left open by a crash are written off at 0.
+- **Add 1 SOL only when the money is empty**: nothing open and cash under about 0.15 SOL. Every top-up is recorded.
+- The user wants it **trading** (`risk.trading_enabled = true`). The optimizer runs with `--no-pause`.
+- The user won't add a card, so hosting must be free. Render and HF Spaces were dropped for that reason.
+- On the Mac: no sound, nothing shown on screen, don't delete files without asking, and don't expose the status page publicly.
+
+## Ongoing
+A scheduled 6-hour check (`trig_01Qs1ghh1tWszJkn1u2hjpnb`, cron `26 */6 * * *` UTC) posts into the Mac "Clippers" session. It reports health, balance and top-ups. It also runs:
+
+`optimize ~/pumpbot-data --apply --no-pause --workers 2`
+
+That command only adopts settings that beat the current ones on the newest 24h, which the optimizer never trained on. It needs 48 finished hourly files. The first run happens around Dec 11.
+
+## Results so far (2026-12-09 ~20:30 UTC)
+- Balance: 0.7299 SOL of the 1 SOL put in (−27%), over ~31 live trades. No top-ups yet.
+- Training on 14h of data: none of 64 settings combinations was profitable.
+  - Current settings, newest 4h: 31 trades, 10% wins, −0.34 SOL.
+- **Conclusion:** this early-momentum sniping strategy doesn't have an edge, and tuning its parameters won't fix that.
+
+## Proposed next step (waiting for the user's yes)
+Build and test new strategy ideas on the Mac's recordings. Each must pass the same unseen-day test before it trades.
+1. **Buy later:** only coins that have survived 15–30+ minutes and are near bonding-curve completion (migration).
+2. **Buy after a dip:** wait for a pullback and recovery on a strong coin instead of buying as it climbs.
+3. **Copy wallets:** follow wallets with a long profitable record. `smart_wallets.txt` is supported but empty; a list can be built from the recordings.
+
+If none of them holds up on unseen data, tell the user plainly that it isn't profitable.
