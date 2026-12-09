@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import gzip
+import zlib
 import json
 import logging
 import os
@@ -106,7 +107,7 @@ def replay_events(path: str) -> Iterator[Event]:
         while True:
             try:
                 line = fh.readline()
-            except (EOFError, gzip.BadGzipFile, OSError):
+            except (EOFError, gzip.BadGzipFile, OSError, zlib.error, UnicodeDecodeError):
                 return  # file still being written, or cut off
             if not line:
                 return

@@ -323,6 +323,7 @@ async def serve(cfg: Config) -> None:
             t.cancel()
         # Sell what is still open at the current price, so nothing is lost or refunded.
         engine.shutdown(time.time())
+        recorder.close()  # finish the gzip stream so the hour stays readable
         journal.finish(engine.summary())
         log.info("stopped; paper balance %.4f SOL", engine.broker.balance)
         for t in done:
