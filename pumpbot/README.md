@@ -1,0 +1,90 @@
+# pumpbot: pump.fun paper-trading bot
+
+A bot that watches every new pump.fun coin live, runs it through four filters,
+and **paper trades** the ones that pass: simulated buys and sells on the real
+bonding curve, with realistic fees, latency and slippage.
+
+**It never holds a wallet, a key, or sends a transaction.** Prove a strategy here first.
+
+## Quick start
+
+```bash
+cd pumpbot
+pip install -r requirements.txt          # just `websockets`; Python 3.11+
+
+python -m pumpbot run --record data/session.jsonl.gz   # live paper trading (Ctrl+C to stop)
+python -m pumpbot report                                # trades from the last run
+python -m pumpbot replay data/session.jsonl.gz          # re-run recorded data (backtest)
+python -m pumpbot -c config.toml replay data/session.jsonl.gz   # same data, your settings
+python -m pytest -q                                     # tests
+```
+
+Copy `config.example.toml` to `config.toml` to change settings (it's git-ignored).
+
+## Data source
+
+Free: a Solana RPC `logsSubscribe` on the pump.fun program, decoded from the
+program's own trade, create and complete events. The default public endpoint
+works but disconnects every minute or two. The bot reconnects, but trades in
+the gap are missed. For anything serious, put a paid RPC websocket URL
+(Helius, Triton, QuickNode...) in `config.toml`.
+
+(PumpPortal's per-coin trade stream now needs an API key funded with 0.02 SOL,
+so it isn't used.)
+
+## How it decides
+
+Each new coin is watched from launch for up to `max_age_s` (5 min). On every
+trade it's checked, in order:
+
+| # | Filter  | Rejects when (defaults) |
+|---|---------|------------------|
+| 1 | Rug     | dev has sold anything; dev holds > 10%; creator launched > 2 coins this session; curve > 70% done |
+| 2 | Bundle  | wallets that bought within 1 slot of the launch hold > 20% |
+| 3 | Holders | top 10 non-dev wallets > 35%; any one > 8%; fewer than 15 unique buyers; (optional) not enough wallets from `smart_wallets.txt` |
+| 4 | Heat    | younger than 20s; mcap outside 32–150 SOL; < 3 SOL volume in last 30s; volume not 2x the previous 30s; buys < 1.5x sells |
+
+Pass all four → a buy is placed and fills **1.5s later** at whatever the
+price is then (you can't be first; snipers are faster).
+
+Exits, checked on every trade and every second:
+- dev sells any tokens → sell everything
+- stop loss −20%
+- take profit: 25% at +30%, 25% at +100%, 25% at +250%
+- trailing stop: once up 30%, sell all on a 25% drop from the peak
+- max hold 20 min; no trades for 2 min → sell
+- curve completes (migrates) → settled at the last curve price
+
+Returns are measured as what you'd actually get selling now, after the 1.25%
+fee, slippage and priority fee.
+
+Risk: 0.05 SOL per trade, max 3 open, new entries stop after 0.25 SOL realized
+loss in a UTC day.
+
+## Files
+
+```
+pumpbot/events.py    decode pump.fun on-chain events
+pumpbot/feed.py      live websocket feed (auto-reconnect), recorder, replay reader
+pumpbot/curve.py     bonding-curve math
+pumpbot/tracker.py   per-coin state: holders, dev, bundle, volume windows
+pumpbot/strategy.py  entry filters and exit rules
+pumpbot/broker.py    paper broker (simulated fills)
+pumpbot/engine.py    ties it together; same code for live and replay
+pumpbot/journal.py   SQLite record of every paper trade (data/paper.db)
+```
+
+## Honest limits
+
+- Paper fills assume your order doesn't move other traders. In reality it can.
+- Holder balances come from trades seen since launch. Transfers between wallets
+  aren't seen, so a dev can hide supply in other wallets.
+- Missed trades during reconnects make holder and volume numbers slightly off.
+- A short session proves nothing. Run for days, across different market moods,
+  before you believe any result. Then stay suspicious.
+
+## Before going live (not built, on purpose)
+
+Only if paper results stay positive over weeks: a separate wallet with
+$20–50, the key loaded from outside git, hard loss limits, and a kill switch.
+That's a separate step to do deliberately, not a config flag.

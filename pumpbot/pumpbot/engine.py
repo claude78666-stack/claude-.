@@ -1,0 +1,225 @@
+"""Event-driven engine. Runs the same way on the live feed and on recorded data."""
+
+from __future__ import annotations
+
+import logging
+import time
+from collections import Counter
+from datetime import datetime, timezone
+
+from .broker import PaperBroker, Position
+from .config import Config
+from .events import CompleteEvent, CreateEvent, Event, TradeEvent
+from .journal import Journal
+from .strategy import check_exit, evaluate_entry
+from .tracker import FUNNEL_STAGES, TokenState
+
+log = logging.getLogger("pumpbot")
+
+
+def _day(t: float) -> str:
+    return datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%d")
+
+
+class Engine:
+    def __init__(self, cfg: Config, broker: PaperBroker, journal: Journal | None = None,
+                 smart_wallets: set | None = None):
+        self.cfg = cfg
+        self.broker = broker
+        self.journal = journal
+        self.smart_wallets = smart_wallets or set()
+        self.tokens: dict[str, TokenState] = {}
+        self.creator_launches: Counter = Counter()
+        self.positions: dict[str, Position] = {}   # open or pending, by mint
+        self.closed: list[Position] = []
+        self.attempted: set[str] = set()
+        self.funnel: Counter = Counter()
+        self.day_pnl: Counter = Counter()
+        self.events = 0
+        self.trades_seen = 0
+        self._next_id = 1
+        self._last_tick = 0.0
+        self._last_prune = 0.0
+        self.now = 0.0
+
+    # ------------------------------------------------------------------ events
+    def on_event(self, e: Event) -> None:
+        self.events += 1
+        self.now = max(self.now, e.t)
+        if isinstance(e, TradeEvent):
+            self.trades_seen += 1
+            tok = self.tokens.get(e.mint)
+            if tok is not None:
+                tok.apply(e, self.cfg.entry.window_s)
+                pos = self.positions.get(e.mint)
+                if pos is not None:
+                    self._service(pos, tok, e.t)
+                else:
+                    self._maybe_enter(tok, e.t)
+        elif isinstance(e, CreateEvent):
+            if e.mint not in self.tokens:
+                self.tokens[e.mint] = TokenState.from_create(e, self.cfg.entry.bundle_slots)
+                self.creator_launches[e.creator] += 1
+        elif isinstance(e, CompleteEvent):
+            tok = self.tokens.get(e.mint)
+            if tok is not None:
+                tok.complete = True
+                pos = self.positions.get(e.mint)
+                if pos is not None:
+                    self._service(pos, tok, e.t)
+        if e.t - self._last_tick >= 0.5:
+            self.tick(e.t)
+
+    def tick(self, now: float) -> None:
+        """Time-based work: pending fills and exits on coins with no new trades."""
+        self._last_tick = now
+        self.now = max(self.now, now)
+        for mint, pos in list(self.positions.items()):
+            tok = self.tokens.get(mint)
+            if tok is not None:
+                self._service(pos, tok, now)
+        if now - self._last_prune >= 5:
+            self._prune(now)
+
+    # ----------------------------------------------------------------- entries
+    def _risk_blocks(self, now: float) -> str | None:
+        r = self.cfg.risk
+        if len(self.positions) >= r.max_open_positions:
+            return "max open positions"
+        if self.broker.balance - r.position_size_sol < r.min_balance_sol:
+            return "balance too low"
+        if -self.day_pnl[_day(now)] >= r.daily_loss_limit_sol:
+            return "daily loss limit hit"
+        return None
+
+    def _maybe_enter(self, tok: TokenState, now: float) -> None:
+        if tok.mint in self.attempted or tok.complete:
+            return
+        if now - tok.created_t > self.cfg.entry.max_age_s:
+            return
+        v = evaluate_entry(tok, now, self.cfg.entry, self.creator_launches[tok.creator],
+                           self.smart_wallets)
+        tok.stage_reached = max(tok.stage_reached, v.stage)
+        tok.last_reject = "" if v.passed else v.reason
+        if not v.passed:
+            return
+        block = self._risk_blocks(now)
+        if block:
+            tok.last_reject = f"risk: {block}"
+            return
+        self.attempted.add(tok.mint)
+        pos = Position(id=self._next_id, mint=tok.mint, symbol=tok.symbol, name=tok.name,
+                       decided_t=now, entry_metrics=v.metrics)
+        self._next_id += 1
+        pos.pending = ("buy", self.cfg.risk.position_size_sol)
+        pos.pending_at = now + self.cfg.paper.latency_ms / 1000
+        self.positions[tok.mint] = pos
+        log.info("SIGNAL  %-10s %s mcap=%.1f SOL buyers=%d vol30s=%.2f SOL",
+                 tok.symbol[:10], tok.mint, tok.mcap_sol, len(tok.buyers), v.metrics["window_vol_sol"])
+
+    # --------------------------------------------------------- position upkeep
+    def _service(self, pos: Position, tok: TokenState, now: float) -> None:
+        if pos.pending is not None:
+            if now >= pos.pending_at:
+                self._fill_pending(pos, tok, now)
+            return
+        if not pos.is_open or pos.tokens <= 0:
+            return
+        ret = self.broker.ret(pos, tok)
+        pos.peak_ret = max(pos.peak_ret, ret)
+        action = check_exit(
+            ret=ret, peak_ret=pos.peak_ret, ladder_done=pos.ladder_done,
+            held_s=now - pos.opened_t, idle_s=now - tok.last_trade_t,
+            dev_sold_since_entry=tok.dev_sold > pos.dev_sold_at_entry,
+            complete=tok.complete, cfg=self.cfg.exit,
+        )
+        if action is None:
+            return
+        if action.fraction_of_initial >= 1:
+            tokens = pos.tokens
+        else:
+            tokens = min(pos.tokens, action.fraction_of_initial * pos.tokens_initial)
+            pos.ladder_done += 1
+        pos.pending = ("sell", tokens, f"{action.reason} ({ret*100:+.0f}%)")
+        # A migrated curve can't be traded here any more: settle at its last price.
+        delay = 0 if tok.complete else self.cfg.paper.latency_ms / 1000
+        pos.pending_at = now + delay
+        if delay == 0:
+            self._fill_pending(pos, tok, now)
+
+    def _fill_pending(self, pos: Position, tok: TokenState, now: float) -> None:
+        kind = pos.pending[0]
+        if kind == "buy":
+            pos.pending = None
+            if tok.dev_sold > 0 or tok.complete:
+                log.info("CANCEL  %-10s dev sold / migrated before our buy landed", tok.symbol[:10])
+                del self.positions[pos.mint]
+                return
+            if not self.broker.fill_buy(pos, tok, pos_size := self.cfg.risk.position_size_sol, now):
+                log.info("CANCEL  %-10s not enough balance", tok.symbol[:10])
+                del self.positions[pos.mint]
+                return
+            pos.dev_sold_at_entry = tok.dev_sold
+            tok.stage_reached = len(FUNNEL_STAGES) - 1
+            log.info("BUY     %-10s %.3f SOL -> %.0f tokens @ mcap %.1f SOL (balance %.3f)",
+                     tok.symbol[:10], pos_size, pos.tokens, tok.mcap_sol, self.broker.balance)
+            return
+        _, tokens, reason = pos.pending
+        pos.pending = None
+        got = self.broker.fill_sell(pos, tok, tokens, reason, now)
+        log.info("SELL    %-10s %s -> %.4f SOL", tok.symbol[:10], reason, got)
+        if not pos.is_open:
+            self._finalize(pos)
+
+    def _finalize(self, pos: Position) -> None:
+        self.positions.pop(pos.mint, None)
+        self.closed.append(pos)
+        self.day_pnl[_day(pos.closed_t)] += pos.pnl_sol
+        log.info("CLOSED  %-10s pnl %+.4f SOL (%+.1f%%) held %.0fs | balance %.4f SOL",
+                 pos.symbol[:10], pos.pnl_sol, 100 * pos.pnl_sol / pos.cost_sol,
+                 pos.closed_t - pos.opened_t, self.broker.balance)
+        if self.journal:
+            self.journal.record_position(pos)
+
+    def _prune(self, now: float) -> None:
+        self._last_prune = now
+        horizon = self.cfg.entry.max_age_s + 10
+        for mint in [m for m, t in self.tokens.items()
+                     if m not in self.positions and now - t.created_t > horizon]:
+            tok = self.tokens.pop(mint)
+            self._count_funnel(tok)
+
+    def _count_funnel(self, tok: TokenState) -> None:
+        for i in range(tok.stage_reached + 1):
+            self.funnel[FUNNEL_STAGES[i]] += 1
+
+    # ----------------------------------------------------------------- finish
+    def shutdown(self, now: float | None = None) -> None:
+        """Close whatever is still open at the current curve price."""
+        now = now or self.now or time.time()
+        for mint, pos in list(self.positions.items()):
+            tok = self.tokens[mint]
+            if pos.tokens_initial == 0:  # buy never filled
+                del self.positions[mint]
+                continue
+            pos.pending = None
+            self.broker.fill_sell(pos, tok, pos.tokens, "session end", now)
+            self._finalize(pos)
+        for tok in self.tokens.values():
+            self._count_funnel(tok)
+        self.tokens.clear()
+
+    def summary(self) -> dict:
+        wins = [p for p in self.closed if p.pnl_sol > 0]
+        pnl = sum(p.pnl_sol for p in self.closed)
+        return {
+            "events": self.events,
+            "trades_seen": self.trades_seen,
+            "tracked_now": len(self.tokens),
+            "open_positions": sum(1 for p in self.positions.values() if p.tokens > 0),
+            "closed_trades": len(self.closed),
+            "win_rate": len(wins) / len(self.closed) if self.closed else 0.0,
+            "realized_pnl_sol": pnl,
+            "balance_sol": self.broker.balance,
+            "funnel": {s: self.funnel[s] for s in FUNNEL_STAGES},
+        }

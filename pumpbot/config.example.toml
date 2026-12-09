@@ -1,0 +1,58 @@
+# Copy to config.toml (git-ignored) and edit. Only include what you want to change;
+# every value below is the default.
+
+db_path = "data/paper.db"
+smart_wallets_file = ""        # e.g. "smart_wallets.txt", one wallet address per line
+
+[feed]
+# The free public endpoint works but drops every minute or two (the bot reconnects,
+# but misses trades in the gap). A paid RPC websocket is more reliable.
+# Keep API keys out of git: put the URL in config.toml, which is git-ignored.
+rpc_ws_url = "wss://api.mainnet-beta.solana.com"
+commitment = "confirmed"
+
+[paper]
+starting_balance_sol = 1.0
+fee_bps = 125                  # pump.fun 0.95% protocol + 0.30% creator fee
+priority_fee_sol = 0.0005      # per transaction
+base_fee_sol = 0.000005
+latency_ms = 1500              # time from decision to the transaction landing
+extra_slippage_bps = 100       # extra pessimism on every fill
+
+[risk]
+position_size_sol = 0.05
+max_open_positions = 3
+daily_loss_limit_sol = 0.25    # stop new entries after this realized loss (UTC day)
+min_balance_sol = 0.1
+
+[entry]
+min_age_s = 20
+max_age_s = 300
+# 1. rug / dev
+max_dev_hold_pct = 10
+max_creator_launches = 2
+min_mcap_sol = 32
+max_mcap_sol = 150
+max_progress = 0.70
+# 2. bundle / snipers
+bundle_slots = 1
+max_bundle_pct = 20
+# 3. holders
+max_top10_pct = 35
+max_single_holder_pct = 8
+min_unique_buyers = 15
+min_smart_wallets = 0
+# 4. heat
+window_s = 30
+min_volume_growth = 2.0
+min_window_volume_sol = 3.0
+min_buy_sell_ratio = 1.5
+
+[exit]
+stop_loss_pct = 20
+take_profit = [[30, 0.25], [100, 0.25], [250, 0.25]]   # [gain %, fraction of position]
+trail_activate_pct = 30
+trail_pct = 25
+max_hold_s = 1200
+stale_s = 120
+exit_on_dev_sell = true

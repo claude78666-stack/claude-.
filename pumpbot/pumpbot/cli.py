@@ -1,0 +1,178 @@
+"""Command line: `python -m pumpbot run | replay | report`."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import logging
+import signal
+import sqlite3
+import sys
+import time
+from dataclasses import asdict
+from pathlib import Path
+
+from .broker import PaperBroker
+from .config import load_config, load_smart_wallets
+from .engine import Engine
+from .feed import Recorder, live_events, replay_events
+from .journal import Journal
+
+log = logging.getLogger("pumpbot")
+
+
+def _setup_logging(verbose: bool, logfile: str | None) -> None:
+    handlers: list[logging.Handler] = [logging.StreamHandler(sys.stdout)]
+    if logfile:
+        Path(logfile).parent.mkdir(parents=True, exist_ok=True)
+        handlers.append(logging.FileHandler(logfile))
+    logging.basicConfig(level=logging.DEBUG if verbose else logging.INFO,
+                        format="%(asctime)s %(message)s", datefmt="%H:%M:%S", handlers=handlers)
+
+
+def _print_summary(s: dict, starting: float) -> None:
+    f = s["funnel"]
+    print("\n================ PAPER RESULTS ================")
+    print(f"events processed     {s['events']:,}  (trades {s['trades_seen']:,})")
+    print(f"coins seen           {f['seen']:,}")
+    print(f"  passed rug check   {f['rug']:,}")
+    print(f"  passed bundle      {f['bundle']:,}")
+    print(f"  passed holders     {f['holders']:,}")
+    print(f"  passed heat        {f['heat']:,}")
+    print(f"  bought             {f['entered']:,}")
+    print(f"closed trades        {s['closed_trades']}  win rate {100*s['win_rate']:.0f}%")
+    print(f"realized PnL         {s['realized_pnl_sol']:+.4f} SOL")
+    print(f"balance              {starting:.4f} -> {s['balance_sol']:.4f} SOL "
+          f"({100*(s['balance_sol']/starting-1):+.1f}%)")
+    print("================================================")
+
+
+def _status(engine: Engine) -> None:
+    s = engine.summary()
+    log.info("STATUS  trades=%s tracking=%d open=%d closed=%d pnl=%+.4f SOL balance=%.4f",
+             f"{s['trades_seen']:,}", s["tracked_now"], s["open_positions"], s["closed_trades"],
+             s["realized_pnl_sol"], s["balance_sol"])
+
+
+def _make_engine(cfg, mode: str, source: str, no_db: bool) -> Engine:
+    journal = None if no_db else Journal(cfg.db_path, mode, source, asdict(cfg))
+    return Engine(cfg, PaperBroker(cfg.paper), journal, load_smart_wallets(cfg.smart_wallets_file))
+
+
+async def _run_live(args, cfg) -> None:
+    engine = _make_engine(cfg, "live-paper", cfg.feed.rpc_ws_url.split("?")[0], args.no_db)
+    rec = Recorder(args.record) if args.record else None
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        try:
+            loop.add_signal_handler(sig, stop.set)
+        except NotImplementedError:
+            pass
+
+    async def consume():
+        async for ev in live_events(cfg.feed.rpc_ws_url, cfg.feed.commitment):
+            if rec:
+                rec.write(ev)
+            engine.on_event(ev)
+
+    async def clock():
+        last_status = time.time()
+        while True:
+            await asyncio.sleep(1)
+            engine.tick(time.time())
+            if time.time() - last_status >= args.status_every:
+                last_status = time.time()
+                _status(engine)
+
+    log.info("PAPER TRADING ONLY. No wallet, no keys, no real orders.")
+    tasks = [asyncio.create_task(consume()), asyncio.create_task(clock())]
+    waiter = asyncio.create_task(stop.wait())
+    timeout = args.duration if args.duration else None
+    await asyncio.wait([waiter, *tasks], timeout=timeout, return_when=asyncio.FIRST_COMPLETED)
+    for t in (*tasks, waiter):
+        t.cancel()
+    await asyncio.gather(*tasks, waiter, return_exceptions=True)
+    for t in tasks:  # surface a crash instead of hiding it
+        if t.done() and not t.cancelled() and t.exception():
+            raise t.exception()
+    engine.shutdown(time.time())
+    if rec:
+        rec.close()
+        log.info("recorded %d events to %s", rec.count, args.record)
+    s = engine.summary()
+    if engine.journal:
+        engine.journal.finish(s)
+    _print_summary(s, cfg.paper.starting_balance_sol)
+
+
+def cmd_run(args) -> None:
+    cfg = load_config(args.config)
+    if args.rpc:
+        cfg.feed.rpc_ws_url = args.rpc
+    asyncio.run(_run_live(args, cfg))
+
+
+def cmd_replay(args) -> None:
+    cfg = load_config(args.config)
+    engine = _make_engine(cfg, "replay", args.file, args.no_db)
+    for ev in replay_events(args.file):
+        engine.on_event(ev)
+    engine.shutdown()
+    s = engine.summary()
+    if engine.journal:
+        engine.journal.finish(s)
+    _print_summary(s, cfg.paper.starting_balance_sol)
+
+
+def cmd_report(args) -> None:
+    cfg = load_config(args.config)
+    db = sqlite3.connect(cfg.db_path)
+    run_filter = "" if args.all else "WHERE run_id = (SELECT MAX(id) FROM runs)"
+    rows = db.execute(f"SELECT symbol, mint, cost_sol, pnl_sol, pnl_pct, peak_ret, exit_reasons,"
+                      f" closed_t - opened_t FROM positions {run_filter} ORDER BY id").fetchall()
+    if not rows:
+        print("no closed paper trades yet")
+        return
+    print(f"{'symbol':<12}{'pnl SOL':>10}{'pnl %':>9}{'peak %':>9}{'held s':>8}  exits")
+    for sym, _mint, _cost, pnl, pct, peak, reasons, held in rows:
+        print(f"{sym[:11]:<12}{pnl:>+10.4f}{pct:>+9.1f}{100*peak:>+9.0f}{held:>8.0f}  "
+              f"{', '.join(json.loads(reasons))}")
+    pnls = [r[3] for r in rows]
+    wins = [p for p in pnls if p > 0]
+    print(f"\ntrades {len(pnls)}  wins {len(wins)} ({100*len(wins)/len(pnls):.0f}%)  "
+          f"total {sum(pnls):+.4f} SOL  best {max(pnls):+.4f}  worst {min(pnls):+.4f}")
+
+
+def main(argv: list[str] | None = None) -> None:
+    p = argparse.ArgumentParser(prog="pumpbot", description="pump.fun paper-trading bot")
+    p.add_argument("-c", "--config", help="TOML config file")
+    p.add_argument("-v", "--verbose", action="store_true")
+    p.add_argument("--log", default="data/pumpbot.log", help="log file ('' to disable)")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    r = sub.add_parser("run", help="paper trade on the live feed")
+    r.add_argument("--rpc", help="Solana RPC websocket URL (overrides config)")
+    r.add_argument("--record", help="save events to this .jsonl.gz file for replay")
+    r.add_argument("--duration", type=float, default=0, help="stop after N seconds")
+    r.add_argument("--status-every", type=float, default=30)
+    r.add_argument("--no-db", action="store_true")
+    r.set_defaults(func=cmd_run)
+
+    rp = sub.add_parser("replay", help="paper trade on a recorded file (backtest)")
+    rp.add_argument("file")
+    rp.add_argument("--no-db", action="store_true")
+    rp.set_defaults(func=cmd_replay)
+
+    rep = sub.add_parser("report", help="list paper trades from the journal")
+    rep.add_argument("--all", action="store_true", help="all runs, not just the latest")
+    rep.set_defaults(func=cmd_report)
+
+    args = p.parse_args(argv)
+    _setup_logging(args.verbose, args.log or None)
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()

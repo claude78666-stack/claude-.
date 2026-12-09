@@ -1,0 +1,6 @@
+data/
+__pycache__/
+*.pyc
+.env
+config.toml
+smart_wallets.txt
