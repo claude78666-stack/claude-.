@@ -71,3 +71,8 @@ The Mac's disk had only ~1.2 GB free (bot data is 314 MB; something else fills i
 - The running bot uses code from 5277f4f. To update: `git fetch --depth 20 origin claude/busy-davinci-0rym9a`, then `git reset --hard <commit>` (config.toml is untracked, so it survives).
 - Every new bot commit was scanned before use: `git archive <commit> pumpbot | tar -x -C <scratch>`, then `source ~/tools/SkillSpector/.venv/bin/activate; skillspector scan <scratch>/pumpbot --no-llm` (scores so far: 16/100). Tests: `.venv/bin/python -m pytest -q`.
 - After a plist change: bootout, then bootstrap. Bootstrap can fail with "5: Input/output error" right after a bootout, so retry it every 2 s.
+
+## Update: six more ideas tested (`research/strategies2.py`, output `research/run2.txt`) — none holds up
+Unseen newest 6 h: first buyer at launch −103.8 SOL (10,529 trades); volume breakout −4.24; big-sell bounce −1.54;
+ride into migration −2.20; proven creators −4.15 (was +1.41 on training, then fell apart); slower momentum −0.15 (69 trades).
+Nothing was changed on the live bot.

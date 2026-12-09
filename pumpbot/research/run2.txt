@@ -1,0 +1,31 @@
+data 20.0 h, train 14.0 h, test 6.0 h, coins 26,970
+
+4. first buyer at launch
+  best on train: params=(5,) exit(tp,sl,hold)=(0.15, 0.1, 60)
+  train: 12555 trades, 23% wins, -112.835 SOL, avg -18.0%
+  TEST : 10529 trades, 21% wins, -103.756 SOL, avg -19.7%
+
+5. volume breakout (young coins)
+  best on train: params=(20, 10, 20, 120) exit(tp,sl,hold)=(0.15, 0.1, 300)
+  train: 968 trades, 26% wins, -4.337 SOL, avg -9.0%
+  TEST : 876 trades, 27% wins, -4.238 SOL, avg -9.7%
+
+6. big-sell bounce
+  best on train: params=(3, 0.3, 80) exit(tp,sl,hold)=(2.0, 0.5, 3600)
+  train: 261 trades, 14% wins, -0.337 SOL, avg -2.6%
+  TEST : 193 trades, 9% wins, -1.544 SOL, avg -16.0%
+
+7. ride into migration
+  best on train: params=(0.97,) exit(tp,sl,hold)=(0.15, 0.1, 60)
+  train: 105 trades, 5% wins, -2.229 SOL, avg -42.5%
+  TEST : 111 trades, 6% wins, -2.197 SOL, avg -39.6%
+
+8. proven creators
+  best on train: params=(2,) exit(tp,sl,hold)=(2.0, 0.5, 3600)
+  train: 215 trades, 28% wins, +1.405 SOL, avg +13.1%
+  TEST : 1103 trades, 24% wins, -4.153 SOL, avg -7.5%
+
+9. slower momentum
+  best on train: params=(900, 2.5, 60) exit(tp,sl,hold)=(0.15, 0.1, 60)
+  train: 84 trades, 23% wins, -0.303 SOL, avg -7.2%
+  TEST : 69 trades, 20% wins, -0.152 SOL, avg -4.4%
