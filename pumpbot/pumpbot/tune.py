@@ -122,6 +122,16 @@ class ComboResult:
     best_trade: float = 0.0
 
 
+def _iter_fold(src):
+    """A fold is either a list of events or a list of recording paths read in order
+    (streamed from disk, so days of data don't have to fit in memory)."""
+    if src and isinstance(src[0], str):
+        for path in src:
+            yield from replay_events(path)
+    else:
+        yield from src
+
+
 def _run_combo(params: dict) -> tuple[ComboResult, float]:
     logging.getLogger("pumpbot").setLevel(logging.WARNING)
     cfg = copy.deepcopy(_BASE)
@@ -130,7 +140,7 @@ def _run_combo(params: dict) -> tuple[ComboResult, float]:
     folds, best = [], 0.0
     for _name, events in _FOLDS:
         eng = Engine(cfg, PaperBroker(cfg.paper))
-        for e in events:
+        for e in _iter_fold(events):
             eng.on_event(e)
         eng.shutdown()
         bal = peak = cfg.paper.starting_balance_sol
@@ -151,6 +161,12 @@ def run_grid(base: Config, grid: dict[str, list], folds, workers: int | None = N
     keys = list(grid)
     combos = [dict(zip(keys, vals)) for vals in itertools.product(*(grid[k] for k in keys))]
     combos.insert(0, {})  # baseline: the base config untouched
+    return run_combos(base, combos, folds, workers)
+
+
+def run_combos(base: Config, combos: list[dict], folds, workers: int | None = None) -> list[ComboResult]:
+    global _FOLDS, _BASE
+    _FOLDS, _BASE = folds, base
     workers = workers or min(len(combos), os.cpu_count() or 1)
     if workers <= 1:
         out = [_run_combo(c) for c in combos]

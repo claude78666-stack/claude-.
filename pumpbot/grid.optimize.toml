@@ -1,0 +1,9 @@
+# Settings the daily `pumpbot optimize` run searches (3 x 3 x 2 x 2 x 2 = 72).
+# Keep it small: every extra option multiplies run time and the chance of a
+# lucky-looking fit.
+[grid]
+"entry.min_unique_buyers" = [10, 15, 25]
+"entry.min_window_volume_sol" = [3, 8, 15]
+"entry.max_bundle_pct" = [10, 20]
+"exit.stop_loss_pct" = [15, 30]
+"exit.trail_pct" = [20, 35]

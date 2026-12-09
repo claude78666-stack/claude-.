@@ -170,6 +170,16 @@ def cmd_serve(args) -> None:
     asyncio.run(serve(load_config(args.config)))
 
 
+def cmd_optimize(args) -> None:
+    from .optimize import optimize
+
+    report, changed = optimize(args.data_dir, args.grid, args.config or "config.toml",
+                               test_hours=args.test_hours, min_trades=args.min_trades,
+                               workers=args.workers or None, apply=args.apply)
+    print(report)
+    print("CHANGED" if changed else "UNCHANGED")
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="pumpbot", description="pump.fun paper-trading bot")
     p.add_argument("-c", "--config", help="TOML config file")
@@ -207,6 +217,16 @@ def main(argv: list[str] | None = None) -> None:
 
     sv = sub.add_parser("serve", help="always-on server mode (paper trading + recording + status page)")
     sv.set_defaults(func=cmd_serve)
+
+    op = sub.add_parser("optimize", help="walk-forward tuning: tune on old data, test on the newest day")
+    op.add_argument("data_dir", help="folder with hourly rec-*.jsonl.gz recordings")
+    op.add_argument("-g", "--grid", default="grid.optimize.toml")
+    op.add_argument("--test-hours", type=int, default=24)
+    op.add_argument("--min-trades", type=int, default=10)
+    op.add_argument("--workers", type=int, default=0)
+    op.add_argument("--apply", action="store_true",
+                    help="write the winning settings into the config file (-c, default config.toml)")
+    op.set_defaults(func=cmd_optimize)
 
     args = p.parse_args(argv)
     _setup_logging(args.verbose, args.log or None)

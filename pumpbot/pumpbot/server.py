@@ -99,6 +99,7 @@ class StatusServer:
                  backup: "DatasetSync | None" = None):
         self.engine, self.recorder, self.data_dir, self.token = engine, recorder, data_dir, token
         self.backup = backup
+        self.prior = (0, 0.0)  # trades and PnL from before the last restart
         self.started = time.time()
 
     def _authorized(self, query: dict, headers: dict) -> bool:
@@ -212,7 +213,8 @@ table{{border-collapse:collapse;margin:.5em 0 1.5em}}td,th{{padding:3px 10px;bor
 <h1>pumpbot: paper trading</h1>
 <p class="note">Simulation only. No wallet, no real orders. Up {up_h:.1f} h. Refreshes every minute.</p>
 <p class="big">{start:.4f} → {s['balance_sol']:.4f} SOL ({100 * (s['balance_sol'] / start - 1):+.1f}%)</p>
-<p>{s['closed_trades']} closed trades, win rate {100 * s['win_rate']:.0f}%, realized {s['realized_pnl_sol']:+.4f} SOL.
+<p>All time: {self.prior[0] + s['closed_trades']} trades, {self.prior[1] + s['realized_pnl_sol']:+.4f} SOL.
+Since last restart: {s['closed_trades']} closed trades, win rate {100 * s['win_rate']:.0f}%, realized {s['realized_pnl_sol']:+.4f} SOL.
 {s['trades_seen']:,} on-chain trades processed.</p>
 <h3>Filter funnel</h3><table>
 <tr><td>coins seen</td><td>{f['seen']:,}</td></tr><tr><td>passed rug</td><td>{f['rug']:,}</td></tr>
@@ -249,8 +251,15 @@ async def serve(cfg: Config) -> None:
 
     journal = Journal(cfg.db_path, "server-paper", cfg.feed.rpc_ws_url.split("?")[0], asdict(cfg))
     engine = Engine(cfg, PaperBroker(cfg.paper), journal, load_smart_wallets(cfg.smart_wallets_file))
+    # Carry the paper balance across restarts (e.g. after new settings are applied).
+    prior_pnl, prior_n = journal.db.execute(
+        "SELECT COALESCE(SUM(p.pnl_sol), 0), COUNT(*) FROM positions p JOIN runs r ON p.run_id = r.id"
+        " WHERE r.mode = 'server-paper' AND r.id != ?", (journal.run_id,)).fetchone()
+    engine.broker.balance += prior_pnl
+    log.info("paper balance %.4f SOL (%d earlier trades, %+.4f SOL)", engine.broker.balance, prior_n, prior_pnl)
     recorder = Recorder(str(data_dir / "rec-{date}_{hour}.jsonl.gz"))
     status = StatusServer(engine, recorder, data_dir, token, backup)
+    status.prior = (prior_n, prior_pnl)
     server = await asyncio.start_server(status.handle, "0.0.0.0", int(os.environ.get("PORT", "10000")))
     log.info("PAPER TRADING ONLY. Status page on port %s", os.environ.get("PORT", "10000"))
 
