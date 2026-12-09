@@ -14,7 +14,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from .broker import PaperBroker
-from .config import load_config, load_smart_wallets
+from .config import load_config, load_smart_wallets, public_dict
 from .engine import Engine
 from .feed import Recorder, live_events, replay_events
 from .journal import Journal
@@ -56,7 +56,7 @@ def _status(engine: Engine) -> None:
 
 
 def _make_engine(cfg, mode: str, source: str, no_db: bool) -> Engine:
-    journal = None if no_db else Journal(cfg.db_path, mode, source, asdict(cfg))
+    journal = None if no_db else Journal(cfg.db_path, mode, source, public_dict(cfg))
     return Engine(cfg, PaperBroker(cfg.paper), journal, load_smart_wallets(cfg.smart_wallets_file))
 
 
@@ -72,7 +72,8 @@ async def _run_live(args, cfg) -> None:
             pass
 
     async def consume():
-        async for ev in live_events(cfg.feed.rpc_ws_url, cfg.feed.commitment):
+        async for ev in live_events(cfg.feed.rpc_ws_url, cfg.feed.commitment,
+                                    cfg.feed.fallback_ws_urls, cfg.feed.fallback_retry_s):
             if rec:
                 rec.write(ev)
             engine.on_event(ev)

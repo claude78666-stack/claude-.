@@ -13,6 +13,25 @@ class FeedConfig:
     # (Helius, Triton, QuickNode...) is more reliable. Never put keys in git.
     rpc_ws_url: str = "wss://api.mainnet-beta.solana.com"
     commitment: str = "confirmed"
+    # Used when rpc_ws_url keeps failing (e.g. a free plan out of credits). The main URL
+    # is tried again every fallback_retry_s.
+    fallback_ws_urls: list = field(default_factory=lambda: ["wss://api.mainnet-beta.solana.com"])
+    fallback_retry_s: float = 1800.0
+
+
+def redact(url: str) -> str:
+    """URL without its query string, so API keys never reach logs or the database."""
+    return url.split("?")[0]
+
+
+def public_dict(cfg) -> dict:
+    """asdict(cfg) with feed URLs redacted, safe to store."""
+    from dataclasses import asdict
+    d = asdict(cfg)
+    f = d.get("feed", {})
+    f["rpc_ws_url"] = redact(f.get("rpc_ws_url", ""))
+    f["fallback_ws_urls"] = [redact(u) for u in f.get("fallback_ws_urls", [])]
+    return d
 
 
 @dataclass

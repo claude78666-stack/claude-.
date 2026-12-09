@@ -29,7 +29,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
 from .broker import PaperBroker
-from .config import Config, load_smart_wallets
+from .config import Config, load_smart_wallets, public_dict
 from .engine import Engine, _day
 from .feed import Recorder, live_events
 from .journal import Journal
@@ -253,7 +253,7 @@ async def serve(cfg: Config) -> None:
             log.warning("dataset backup disabled: %s", exc)
             backup = None
 
-    journal = Journal(cfg.db_path, "server-paper", cfg.feed.rpc_ws_url.split("?")[0], asdict(cfg))
+    journal = Journal(cfg.db_path, "server-paper", cfg.feed.rpc_ws_url.split("?")[0], public_dict(cfg))
     # The paper account is never reset: cash carries across restarts and settings changes,
     # like a real wallet. A later change to starting_balance_sol in the config is ignored.
     start, cash = journal.open_account(cfg.paper.starting_balance_sol)
@@ -281,7 +281,8 @@ async def serve(cfg: Config) -> None:
     log.info("PAPER TRADING ONLY. Status page on port %s", os.environ.get("PORT", "10000"))
 
     async def consume():
-        async for ev in live_events(cfg.feed.rpc_ws_url, cfg.feed.commitment):
+        async for ev in live_events(cfg.feed.rpc_ws_url, cfg.feed.commitment,
+                                    cfg.feed.fallback_ws_urls, cfg.feed.fallback_retry_s):
             recorder.write(ev)
             engine.on_event(ev)
 

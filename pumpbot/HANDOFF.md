@@ -76,3 +76,10 @@ The Mac's disk had only ~1.2 GB free (bot data is 314 MB; something else fills i
 Unseen newest 6 h: first buyer at launch −103.8 SOL (10,529 trades); volume breakout −4.24; big-sell bounce −1.54;
 ride into migration −2.20; proven creators −4.15 (was +1.41 on training, then fell apart); slower momentum −0.15 (69 trades).
 Nothing was changed on the live bot.
+
+## Update: feed switched to Helius (free plan), with automatic fallback
+- The user signed up for Helius. The WebSocket URL, which includes the API key, is in `config.toml` (git-ignored, chmod 600) as `rpc_ws_url`. Never print it or commit it.
+- In a 40-second side-by-side test, Helius got trades a median 0.11 s earlier than the public server and caught about 1–2% more of them.
+- **Free credits will run out in about a day.** It streams about 0.7 MB/s, and Helius charges 2 credits per 0.1 MB, against 1M credits a month. When Helius starts refusing, `feed.live_events` switches to `fallback_ws_urls` (the public server) after 3 failures in a row, then tries Helius again every 30 minutes (`fallback_retry_s`).
+- Feed URLs are now stored without their query string (`config.public_dict`), so the key never reaches `paper.db` or the logs.
+- The scan scored 16/100. Delete `__pycache__` before scanning: compiled files push the score to 100.

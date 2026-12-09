@@ -20,29 +20,56 @@ from .events import (PUMP_PROGRAM, CreateEvent, Event, TradeEvent, decode_logs_n
 log = logging.getLogger("pumpbot.feed")
 
 
-async def live_events(rpc_ws_url: str, commitment: str = "confirmed") -> AsyncIterator[Event]:
-    """Yield pump.fun events forever, reconnecting with backoff when the socket drops."""
+async def live_events(rpc_ws_url: str, commitment: str = "confirmed",
+                      fallbacks: list | None = None, retry_primary_s: float = 1800.0) -> AsyncIterator[Event]:
+    """Yield pump.fun events forever, reconnecting with backoff when the socket drops.
+
+    After 3 failures in a row on one URL, moves to the next in `fallbacks`; while on a
+    fallback, goes back to the main URL every `retry_primary_s`.
+    """
+    urls = [rpc_ws_url] + [u for u in (fallbacks or []) if u and u != rpc_ws_url]
+    idx = 0
+    fails = 0
+    since_fallback = 0.0
     backoff = 1.0
     sub = {"jsonrpc": "2.0", "id": 1, "method": "logsSubscribe",
            "params": [{"mentions": [PUMP_PROGRAM]}, {"commitment": commitment}]}
     while True:
+        url = urls[idx]
+        connected = 0.0
         try:
-            async with websockets.connect(rpc_ws_url, open_timeout=20, ping_interval=20,
+            async with websockets.connect(url, open_timeout=20, ping_interval=20,
                                           max_size=2**24) as ws:
                 await ws.send(json.dumps(sub))
                 ack = json.loads(await asyncio.wait_for(ws.recv(), 20))
                 if "error" in ack:
                     raise RuntimeError(f"subscribe failed: {ack['error']}")
-                log.info("connected to %s", rpc_ws_url.split("?")[0])
+                log.info("connected to %s", url.split("?")[0])
                 backoff = 1.0
+                connected = time.time()
                 async for raw in ws:
                     now = time.time()
                     for ev in decode_logs_notification(json.loads(raw), now):
                         yield ev
+                    if idx and now - since_fallback > retry_primary_s:
+                        log.info("trying the main feed again")
+                        idx, fails = 0, 0
+                        break
+                if time.time() - connected > 60:
+                    fails = 0
         except asyncio.CancelledError:
             raise
-        except Exception as exc:  # network errors, server disconnects
-            log.warning("feed dropped (%s); reconnecting in %.0fs", exc, backoff)
+        except Exception as exc:  # network errors, server disconnects, rejected keys
+            if connected and time.time() - connected > 60:
+                fails = 0  # a long healthy session; this is an ordinary drop
+            fails += 1
+            msg = str(exc).replace(url, url.split("?")[0])
+            log.warning("feed dropped (%s); reconnecting in %.0fs", msg[:200], backoff)
+            if fails >= 3 and len(urls) > 1:
+                idx = (idx + 1) % len(urls)
+                fails = 0
+                since_fallback = time.time()
+                log.warning("switching feed to %s", urls[idx].split("?")[0])
             await asyncio.sleep(backoff)
             backoff = min(backoff * 2, 30)
 
