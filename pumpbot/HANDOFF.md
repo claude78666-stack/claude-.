@@ -29,7 +29,9 @@ It runs on the user's Mac mini as the launchd agent `com.pumpbot.paper`.
 - On the Mac: no sound, nothing shown on screen, don't delete files without asking, and don't expose the status page publicly.
 
 ## Ongoing
-A scheduled 6-hour check (`trig_01Qs1ghh1tWszJkn1u2hjpnb`, cron `26 */6 * * *` UTC) posts into the Mac "Clippers" session. It reports health, balance and top-ups. It also runs:
+**Stopped 2026-12-09 at the user's request.** The Mac session started from Clippers now owns the bot, and nothing runs the optimizer on a schedule anymore.
+
+Previously: a scheduled 6-hour check (`trig_01Qs1ghh1tWszJkn1u2hjpnb`, cron `26 */6 * * *` UTC) posts into the Mac "Clippers" session. It reports health, balance and top-ups. It also runs:
 
 `optimize ~/pumpbot-data --apply --no-pause --workers 2`
 
@@ -64,3 +66,8 @@ broker's costs (1.25% fee, 1% slippage each fill, 0.0005 SOL per tx, 1.5 s laten
 A round trip costs about 6.5% before any price move, and none of these beat that.
 Nothing was changed on the live bot. Told the user plainly it isn't profitable.
 The Mac's disk had only ~1.2 GB free (bot data is 314 MB; something else fills it).
+
+## Notes from the Clippers session
+- The running bot uses code from 5277f4f. To update: `git fetch --depth 20 origin claude/busy-davinci-0rym9a`, then `git reset --hard <commit>` (config.toml is untracked, so it survives).
+- Every new bot commit was scanned before use: `git archive <commit> pumpbot | tar -x -C <scratch>`, then `source ~/tools/SkillSpector/.venv/bin/activate; skillspector scan <scratch>/pumpbot --no-llm` (scores so far: 16/100). Tests: `.venv/bin/python -m pytest -q`.
+- After a plist change: bootout, then bootstrap. Bootstrap can fail with "5: Input/output error" right after a bootout, so retry it every 2 s.
