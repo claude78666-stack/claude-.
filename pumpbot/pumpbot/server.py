@@ -213,7 +213,9 @@ table{{border-collapse:collapse;margin:.5em 0 1.5em}}td,th{{padding:3px 10px;bor
 .big{{font-size:1.6em;font-weight:600}}.note{{color:#666}}</style></head><body>
 <h1>pumpbot: paper trading</h1>
 <p class="note">Simulation only. No wallet, no real orders. Up {up_h:.1f} h. Refreshes every minute.</p>
-<p class="big">{start:.4f} → {s['balance_sol']:.4f} SOL ({100 * (s['balance_sol'] / start - 1):+.1f}%)</p>
+<p class="big">{s['balance_sol']:.4f} SOL now. Put in: {start + e.deposited:.4f} SOL
+(start {start:.2f} + {e.deposited:.2f} added when it ran empty).
+Profit: {s['balance_sol'] - start - e.deposited:+.4f} SOL ({100 * (s['balance_sol'] / (start + e.deposited) - 1):+.1f}%)</p>
 <p>All time: {self.prior[0] + s['closed_trades']} trades, {self.prior[1] + s['realized_pnl_sol']:+.4f} SOL.
 Since last restart: {s['closed_trades']} closed trades, win rate {100 * s['win_rate']:.0f}%, realized {s['realized_pnl_sol']:+.4f} SOL.
 {s['trades_seen']:,} on-chain trades processed.</p>
@@ -261,6 +263,9 @@ async def serve(cfg: Config) -> None:
         log.warning("LOST    %-10s still open when the bot stopped: written off, %+.4f SOL",
                     p.symbol[:10], p.pnl_sol)
     engine = Engine(cfg, broker, journal, load_smart_wallets(cfg.smart_wallets_file))
+    # Only when the money is gone (nothing open, too little to trade) is 1 SOL added.
+    engine.top_up_sol = float(os.environ.get("TOP_UP_SOL", "1"))
+    engine.deposited = journal.deposits()
     # Restarts must not reset the daily loss limit either.
     now = time.time()
     engine.day_pnl[_day(now)] += journal.pnl_since(now - now % 86400)

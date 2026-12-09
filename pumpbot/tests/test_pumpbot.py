@@ -238,3 +238,24 @@ def test_paper_account_never_resets(tmp_path):
     assert j2.write_off_leftovers(11.0) == []
     (total,) = j2.db.execute("SELECT SUM(pnl_sol) FROM positions").fetchone()
     assert abs(1.0 + total - 0.9) < 1e-9  # the books agree with the cash
+
+
+def test_top_up_only_when_empty(tmp_path):
+    from pumpbot.broker import PaperBroker
+    from pumpbot.config import Config
+    from pumpbot.engine import Engine
+    from pumpbot.journal import Journal
+
+    cfg = Config()
+    j = Journal(str(tmp_path / "p.db"), "server-paper", "t", {})
+    j.open_account(1.0)
+    eng = Engine(cfg, PaperBroker(cfg.paper), j)
+    eng.top_up_sol = 1.0
+    eng.broker.balance = 0.5
+    assert eng._risk_blocks(0.0) is None and eng.deposited == 0  # still enough money: no top-up
+    eng.broker.balance = 0.05
+    eng.positions["X"] = object()  # money tied up in an open trade: not empty yet
+    assert eng._risk_blocks(0.0) == "balance too low" and eng.deposited == 0
+    eng.positions.clear()
+    assert eng._risk_blocks(0.0) is None
+    assert eng.broker.balance == 1.05 and eng.deposited == 1.0 and j.deposits() == 1.0

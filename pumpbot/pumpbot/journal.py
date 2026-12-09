@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS positions (
     pnl_sol REAL, pnl_pct REAL, peak_ret REAL, exit_reasons TEXT, entry_metrics TEXT, fills TEXT
 );
 CREATE TABLE IF NOT EXISTS account (
-    mode TEXT PRIMARY KEY, start_balance REAL, cash REAL, updated REAL
+    mode TEXT PRIMARY KEY, start_balance REAL, cash REAL, updated REAL, deposits REAL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS open_positions (
     mint TEXT PRIMARY KEY, run_id INTEGER, data TEXT
@@ -36,6 +36,8 @@ class Journal:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(path)
         self.db.executescript(SCHEMA)
+        if "deposits" not in [c[1] for c in self.db.execute("PRAGMA table_info(account)")]:
+            self.db.execute("ALTER TABLE account ADD COLUMN deposits REAL DEFAULT 0")
         cur = self.db.execute(
             "INSERT INTO runs (started, mode, source, config) VALUES (?,?,?,?)",
             (time.time(), mode, source, json.dumps(config)),
@@ -57,10 +59,20 @@ class Journal:
         (prior,) = self.db.execute(
             "SELECT COALESCE(SUM(p.pnl_sol), 0) FROM positions p JOIN runs r ON p.run_id = r.id"
             " WHERE r.mode = ?", (self.mode,)).fetchone()
-        self.db.execute("INSERT INTO account VALUES (?,?,?,?)",
+        self.db.execute("INSERT INTO account (mode, start_balance, cash, updated) VALUES (?,?,?,?)",
                         (self.mode, default_start, default_start + prior, time.time()))
         self.db.commit()
         return default_start, default_start + prior
+
+    def deposits(self) -> float:
+        row = self.db.execute("SELECT deposits FROM account WHERE mode=?", (self.mode,)).fetchone()
+        return row[0] if row else 0.0
+
+    def deposit(self, amount: float, cash: float) -> None:
+        """Record money added after the account ran empty."""
+        with self.db:
+            self.db.execute("UPDATE account SET deposits = deposits + ?, cash=?, updated=? WHERE mode=?",
+                            (amount, cash, time.time(), self.mode))
 
     def sync(self, p: Position, cash: float) -> None:
         """Save a position after any fill, plus the cash, in one transaction."""

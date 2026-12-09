@@ -27,6 +27,8 @@ class Engine:
         self.cfg = cfg
         self.broker = broker
         self.journal = journal
+        self.top_up_sol = 0.0  # deposit this much when the money runs out (0 = never)
+        self.deposited = 0.0
         self.smart_wallets = smart_wallets or set()
         self.tokens: dict[str, TokenState] = {}
         self.creator_launches: Counter = Counter()
@@ -88,10 +90,21 @@ class Engine:
         if len(self.positions) >= r.max_open_positions:
             return "max open positions"
         if self.broker.balance - r.position_size_sol < r.min_balance_sol:
-            return "balance too low"
+            if not (self.top_up_sol and not self.positions and self._top_up(now)):
+                return "balance too low"
         if -self.day_pnl[_day(now)] >= r.daily_loss_limit_sol:
             return "daily loss limit hit"
         return None
+
+    def _top_up(self, now: float) -> bool:
+        """The account is empty (nothing open, too little cash to trade): add top_up_sol."""
+        self.broker.balance += self.top_up_sol
+        self.deposited += self.top_up_sol
+        log.warning("TOP-UP  balance ran out: added %.2f SOL, balance now %.4f SOL",
+                    self.top_up_sol, self.broker.balance)
+        if self.journal:
+            self.journal.deposit(self.top_up_sol, self.broker.balance)
+        return True
 
     def _maybe_enter(self, tok: TokenState, now: float) -> None:
         if tok.mint in self.attempted or tok.complete:
