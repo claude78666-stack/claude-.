@@ -175,7 +175,8 @@ def cmd_optimize(args) -> None:
 
     report, changed = optimize(args.data_dir, args.grid, args.config or "config.toml",
                                test_hours=args.test_hours, min_trades=args.min_trades,
-                               workers=args.workers or None, apply=args.apply)
+                               workers=args.workers or None, apply=args.apply,
+                               allow_pause=not args.no_pause)
     print(report)
     print("CHANGED" if changed else "UNCHANGED")
 
@@ -224,6 +225,8 @@ def main(argv: list[str] | None = None) -> None:
     op.add_argument("--test-hours", type=int, default=24)
     op.add_argument("--min-trades", type=int, default=10)
     op.add_argument("--workers", type=int, default=0)
+    op.add_argument("--no-pause", action="store_true",
+                    help="never pause trading; only switch to settings that win on the unseen day")
     op.add_argument("--apply", action="store_true",
                     help="write the winning settings into the config file (-c, default config.toml)")
     op.set_defaults(func=cmd_optimize)

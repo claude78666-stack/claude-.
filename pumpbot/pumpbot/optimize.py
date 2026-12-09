@@ -60,7 +60,8 @@ def _line(label: str, r: ComboResult) -> str:
 
 def optimize(data_dir: str, grid_path: str, config_path: str, *, test_hours: int = 24,
              fold_hours: int = 6, min_train_hours: int = 24, max_train_hours: int = 72,
-             min_trades: int = 10, workers: int | None = None, apply: bool = False) -> tuple[str, bool]:
+             min_trades: int = 10, workers: int | None = None, apply: bool = False,
+             allow_pause: bool = True) -> tuple[str, bool]:
     out: list[str] = []
     files = sorted(str(p) for p in Path(data_dir).glob("rec-*.jsonl.gz"))[:-1]  # newest is being written
     if len(files) < min_train_hours + test_hours:
@@ -119,7 +120,13 @@ def optimize(data_dir: str, grid_path: str, config_path: str, *, test_hours: int
         if cur_test is None:
             cur_test = run_combos(base, [{}], test_folds, workers)[0]
             out.append(_line("current settings (TEST)", cur_test))
-        if cur_test.pnl <= 0:
+        if cur_test.pnl <= 0 and not allow_pause:
+            out.append("KEPT current settings (they lost on the unseen day, but pausing is off: "
+                       "trading continues).")
+            if apply and was_paused:
+                write_config(cfg_file, current_raw, {"risk.trading_enabled": True})
+                changed = True
+        elif cur_test.pnl <= 0:
             # Nothing proven to make money: stop buying, keep recording, retry tomorrow.
             paused = True
             if apply and not was_paused:
