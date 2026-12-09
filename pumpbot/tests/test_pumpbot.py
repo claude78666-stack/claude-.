@@ -213,3 +213,28 @@ def test_tune_folds_and_grid(tmp_path):
     assert len(res) == 3 and all(r.trades == 2 for r in res)
     assert res[2].pnl == pytest.approx(2 * res[1].pnl, rel=0.2)  # double size ~ double PnL
     assert "(base config)" in format_results(res, ["a", "b"], "robust", 10, 1)
+
+
+def test_paper_account_never_resets(tmp_path):
+    """Cash survives restarts; a crash can't refund an open position; config can't top it up."""
+    from pumpbot.broker import Fill, Position
+    from pumpbot.journal import Journal
+
+    db = str(tmp_path / "paper.db")
+    j = Journal(db, "server-paper", "test", {})
+    assert j.open_account(1.0) == (1.0, 1.0)
+    win = Position(1, "M1", "WIN", "w", 0.0, {}, opened_t=1, cost_sol=0.2, tokens_initial=5, proceeds_sol=0.3,
+                   closed_t=2, fills=[Fill(1, "buy", 0.2, 5, 1e-8, "entry")])
+    j.sync(win, 1.1)
+    held = Position(2, "M2", "HELD", "h", 3.0, {}, opened_t=3, cost_sol=0.2, tokens_initial=5, tokens=5,
+                    fills=[Fill(3, "buy", 0.2, 5, 1e-8, "entry")])
+    j.sync(held, 0.9)  # bought, then the process dies without closing it
+    j.db.close()
+
+    j2 = Journal(db, "server-paper", "test", {})
+    assert j2.open_account(50.0) == (1.0, 0.9)  # changing the config does not add money
+    lost = j2.write_off_leftovers(10.0)
+    assert [p.symbol for p in lost] == ["HELD"] and lost[0].pnl_sol == -0.2
+    assert j2.write_off_leftovers(11.0) == []
+    (total,) = j2.db.execute("SELECT SUM(pnl_sol) FROM positions").fetchone()
+    assert abs(1.0 + total - 0.9) < 1e-9  # the books agree with the cash

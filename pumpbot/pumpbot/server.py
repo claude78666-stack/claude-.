@@ -21,6 +21,7 @@ import logging
 import os
 import re
 import shutil
+import signal
 import time
 from dataclasses import asdict
 from datetime import datetime, timezone
@@ -29,7 +30,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 from .broker import PaperBroker
 from .config import Config, load_smart_wallets
-from .engine import Engine
+from .engine import Engine, _day
 from .feed import Recorder, live_events
 from .journal import Journal
 
@@ -250,13 +251,23 @@ async def serve(cfg: Config) -> None:
             backup = None
 
     journal = Journal(cfg.db_path, "server-paper", cfg.feed.rpc_ws_url.split("?")[0], asdict(cfg))
-    engine = Engine(cfg, PaperBroker(cfg.paper), journal, load_smart_wallets(cfg.smart_wallets_file))
-    # Carry the paper balance across restarts (e.g. after new settings are applied).
+    # The paper account is never reset: cash carries across restarts and settings changes,
+    # like a real wallet. A later change to starting_balance_sol in the config is ignored.
+    start, cash = journal.open_account(cfg.paper.starting_balance_sol)
+    cfg.paper.starting_balance_sol = start
+    broker = PaperBroker(cfg.paper)
+    broker.balance = cash
+    for p in journal.write_off_leftovers(time.time()):
+        log.warning("LOST    %-10s still open when the bot stopped: written off, %+.4f SOL",
+                    p.symbol[:10], p.pnl_sol)
+    engine = Engine(cfg, broker, journal, load_smart_wallets(cfg.smart_wallets_file))
+    # Restarts must not reset the daily loss limit either.
+    now = time.time()
+    engine.day_pnl[_day(now)] += journal.pnl_since(now - now % 86400)
     prior_pnl, prior_n = journal.db.execute(
         "SELECT COALESCE(SUM(p.pnl_sol), 0), COUNT(*) FROM positions p JOIN runs r ON p.run_id = r.id"
         " WHERE r.mode = 'server-paper' AND r.id != ?", (journal.run_id,)).fetchone()
-    engine.broker.balance += prior_pnl
-    log.info("paper balance %.4f SOL (%d earlier trades, %+.4f SOL)", engine.broker.balance, prior_n, prior_pnl)
+    log.info("paper balance %.4f SOL (started at %.4f, %d earlier trades)", cash, start, prior_n)
     recorder = Recorder(str(data_dir / "rec-{date}_{hour}.jsonl.gz"))
     status = StatusServer(engine, recorder, data_dir, token, backup)
     status.prior = (prior_n, prior_pnl)
@@ -294,5 +305,20 @@ async def serve(cfg: Config) -> None:
                 for name in cleanup(data_dir, max_bytes):
                     log.info("deleted old recording %s (disk limit)", name)
 
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        loop.add_signal_handler(sig, stop.set)
     async with server:
-        await asyncio.gather(consume(), clock(), server.serve_forever())
+        tasks = [asyncio.create_task(c) for c in (consume(), clock(), server.serve_forever())]
+        stopper = asyncio.create_task(stop.wait())
+        done, _ = await asyncio.wait([*tasks, stopper], return_when=asyncio.FIRST_COMPLETED)
+        for t in tasks:
+            t.cancel()
+        # Sell what is still open at the current price, so nothing is lost or refunded.
+        engine.shutdown(time.time())
+        journal.finish(engine.summary())
+        log.info("stopped; paper balance %.4f SOL", engine.broker.balance)
+        for t in done:
+            if t is not stopper and t.exception():
+                raise t.exception()

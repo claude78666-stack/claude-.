@@ -162,6 +162,7 @@ class Engine:
                 del self.positions[pos.mint]
                 return
             pos.dev_sold_at_entry = tok.dev_sold
+            self._save(pos)
             tok.stage_reached = len(FUNNEL_STAGES) - 1
             log.info("BUY     %-10s %.3f SOL -> %.0f tokens @ mcap %.1f SOL (balance %.3f)",
                      tok.symbol[:10], pos_size, pos.tokens, tok.mcap_sol, self.broker.balance)
@@ -172,6 +173,8 @@ class Engine:
         log.info("SELL    %-10s %s -> %.4f SOL", tok.symbol[:10], reason, got)
         if not pos.is_open:
             self._finalize(pos)
+        else:
+            self._save(pos)
 
     def _finalize(self, pos: Position) -> None:
         self.positions.pop(pos.mint, None)
@@ -180,8 +183,11 @@ class Engine:
         log.info("CLOSED  %-10s pnl %+.4f SOL (%+.1f%%) held %.0fs | balance %.4f SOL",
                  pos.symbol[:10], pos.pnl_sol, 100 * pos.pnl_sol / pos.cost_sol,
                  pos.closed_t - pos.opened_t, self.broker.balance)
+        self._save(pos)
+
+    def _save(self, pos: Position) -> None:
         if self.journal:
-            self.journal.record_position(pos)
+            self.journal.sync(pos, self.broker.balance)
 
     def _prune(self, now: float) -> None:
         self._last_prune = now
