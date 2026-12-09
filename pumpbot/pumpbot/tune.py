@@ -164,6 +164,11 @@ def run_grid(base: Config, grid: dict[str, list], folds, workers: int | None = N
     return run_combos(base, combos, folds, workers)
 
 
+def _init_worker(folds, base) -> None:
+    global _FOLDS, _BASE
+    _FOLDS, _BASE = folds, base
+
+
 def run_combos(base: Config, combos: list[dict], folds, workers: int | None = None) -> list[ComboResult]:
     global _FOLDS, _BASE
     _FOLDS, _BASE = folds, base
@@ -171,7 +176,9 @@ def run_combos(base: Config, combos: list[dict], folds, workers: int | None = No
     if workers <= 1:
         out = [_run_combo(c) for c in combos]
     else:
-        with ProcessPoolExecutor(max_workers=workers) as ex:
+        # Workers get the data explicitly: on macOS and Windows they start empty ("spawn").
+        with ProcessPoolExecutor(max_workers=workers, initializer=_init_worker,
+                                 initargs=(folds, base)) as ex:
             out = list(ex.map(_run_combo, combos, chunksize=max(1, len(combos) // (workers * 4))))
     results = []
     for res, best in out:
