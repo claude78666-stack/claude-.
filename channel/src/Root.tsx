@@ -18,6 +18,11 @@ const EPISODES: [EpisodeData, number[]][] = [[ep01 as EpisodeData, ep01Timing]];
 // Stuck In My Phone (coded 3D). Add new episodes here the same way.
 const PHONE: [PhoneEp, number[]][] = [[phone01 as PhoneEp, phone01Timing]];
 
+// Real Google Flow clips per scene (files in public/). Episodes listed here also get an `<id>-real` composition.
+const REAL: Record<string, Record<string, string>> = {
+  phone01: {bedroom: 'phone01real/shot1.mp4', suck: 'phone01real/shot1.mp4', home: 'phone01real/shot2.mp4', fight: 'phone01real/shot3.mp4', dark: 'phone01real/shot4.mp4', choice: 'phone01real/shot5.mp4'},
+};
+
 export const Root: React.FC = () => (
   <>
     <Composition id="avatar" component={Avatar} durationInFrames={30} fps={30} width={1080} height={1080} />
@@ -32,6 +37,7 @@ export const Root: React.FC = () => (
         <React.Fragment key={ep.id}>
           <Composition id={`${ep.id}-previs`} component={PhoneEpisode} durationInFrames={tl.total} fps={FPS} width={1080} height={1920} defaultProps={{ep, tl, clean: true}} />
           <Composition id={ep.id} component={PhoneEpisode} durationInFrames={tl.total} fps={FPS} width={1080} height={1920} defaultProps={{ep, tl}} />
+          {REAL[ep.id] && <Composition id={`${ep.id}-real`} component={PhoneEpisode} durationInFrames={tl.total} fps={FPS} width={1080} height={1920} defaultProps={{ep, tl, clips: REAL[ep.id]}} />}
         </React.Fragment>
       );
     })}

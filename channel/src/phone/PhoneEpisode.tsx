@@ -1,6 +1,6 @@
 import React from 'react';
 import {ThreeCanvas} from '@remotion/three';
-import {AbsoluteFill, Audio, Sequence, interpolate, random, spring, staticFile, useCurrentFrame} from 'remotion';
+import {AbsoluteFill, Audio, Img, OffthreadVideo, Sequence, interpolate, random, spring, staticFile, useCurrentFrame} from 'remotion';
 import {BLOCK, BODY, DISPLAY} from '../fonts';
 import {FPS, Timeline} from '../timeline';
 import {INK, clamp01} from './kit';
@@ -184,7 +184,33 @@ const Sfx: React.FC<{at: number; name: string; volume?: number}> = ({at, name, v
   </Sequence>
 );
 
-export const PhoneEpisode: React.FC<{ep: PhoneEp; tl: Timeline; clean?: boolean}> = ({ep, tl, clean}) => {
+/** Real Flow clips under the overlays: one clip per scene (scenes sharing a clip play it as one shot), sped up or slowed to fit, last frame held. */
+const Clips: React.FC<{tl: Timeline; clips: Record<string, string>}> = ({tl, clips}) => {
+  const groups: {src: string; start: number; end: number}[] = [];
+  for (const s of tl.segments) {
+    const src = clips[s.scene];
+    if (!src) continue;
+    const last = groups[groups.length - 1];
+    if (last && last.src === src) last.end = s.end;
+    else groups.push({src, start: s.start, end: s.end});
+  }
+  return (
+    <>
+      {groups.map((g) => {
+        const dur = (g.end - g.start) / FPS;
+        const rate = Math.min(1.5, Math.max(0.6, CLIP_SECONDS / dur));
+        return (
+          <Sequence key={g.src} from={g.start} durationInFrames={g.end - g.start}>
+            <OffthreadVideo src={staticFile(g.src)} muted playbackRate={rate} pauseWhenBuffering style={{width: '100%', height: '100%', objectFit: 'cover', filter: 'contrast(1.06) saturate(1.08)'}} />
+          </Sequence>
+        );
+      })}
+    </>
+  );
+};
+const CLIP_SECONDS = 8.0;
+
+export const PhoneEpisode: React.FC<{ep: PhoneEp; tl: Timeline; clean?: boolean; clips?: Record<string, string>}> = ({ep, tl, clean, clips}) => {
   const frame = useCurrentFrame();
   const line = tl.lines.find((l) => frame >= l.start && frame < l.end + 4) ?? null;
   const seg = tl.segments.find((s) => frame >= s.start && frame < s.end) ?? tl.segments[tl.segments.length - 1];
@@ -210,10 +236,12 @@ export const PhoneEpisode: React.FC<{ep: PhoneEp; tl: Timeline; clean?: boolean}
       <AbsoluteFill style={{background: INK}}>
         <AbsoluteFill style={{transform: `scale(${punch})`, filter: gray ? `grayscale(${gray}) contrast(${1 + gray * 0.25}) brightness(${1 - gray * 0.12})` : 'none'}}>
           <AbsoluteFill style={{background: bg}} />
+          {clips ? <Clips tl={tl} clips={clips} /> : (
           <ThreeCanvas width={1080} height={1920} shadows dpr={1.5} camera={{fov: 45, near: 0.1, far: 200}}>
             <C t={local / FPS} dur={(seg.end - seg.start) / FPS} f={frame} milo={talk('milo')} buf={talk('buffer')} since={since} />
           </ThreeCanvas>
-          {seg.scene === 'dark' && gray > 0 && <Rain frame={frame} />}
+          )}
+          {seg.scene === 'dark' && gray > 0 && !clips && <Rain frame={frame} />}
           {/* soft bloom, then a vignette */}
           <AbsoluteFill style={{backdropFilter: 'blur(14px) brightness(1.25) saturate(1.3)', opacity: 0.18, mixBlendMode: 'screen'}} />
           <AbsoluteFill style={{background: 'radial-gradient(75% 60% at 50% 45%, rgba(0,0,0,0) 55%, rgba(10,6,30,0.5) 100%)'}} />
@@ -230,6 +258,7 @@ export const PhoneEpisode: React.FC<{ep: PhoneEp; tl: Timeline; clean?: boolean}
         <AbsoluteFill style={{background: '#fff', opacity: Math.max(flashA, flashB)}} />
         {vote && frame >= vote.start && <Vote ep={ep} tl={tl} frame={frame} start={vote.start} end={vote.end} />}
         <Hud ep={ep} frame={frame} scene={seg.scene} battery={battery} />
+        {clips && <Img src={staticFile('brand/logo.png')} style={{position: 'absolute', left: '50%', width: 300, top: vote && frame >= vote.start ? 1700 : 128, transform: `translateX(-50%) scale(${pop(frame, 10)})`, filter: `drop-shadow(6px 6px 0 ${INK})`}} />}
         <Captions frame={frame} line={line} y={vote && frame >= vote.start ? 1250 : 1370} />
         </>}
       </AbsoluteFill>
