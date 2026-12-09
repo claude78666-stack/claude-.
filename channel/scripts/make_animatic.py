@@ -58,10 +58,13 @@ for ci, clip in enumerate(ep["clips"]):
             if j < len(mix):
                 mix[j] = max(-32767, min(32767, mix[j] + v))
         # picture: start frame for the first half of the clip, end frame after
-        src = frames / f"{clip['name']}_{'start' if at < CLIP / 2 else 'end'}.jpg"
-        im = Image.open(src).convert("RGB").resize((W, H), Image.LANCZOS)
-        if clip.get("gray"):
-            im = ImageOps.grayscale(im).convert("RGB")
+        if "--overlay" in sys.argv:   # transparent layer to put over a moving background
+            im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        else:
+            src = frames / f"{clip['name']}_{'start' if at < CLIP / 2 else 'end'}.jpg"
+            im = Image.open(src).convert("RGB").resize((W, H), Image.LANCZOS)
+            if clip.get("gray"):
+                im = ImageOps.grayscale(im).convert("RGB")
         d = ImageDraw.Draw(im)
         # battery
         if clip["battery"]:

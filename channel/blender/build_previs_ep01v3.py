@@ -16,7 +16,8 @@ import bpy  # noqa: E402
 
 OUT = sys.argv[-1]
 B.OUT = OUT
-os.makedirs(OUT, exist_ok=True)
+if __name__ == '__main__':
+    os.makedirs(OUT, exist_ok=True)
 
 _reset = B.reset
 
@@ -97,7 +98,8 @@ SHOTS = [
     rename(B.shot5_doors, 'c8_doors'),
 ]
 
-for s in SHOTS:
-    s(False)
-    s(True)
-print('done')
+if __name__ == '__main__':
+    for s in SHOTS:
+        s(False)
+        s(True)
+    print('done')
