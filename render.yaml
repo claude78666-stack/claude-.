@@ -12,3 +12,30 @@ services:
         value: "*"
       - key: SOLANA_RPC_URL
         sync: false
+
+  # pump.fun PAPER-trading bot: records live data and simulates trades.
+  # Holds no wallet or keys. Status page: https://<service-url>/?token=<PUMPBOT_TOKEN>
+  # Needs a paid plan: free services sleep after 15 minutes and have no disk.
+  - type: web
+    name: pumpbot-paper
+    runtime: python
+    rootDir: pumpbot
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m pumpbot --log "" serve
+    healthCheckPath: /health
+    disk:
+      name: pumpbot-data
+      mountPath: /var/data
+      sizeGB: 10
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+      - key: DATA_DIR
+        value: /var/data
+      - key: MAX_DATA_GB
+        value: "8"
+      - key: PUMPBOT_TOKEN
+        generateValue: true
+      - key: RPC_WS_URL   # optional: a paid Solana RPC websocket URL; blank = public endpoint
+        sync: false

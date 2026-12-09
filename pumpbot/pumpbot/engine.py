@@ -60,6 +60,7 @@ class Engine:
             if e.mint not in self.tokens:
                 self.tokens[e.mint] = TokenState.from_create(e, self.cfg.entry.bundle_slots)
                 self.creator_launches[e.creator] += 1
+                self.funnel[FUNNEL_STAGES[0]] += 1
         elif isinstance(e, CompleteEvent):
             tok = self.tokens.get(e.mint)
             if tok is not None:
@@ -191,7 +192,7 @@ class Engine:
             self._count_funnel(tok)
 
     def _count_funnel(self, tok: TokenState) -> None:
-        for i in range(tok.stage_reached + 1):
+        for i in range(1, tok.stage_reached + 1):  # "seen" is counted at launch
             self.funnel[FUNNEL_STAGES[i]] += 1
 
     # ----------------------------------------------------------------- finish

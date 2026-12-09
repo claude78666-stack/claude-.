@@ -164,6 +164,12 @@ def cmd_tune(args) -> None:
     print(f"done in {time.time() - t0:.0f}s")
 
 
+def cmd_serve(args) -> None:
+    from .server import serve
+
+    asyncio.run(serve(load_config(args.config)))
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="pumpbot", description="pump.fun paper-trading bot")
     p.add_argument("-c", "--config", help="TOML config file")
@@ -198,6 +204,9 @@ def main(argv: list[str] | None = None) -> None:
     tu.add_argument("--min-trades", type=int, default=3)
     tu.add_argument("--workers", type=int, default=0, help="processes (default: all CPUs)")
     tu.set_defaults(func=cmd_tune)
+
+    sv = sub.add_parser("serve", help="always-on server mode (paper trading + recording + status page)")
+    sv.set_defaults(func=cmd_serve)
 
     args = p.parse_args(argv)
     _setup_logging(args.verbose, args.log or None)

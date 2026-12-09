@@ -97,6 +97,26 @@ looks good by chance. Trust a setting only if it wins on most folds, stays
 positive without its best trade, and keeps working on **new** recordings
 it wasn't tuned on.
 
+## Run it 24/7 on Render
+
+`python -m pumpbot serve` runs paper trading nonstop, records every day to
+`rec-YYYY-MM-DD.jsonl.gz` (deleting the oldest past `MAX_DATA_GB`), and serves
+a status page with download links, protected by `PUMPBOT_TOKEN`.
+
+The repo's `render.yaml` defines it as the `pumpbot-paper` service:
+
+1. Render dashboard → **New → Blueprint** → pick this repo and branch.
+   If you already have a Blueprint for this repo, Render adds the new service
+   on its next sync of that branch.
+2. Leave `RPC_WS_URL` blank (public endpoint) or paste a paid RPC websocket URL.
+3. Apply. It costs about $9.50/month: Starter instance $7 + 10 GB disk $2.50.
+   Free services sleep and have no disk, so they can't do this.
+4. When it's live, open the service → **Environment** → copy `PUMPBOT_TOKEN`,
+   then visit `https://<your-service>.onrender.com/?token=<PUMPBOT_TOKEN>`.
+
+A redeploy or restart starts a fresh paper balance. Recordings and the trade
+journal (`paper.db`, see `report --all`) are on the disk and survive.
+
 ## Honest limits
 
 - Paper fills assume your order doesn't move other traders. In reality it can.

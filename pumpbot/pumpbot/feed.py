@@ -6,7 +6,9 @@ import asyncio
 import gzip
 import json
 import logging
+import os
 import time
+from datetime import datetime, timezone
 from typing import AsyncIterator, Iterator
 
 import websockets
@@ -48,15 +50,31 @@ class Recorder:
     """Writes events for coins born during the session to gzip JSONL, for replay.
 
     Only coins whose create we saw are kept, and only for `window_s` after
-    their launch, which keeps files to a manageable size.
+    their launch, which keeps files to a manageable size. If `path` contains
+    "{date}", a new file is started each UTC day (e.g. data/rec-{date}.jsonl.gz).
     """
 
     def __init__(self, path: str, window_s: float = 1800.0):
-        self.fh = gzip.open(path, "at", encoding="utf-8")
+        self.template = path
         self.window_s = window_s
         self.born: dict[str, float] = {}
         self.count = 0
+        self.path = ""
+        self.fh = None
         self._last_prune = time.time()
+        self._last_flush = time.time()
+        self._open(time.time())
+
+    def _open(self, t: float) -> None:
+        path = self.template.replace(
+            "{date}", datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%d"))
+        if path == self.path:
+            return
+        if self.fh:
+            self.fh.close()
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        self.path = path
+        self.fh = gzip.open(path, "at", encoding="utf-8")
 
     def write(self, e: Event) -> None:
         if isinstance(e, CreateEvent):
@@ -70,6 +88,12 @@ class Recorder:
         if e.t - self._last_prune > 60:
             self._last_prune = e.t
             self.born = {m: t for m, t in self.born.items() if e.t - t <= self.window_s}
+            if "{date}" in self.template:
+                self._open(e.t)
+        if e.t - self._last_flush > 30:  # keep the file readable while it's being written
+            self._last_flush = e.t
+            self.fh.flush()
+            self.fh.buffer.flush()
 
     def close(self) -> None:
         self.fh.close()
@@ -78,7 +102,13 @@ class Recorder:
 def replay_events(path: str) -> Iterator[Event]:
     opener = gzip.open if path.endswith(".gz") else open
     with opener(path, "rt", encoding="utf-8") as fh:
-        for line in fh:
+        while True:
+            try:
+                line = fh.readline()
+            except (EOFError, gzip.BadGzipFile, OSError):
+                return  # file still being written, or cut off
+            if not line:
+                return
             line = line.strip()
             if line:
                 try:
