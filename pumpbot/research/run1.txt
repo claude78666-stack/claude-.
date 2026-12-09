@@ -1,0 +1,16 @@
+data 19.9 h, train 13.9 h, test 6.0 h, coins 26,855
+
+1. buy later (old coins near migration)
+  best on train: params=(900, 0.5, 0.8, 1.5) exit(tp,sl,hold)=(1.0, 0.3, 1200)
+  train: 36 trades, 36% wins, +0.118 SOL, avg +6.5%
+  TEST : 34 trades, 38% wins, -0.172 SOL, avg -10.1%
+
+2. buy after a dip
+  best on train: params=(120, 0.3, 0.15) exit(tp,sl,hold)=(0.6, 0.3, 300)
+  train: 551 trades, 32% wins, -0.630 SOL, avg -2.3%
+  TEST : 404 trades, 25% wins, -2.818 SOL, avg -14.0%
+
+3. copy wallets
+  best on train: (min_coins,top,min_win,min_buy)=(10, 20, 0.6, 1.0) exit=(1.0, 0.3, 1200) wallets=12
+  train(last 3h): 58 trades, 24% wins, -0.475 SOL, avg -16.4%
+  TEST : 263 trades, 22% wins, -1.054 SOL, avg -8.0%

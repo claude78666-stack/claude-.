@@ -48,3 +48,19 @@ Build and test new strategy ideas on the Mac's recordings. Each must pass the sa
 3. **Copy wallets:** follow wallets with a long profitable record. `smart_wallets.txt` is supported but empty; a list can be built from the recordings.
 
 If none of them holds up on unseen data, tell the user plainly that it isn't profitable.
+
+## Update 2026-12-09 ~21:30 UTC: new strategy ideas tested — none holds up
+`research/strategies.py` replays all recordings (19.9 h, 26,855 coins) with the live
+broker's costs (1.25% fee, 1% slippage each fill, 0.0005 SOL per tx, 1.5 s latency,
+15% haircut if a coin migrates while held). Best settings are picked on the older
+13.9 h, then tested on the newest 6 h. Output: `research/run1.txt`.
+
+| idea | train | unseen 6 h |
+|---|---|---|
+| 1. buy later (15+ min old, 50–80% to migration) | 36 trades, +0.118 SOL | 34 trades, 38% wins, **−0.172 SOL** |
+| 2. buy after a dip | 551 trades, −0.630 SOL | 404 trades, 25% wins, **−2.818 SOL** |
+| 3. copy top wallets | 58 trades, −0.475 SOL | 263 trades, 22% wins, **−1.054 SOL** |
+
+A round trip costs about 6.5% before any price move, and none of these beat that.
+Nothing was changed on the live bot. Told the user plainly it isn't profitable.
+The Mac's disk had only ~1.2 GB free (bot data is 314 MB; something else fills it).
