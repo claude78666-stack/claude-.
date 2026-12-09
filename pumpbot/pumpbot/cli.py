@@ -145,6 +145,25 @@ def cmd_report(args) -> None:
           f"total {sum(pnls):+.4f} SOL  best {max(pnls):+.4f}  worst {min(pnls):+.4f}")
 
 
+def cmd_tune(args) -> None:
+    from .tune import format_results, load_folds, load_grid, run_grid
+
+    cfg = load_config(args.config)
+    grid = load_grid(args.grid)
+    folds = load_folds(args.files, args.split)
+    if not folds:
+        sys.exit("no events in the given files")
+    n = 1
+    for v in grid.values():
+        n *= len(v)
+    print(f"{n} combinations x {len(folds)} folds ({sum(len(f[1]) for f in folds):,} events)...",
+          flush=True)
+    t0 = time.time()
+    results = run_grid(cfg, grid, folds, args.workers)
+    print(format_results(results, [f[0] for f in folds], args.sort, args.top, args.min_trades))
+    print(f"done in {time.time() - t0:.0f}s")
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="pumpbot", description="pump.fun paper-trading bot")
     p.add_argument("-c", "--config", help="TOML config file")
@@ -168,6 +187,17 @@ def main(argv: list[str] | None = None) -> None:
     rep = sub.add_parser("report", help="list paper trades from the journal")
     rep.add_argument("--all", action="store_true", help="all runs, not just the latest")
     rep.set_defaults(func=cmd_report)
+
+    tu = sub.add_parser("tune", help="try many settings on recorded data")
+    tu.add_argument("files", nargs="+", help="recorded .jsonl.gz files")
+    tu.add_argument("-g", "--grid", default="grid.example.toml", help="TOML file with a [grid] table")
+    tu.add_argument("--split", type=int, default=3,
+                    help="cut each file into N folds by launch time (default 3)")
+    tu.add_argument("--sort", choices=["robust", "pnl", "no-luck"], default="robust")
+    tu.add_argument("--top", type=int, default=20)
+    tu.add_argument("--min-trades", type=int, default=3)
+    tu.add_argument("--workers", type=int, default=0, help="processes (default: all CPUs)")
+    tu.set_defaults(func=cmd_tune)
 
     args = p.parse_args(argv)
     _setup_logging(args.verbose, args.log or None)

@@ -1,0 +1,9 @@
+# Settings to try with `python -m pumpbot tune`. Every combination is run,
+# so the count multiplies: 3 x 3 x 3 x 3 = 81 here. Keys are "section.setting"
+# from config.example.toml; anything not listed keeps its config value.
+
+[grid]
+"entry.min_unique_buyers" = [10, 15, 25]
+"entry.min_window_volume_sol" = [3, 8, 15]
+"exit.stop_loss_pct" = [15, 25, 40]
+"exit.trail_pct" = [20, 30, 45]

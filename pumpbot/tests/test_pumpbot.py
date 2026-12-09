@@ -171,3 +171,45 @@ def test_funnel_counts_bundled_launch_as_failing_bundle():
     _warm_up(sim)
     eng.shutdown(sim.t + 1)
     assert eng.funnel["rug"] == 1 and eng.funnel["bundle"] == 0
+
+
+# ----------------------------------------------------------------- tuning
+def test_tune_folds_and_grid(tmp_path):
+    import gzip
+    import json
+
+    from pumpbot.events import event_to_dict
+    from pumpbot.tune import format_results, load_folds, run_grid, set_path
+
+    class Rec:  # collects events instead of feeding an engine
+        def __init__(self):
+            self.ev = []
+
+        def on_event(self, e):
+            self.ev.append(e)
+
+    rec = Rec()
+    for k, t0 in enumerate((1_000_000.0, 1_000_600.0)):  # two coins, 10 minutes apart
+        sim = Sim(rec, mint=f"M{k}", dev=f"D{k}", t0=t0)
+        sim.buy(sim.dev, 0.5, dt=0, dslot=0)
+        _warm_up(sim)
+        for i in range(30):
+            sim.buy(f"x{k}{i}", 1.0, dt=1.0)
+    path = tmp_path / "rec.jsonl.gz"
+    with gzip.open(path, "wt") as fh:
+        for e in sorted(rec.ev, key=lambda e: e.t):
+            fh.write(json.dumps(event_to_dict(e)) + "\n")
+
+    folds = load_folds([str(path)], split=2)
+    assert [len({e.mint for e in f[1]}) for f in folds] == [1, 1]  # one whole coin per fold
+
+    cfg = Config()
+    set_path(cfg, "exit.stop_loss_pct", 30)
+    assert cfg.exit.stop_loss_pct == 30.0
+    with pytest.raises(ValueError):
+        set_path(cfg, "exit.nope", 1)
+
+    res = run_grid(Config(), {"risk.position_size_sol": [0.05, 0.1]}, folds, workers=1)
+    assert len(res) == 3 and all(r.trades == 2 for r in res)
+    assert res[2].pnl == pytest.approx(2 * res[1].pnl, rel=0.2)  # double size ~ double PnL
+    assert "(base config)" in format_results(res, ["a", "b"], "robust", 10, 1)

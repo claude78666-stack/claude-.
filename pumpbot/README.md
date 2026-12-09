@@ -16,6 +16,7 @@ python -m pumpbot run --record data/session.jsonl.gz   # live paper trading (Ctr
 python -m pumpbot report                                # trades from the last run
 python -m pumpbot replay data/session.jsonl.gz          # re-run recorded data (backtest)
 python -m pumpbot -c config.toml replay data/session.jsonl.gz   # same data, your settings
+python -m pumpbot tune data/*.jsonl.gz -g grid.example.toml   # try many settings
 python -m pytest -q                                     # tests
 ```
 
@@ -73,6 +74,28 @@ pumpbot/broker.py    paper broker (simulated fills)
 pumpbot/engine.py    ties it together; same code for live and replay
 pumpbot/journal.py   SQLite record of every paper trade (data/paper.db)
 ```
+
+## Tuning
+
+`tune` replays recordings with every combination of the settings listed in a
+grid file (see `grid.example.toml`; keys are `section.setting`). Each file is
+cut into `--split` slices ("folds") by launch time, and every combination is
+scored on each slice separately:
+
+| column   | meaning |
+|----------|---------|
+| folds+   | how many slices made money. The most important number. |
+| worst    | PnL of the worst slice |
+| w/o best | total PnL minus the single best trade. Negative = one lucky coin, not an edge |
+| maxDD    | biggest drop from a peak, in SOL |
+
+The first row is your current config, for comparison. Sort with
+`--sort robust|pnl|no-luck`.
+
+Testing many settings on the same data will always turn up something that
+looks good by chance. Trust a setting only if it wins on most folds, stays
+positive without its best trade, and keeps working on **new** recordings
+it wasn't tuned on.
 
 ## Honest limits
 
