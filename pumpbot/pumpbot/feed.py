@@ -51,7 +51,8 @@ class Recorder:
 
     Only coins whose create we saw are kept, and only for `window_s` after
     their launch, which keeps files to a manageable size. If `path` contains
-    "{date}", a new file is started each UTC day (e.g. data/rec-{date}.jsonl.gz).
+    "{date}" (and "{hour}"), a new file is started each UTC day (or hour),
+    e.g. data/rec-{date}_{hour}.jsonl.gz.
     """
 
     def __init__(self, path: str, window_s: float = 1800.0):
@@ -66,8 +67,8 @@ class Recorder:
         self._open(time.time())
 
     def _open(self, t: float) -> None:
-        path = self.template.replace(
-            "{date}", datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%d"))
+        d = datetime.fromtimestamp(t, timezone.utc)
+        path = self.template.replace("{date}", d.strftime("%Y-%m-%d")).replace("{hour}", d.strftime("%H"))
         if path == self.path:
             return
         if self.fh:
@@ -88,7 +89,7 @@ class Recorder:
         if e.t - self._last_prune > 60:
             self._last_prune = e.t
             self.born = {m: t for m, t in self.born.items() if e.t - t <= self.window_s}
-            if "{date}" in self.template:
+            if "{" in self.template:
                 self._open(e.t)
         if e.t - self._last_flush > 30:  # keep the file readable while it's being written
             self._last_flush = e.t

@@ -1,1 +1,2 @@
 websockets>=12
+huggingface_hub>=0.24   # only used by `serve` for the optional dataset backup

@@ -97,7 +97,23 @@ looks good by chance. Trust a setting only if it wins on most folds, stays
 positive without its best trade, and keeps working on **new** recordings
 it wasn't tuned on.
 
-## Run it 24/7 on Render
+## Run it 24/7 for free on Hugging Face Spaces
+
+`Dockerfile` runs `python -m pumpbot serve` on a free CPU Space (2 vCPU, 16 GB,
+no card needed). Space files: the `pumpbot/` package, `requirements.txt`,
+`Dockerfile`, and `deploy/space-README.md` uploaded as the Space's `README.md`.
+Space secrets:
+
+- `PUMPBOT_TOKEN`: password for the status page
+- `HF_TOKEN` (write token) + `HF_DATASET` (e.g. `yourname/pumpbot-data`): hourly
+  backup of recordings and the trade journal to a private dataset. Without it,
+  data is lost whenever the Space restarts.
+
+Free Spaces sleep after 48 hours with no visitors. A free uptime monitor
+(e.g. UptimeRobot) pinging `https://<space>.hf.space/health` every 30 minutes
+keeps it awake.
+
+## Run it 24/7 on Render (paid)
 
 `python -m pumpbot serve` runs paper trading nonstop, records every day to
 `rec-YYYY-MM-DD.jsonl.gz` (deleting the oldest past `MAX_DATA_GB`), and serves

@@ -7,6 +7,9 @@ Environment variables:
   DATA_DIR        where recordings and the journal go (default: data)
   MAX_DATA_GB     delete the oldest recordings above this size (default: 8)
   RPC_WS_URL      optional Solana RPC websocket URL (default: public endpoint)
+  HF_TOKEN        optional Hugging Face write token: back up recordings and the
+                  trade journal to a private dataset, so restarts lose nothing
+  HF_DATASET      dataset repo id for the backup, e.g. yourname/pumpbot-data
 """
 
 from __future__ import annotations
@@ -48,9 +51,54 @@ def cleanup(data_dir: Path, max_bytes: float) -> list[str]:
     return removed
 
 
+class DatasetSync:
+    """Copies finished hourly recordings and the journal to a private HF dataset."""
+
+    def __init__(self, data_dir: Path, token: str, repo: str):
+        from huggingface_hub import HfApi
+
+        self.api = HfApi(token=token)
+        self.repo = repo
+        self.data_dir = data_dir
+        self.uploaded: set[str] = set()
+        self.last_ok = 0.0
+        self.last_error = ""
+
+    def start(self) -> None:
+        """Create the dataset if needed and restore the journal from it."""
+        self.api.create_repo(self.repo, repo_type="dataset", private=True, exist_ok=True)
+        files = self.api.list_repo_files(self.repo, repo_type="dataset")
+        self.uploaded = {f.split("/")[-1] for f in files if f.startswith("recordings/")}
+        db = self.data_dir / "paper.db"
+        if "paper.db" in files and not db.exists():
+            from huggingface_hub import hf_hub_download
+
+            got = hf_hub_download(self.repo, "paper.db", repo_type="dataset", local_dir=self.data_dir)
+            log.info("restored trade journal from %s (%s)", self.repo, got)
+
+    def sync(self, current: str) -> list[str]:
+        done = []
+        for f in sorted(self.data_dir.glob("rec-*.jsonl.gz")):
+            if f.name == Path(current).name or f.name in self.uploaded:
+                continue
+            self.api.upload_file(path_or_fileobj=str(f), path_in_repo=f"recordings/{f.name}",
+                                 repo_id=self.repo, repo_type="dataset",
+                                 commit_message=f"add {f.name}")
+            self.uploaded.add(f.name)
+            done.append(f.name)
+        db = self.data_dir / "paper.db"
+        if db.exists():
+            self.api.upload_file(path_or_fileobj=str(db), path_in_repo="paper.db", repo_id=self.repo,
+                                 repo_type="dataset", commit_message="update trade journal")
+        self.last_ok = time.time()
+        return done
+
+
 class StatusServer:
-    def __init__(self, engine: Engine, recorder: Recorder, data_dir: Path, token: str):
+    def __init__(self, engine: Engine, recorder: Recorder, data_dir: Path, token: str,
+                 backup: "DatasetSync | None" = None):
         self.engine, self.recorder, self.data_dir, self.token = engine, recorder, data_dir, token
+        self.backup = backup
         self.started = time.time()
 
     def _authorized(self, query: dict, headers: dict) -> bool:
@@ -145,6 +193,16 @@ class StatusServer:
             f"<tr><td><a href='/files/{quote(p.name)}?token={tok}'>{esc(p.name)}</a></td>"
             f"<td>{p.stat().st_size / 1e6:.1f} MB</td></tr>" for p in files if p.is_file())
         disk = shutil.disk_usage(self.data_dir)
+        if self.backup:
+            b = self.backup
+            when = (f"last backup {(time.time() - b.last_ok) / 60:.0f} min ago" if b.last_ok
+                    else "no backup yet")
+            err = f" <b>Last error:</b> {esc(b.last_error)}" if b.last_error else ""
+            backup_html = (f"<p>Backup: private dataset <code>{esc(b.repo)}</code>, "
+                           f"{len(b.uploaded)} hourly files, {when}.{err}</p>")
+        else:
+            backup_html = ("<p class='note'>Backup off: recordings are lost if the server restarts. "
+                           "Set HF_TOKEN and HF_DATASET to keep them.</p>")
         return f"""<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="60">
 <title>pumpbot</title><style>
@@ -165,7 +223,7 @@ table{{border-collapse:collapse;margin:.5em 0 1.5em}}td,th{{padding:3px 10px;bor
 {rows or '<tr><td>none yet</td></tr>'}</table>
 <h3>Files</h3><p class="note">Download recordings, then on your computer:
 <code>python -m pumpbot tune rec-*.jsonl.gz</code>. Disk: {disk.used / 1e9:.1f} of {disk.total / 1e9:.1f} GB used.</p>
-<table>{file_rows}</table></body></html>"""
+{backup_html}<table>{file_rows}</table></body></html>"""
 
 
 async def serve(cfg: Config) -> None:
@@ -179,10 +237,20 @@ async def serve(cfg: Config) -> None:
         cfg.feed.rpc_ws_url = os.environ["RPC_WS_URL"]
     cfg.db_path = str(data_dir / "paper.db")
 
+    backup = None
+    if os.environ.get("HF_TOKEN") and os.environ.get("HF_DATASET"):
+        try:
+            backup = DatasetSync(data_dir, os.environ["HF_TOKEN"], os.environ["HF_DATASET"])
+            await asyncio.to_thread(backup.start)
+            log.info("backing up to dataset %s", backup.repo)
+        except Exception as exc:
+            log.warning("dataset backup disabled: %s", exc)
+            backup = None
+
     journal = Journal(cfg.db_path, "server-paper", cfg.feed.rpc_ws_url.split("?")[0], asdict(cfg))
     engine = Engine(cfg, PaperBroker(cfg.paper), journal, load_smart_wallets(cfg.smart_wallets_file))
-    recorder = Recorder(str(data_dir / "rec-{date}.jsonl.gz"))
-    status = StatusServer(engine, recorder, data_dir, token)
+    recorder = Recorder(str(data_dir / "rec-{date}_{hour}.jsonl.gz"))
+    status = StatusServer(engine, recorder, data_dir, token, backup)
     server = await asyncio.start_server(status.handle, "0.0.0.0", int(os.environ.get("PORT", "10000")))
     log.info("PAPER TRADING ONLY. Status page on port %s", os.environ.get("PORT", "10000"))
 
@@ -192,7 +260,7 @@ async def serve(cfg: Config) -> None:
             engine.on_event(ev)
 
     async def clock():
-        last_status = last_clean = 0.0
+        last_status = last_clean = last_backup = 0.0
         while True:
             await asyncio.sleep(1)
             now = time.time()
@@ -203,6 +271,15 @@ async def serve(cfg: Config) -> None:
                 log.info("STATUS  trades=%s closed=%d pnl=%+.4f balance=%.4f recorded=%d",
                          f"{s['trades_seen']:,}", s["closed_trades"], s["realized_pnl_sol"],
                          s["balance_sol"], recorder.count)
+            if backup and now - last_backup >= 600:
+                last_backup = now
+                try:
+                    for name in await asyncio.to_thread(backup.sync, recorder.path):
+                        log.info("backed up %s", name)
+                    backup.last_error = ""
+                except Exception as exc:
+                    backup.last_error = str(exc)[:200]
+                    log.warning("backup failed: %s", exc)
             if now - last_clean >= 3600:
                 last_clean = now
                 for name in cleanup(data_dir, max_bytes):
