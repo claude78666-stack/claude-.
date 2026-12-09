@@ -46,7 +46,8 @@ class TokenState:
 
     # ---- updates -------------------------------------------------------
     def apply(self, e: TradeEvent, keep_window_s: float) -> None:
-        self.v_sol, self.v_tok = e.v_sol, e.v_tok
+        if e.v_sol > 0 and e.v_tok > 0:  # a few events carry zeroed reserves; keep the last good ones
+            self.v_sol, self.v_tok = e.v_sol, e.v_tok
         self.last_trade_t = e.t
         is_dev = e.user in self.devs
         bal = self.holders.get(e.user, 0.0)

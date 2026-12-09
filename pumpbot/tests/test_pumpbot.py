@@ -151,3 +151,23 @@ def test_daily_loss_limit_blocks_entries():
     _warm_up(sim)
     assert not eng.positions
     assert "daily loss" in eng.tokens["MINT"].last_reject
+
+
+def test_zero_reserve_events_do_not_corrupt_price():
+    eng = _engine()
+    sim = Sim(eng)
+    sim.buy("a", 0.5)
+    good = eng.tokens["MINT"].mcap_sol
+    eng.on_event(TradeEvent(t=sim.t + 1, slot=sim.slot + 1, sig="z", mint="MINT", is_buy=False,
+                            user="b", sol=0, tokens=0, v_sol=0, v_tok=0, creator="DEV"))
+    assert eng.tokens["MINT"].mcap_sol == good
+
+
+def test_funnel_counts_bundled_launch_as_failing_bundle():
+    eng = _engine()
+    sim = Sim(eng)
+    for i in range(5):
+        sim.buy(f"sniper{i}", 1.5, dt=0, dslot=0)
+    _warm_up(sim)
+    eng.shutdown(sim.t + 1)
+    assert eng.funnel["rug"] == 1 and eng.funnel["bundle"] == 0

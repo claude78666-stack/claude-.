@@ -95,8 +95,9 @@ class Engine:
     def _maybe_enter(self, tok: TokenState, now: float) -> None:
         if tok.mint in self.attempted or tok.complete:
             return
-        if now - tok.created_t > self.cfg.entry.max_age_s:
-            return
+        age = now - tok.created_t
+        if age < self.cfg.entry.min_age_s or age > self.cfg.entry.max_age_s:
+            return  # only judge coins when a buy is actually allowed
         v = evaluate_entry(tok, now, self.cfg.entry, self.creator_launches[tok.creator],
                            self.smart_wallets)
         tok.stage_reached = max(tok.stage_reached, v.stage)
