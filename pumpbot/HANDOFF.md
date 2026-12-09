@@ -99,3 +99,11 @@ Every coin that migrated in the recordings (294), priced afterwards on PumpSwap 
 | 6 h | 174 | 0.44x | 4% | 55% |
 
 A logistic model on 16 curve-phase features (holders, top-10 share, dev selling, late buy/sell, sniping, churn...) picked on the older 65% looked good on training (+0.34 SOL) and lost on the unseen newest 35%: 6 h hold 4 trades 0% wins; 1 h hold 17 trades, 6% wins, −16% per trade. Lasting coins are rare (about 1 in 25 at 6 h) and nothing seen before migration predicts them. 24 h data needs another day of recordings to age.
+
+## Update 2026-12-10 (later): never stop, refill to 10, mistakes and fixes
+- **User rules:** never stop the bot (`daily_loss_limit_sol = 1000000`). When it falls to about 1 SOL, review the mistakes and refill to 10 SOL. Plist env `TOP_UP_SOL=9` adds 9 SOL once cash < 1.1 SOL with nothing open.
+- **Mistakes in the first 40 trades** (−2.54 SOL, 5 wins): about two thirds never went above entry (bought the top after insiders), 15 exits on dev selling (−8% to −39%), −20% stops filled at −28% on average (worst −75%) because 1 SOL moves a 35–40 SOL curve a lot, winners capped at +12% to +43%.
+- **Research:** profit on pump.fun goes mostly to deployer-funded first-block snipers (Pine Analytics: 87% of their snipes win; they sell within 5 min), wash loops and handed-over tokens (Bitquery: only 26% of $100K+ wins was real trading). Copy-trading leaderboards can't be replicated.
+- **Fix applied (backtest on 1 SOL size, 10 SOL wallet):** `min_mcap_sol = 60`, `max_age_s = 1800`, `stop_loss_pct = 35`. Old 13 h: −12.7 → −1.5 SOL; unseen newest 5 h: −8.3 → −2.2 SOL. Still negative. Dev-hold 0%, bundle ≤5% and buy-after-5-min didn't help.
+- **Following influencers (`research/kol_follow.py`, 87 kolscan wallets in `research/kol_wallets.txt`):** unseen 7.9 h at 1 SOL: 1 KOL bought −12.1%/trade (268 trades), 2 KOLs −12.6% (76), 3 KOLs −9.9% (24). Loses.
+- User-named traders: Gake's public kolscan wallet (DNfuF1…) made no curve trades in the recordings; @0xsolomon and @shroom_daddy have no public wallet on kolscan or their X profiles. X search for shilled pump.fun links returned almost nothing usable.
