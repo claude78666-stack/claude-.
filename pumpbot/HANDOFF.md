@@ -83,3 +83,19 @@ Nothing was changed on the live bot.
 - **Free credits will run out in about a day.** It streams about 0.7 MB/s, and Helius charges 2 credits per 0.1 MB, against 1M credits a month. When Helius starts refusing, `feed.live_events` switches to `fallback_ws_urls` (the public server) after 3 failures in a row, then tries Helius again every 30 minutes (`fallback_retry_s`).
 - Feed URLs are now stored without their query string (`config.public_dict`), so the key never reaches `paper.db` or the logs.
 - The scan scored 16/100. Delete `__pycache__` before scanning: compiled files push the score to 100.
+
+## Update 2026-12-10: this "pump bot" session owns the bot; live settings changed by the user
+- The HANDOFF side session was archived at the user's request. The Desktop/work "pump bot" session runs the bot now.
+- **Paper wallet raised to 10 SOL** (user request): `account.deposits` += 9.2701, cash = 10.0 (backup taken first). Trades are **1 SOL each** (`risk.position_size_sol = 1.0`), `daily_loss_limit_sol = 2.5`.
+- **Heat filter loosened** so it trades (user request): `window_s = 60`, `min_volume_growth = 0`, `min_window_volume_sol = 1`, `min_buy_sell_ratio = 1.2`. Backtest on 11 h: 54 looser variants all lose about 0.5 SOL per 0.05 SOL-size run (86 → ~100 trades). The holders filter is the real bottleneck (6 of 842 coins pass it).
+- `TOP_UP_SOL` (plist env, default 1) still adds 1 SOL when cash can't cover a trade.
+
+## Update 2026-12-10: lasting coins vs pump-and-dump (`research/longterm.py`)
+Every coin that migrated in the recordings (294), priced afterwards on PumpSwap with free DexScreener + GeckoTerminal 5-min candles (cached in `research/cache/`, git-ignored). Buy 5 min after migration, 2% cost per side.
+
+| hold | coins | median price after | still >= entry | below half |
+|---|---|---|---|---|
+| 1 h | 264 | 0.66x | 12% | 41% |
+| 6 h | 174 | 0.44x | 4% | 55% |
+
+A logistic model on 16 curve-phase features (holders, top-10 share, dev selling, late buy/sell, sniping, churn...) picked on the older 65% looked good on training (+0.34 SOL) and lost on the unseen newest 35%: 6 h hold 4 trades 0% wins; 1 h hold 17 trades, 6% wins, −16% per trade. Lasting coins are rare (about 1 in 25 at 6 h) and nothing seen before migration predicts them. 24 h data needs another day of recordings to age.
