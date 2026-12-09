@@ -212,6 +212,7 @@ body{{font:14px/1.5 system-ui,sans-serif;max-width:860px;margin:2em auto;padding
 table{{border-collapse:collapse;margin:.5em 0 1.5em}}td,th{{padding:3px 10px;border-bottom:1px solid #ddd;text-align:left}}
 .big{{font-size:1.6em;font-weight:600}}.note{{color:#666}}</style></head><body>
 <h1>pumpbot: paper trading</h1>
+{"<p><b>Buying is PAUSED</b>: no settings have proven profitable on an unseen day yet. The bot keeps recording; the daily optimizer resumes buying when a setting passes.</p>" if not e.cfg.risk.trading_enabled else ""}
 <p class="note">Simulation only. No wallet, no real orders. Up {up_h:.1f} h. Refreshes every minute.</p>
 <p class="big">{s['balance_sol']:.4f} SOL now. Put in: {start + e.deposited:.4f} SOL
 (start {start:.2f} + {e.deposited:.2f} added when it ran empty).

@@ -259,3 +259,14 @@ def test_top_up_only_when_empty(tmp_path):
     eng.positions.clear()
     assert eng._risk_blocks(0.0) is None
     assert eng.broker.balance == 1.05 and eng.deposited == 1.0 and j.deposits() == 1.0
+
+
+def test_paused_trading_opens_nothing():
+    from pumpbot.broker import PaperBroker
+    from pumpbot.config import Config
+    from pumpbot.engine import Engine
+
+    cfg = Config()
+    cfg.risk.trading_enabled = False
+    eng = Engine(cfg, PaperBroker(cfg.paper))
+    assert eng._risk_blocks(0.0) == "trading paused"

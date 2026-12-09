@@ -87,6 +87,8 @@ class Engine:
     # ----------------------------------------------------------------- entries
     def _risk_blocks(self, now: float) -> str | None:
         r = self.cfg.risk
+        if not r.trading_enabled:
+            return "trading paused"
         if len(self.positions) >= r.max_open_positions:
             return "max open positions"
         if self.broker.balance - r.position_size_sol < r.min_balance_sol:

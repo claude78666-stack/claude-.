@@ -31,6 +31,7 @@ class RiskConfig:
     max_open_positions: int = 3
     daily_loss_limit_sol: float = 0.25   # realized loss per UTC day that stops new entries
     min_balance_sol: float = 0.1
+    trading_enabled: bool = True         # false = keep watching and recording, open no new trades
 
 
 @dataclass

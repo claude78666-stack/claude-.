@@ -74,6 +74,8 @@ def optimize(data_dir: str, grid_path: str, config_path: str, *, test_hours: int
     cfg_file = Path(config_path)
     current_raw = tomllib.loads(cfg_file.read_text()) if cfg_file.exists() else {}
     base = load_config(config_path if cfg_file.exists() else None)
+    was_paused = not base.risk.trading_enabled
+    base.risk.trading_enabled = True  # judge the settings as if they were trading
     grid = load_grid(grid_path)
     t0 = time.time()
     out.append(f"train: {len(train)}h in {len(train_folds)} folds, test: {len(test)}h (unseen), "
@@ -108,14 +110,32 @@ def optimize(data_dir: str, grid_path: str, config_path: str, *, test_hours: int
             for k, v in c.params.items():
                 set_path(new_cfg, k, v)  # validates values before writing
             if apply:
-                write_config(cfg_file, current_raw, c.params)
+                write_config(cfg_file, current_raw, {**c.params, "risk.trading_enabled": True})
                 changed = True
-            out.append(f"{'APPLIED' if apply else 'WOULD APPLY'}: {c.params}")
+            out.append(f"{'APPLIED' if apply else 'WOULD APPLY'}: {c.params}"
+                       + (" and RESUMED trading" if was_paused else ""))
+    paused = False
     if not chosen:
-        out.append("KEPT current settings: no candidate passed both the training bar and the unseen day.")
+        if cur_test is None:
+            cur_test = run_combos(base, [{}], test_folds, workers)[0]
+            out.append(_line("current settings (TEST)", cur_test))
+        if cur_test.pnl <= 0:
+            # Nothing proven to make money: stop buying, keep recording, retry tomorrow.
+            paused = True
+            if apply and not was_paused:
+                write_config(cfg_file, current_raw, {"risk.trading_enabled": False})
+                changed = True
+            out.append("PAUSED trading: the current settings lost money on the unseen day and no "
+                       "candidate proved profitable. Recording continues; retried every day.")
+        else:
+            if apply and was_paused:
+                write_config(cfg_file, current_raw, {"risk.trading_enabled": True})
+                changed = True
+            out.append("KEPT current settings" + (" and RESUMED trading" if was_paused else "")
+                       + ": they made money on the unseen day; no candidate did better.")
 
     log = {"t": time.time(), "train_hours": len(train), "test_hours": len(test),
-           "passing": len(passing), "changed": changed,
+           "passing": len(passing), "changed": changed, "paused": paused,
            "chosen": chosen.params if chosen else None,
            "chosen_test_pnl": chosen.pnl if chosen else None,
            "current_test_pnl": cur_test.pnl if cur_test else None}
