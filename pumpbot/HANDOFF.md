@@ -144,3 +144,10 @@ A good trader's checklist (TG/Discord chats, early trackers, BullX/DexScreener o
 - `research/size_exit_scan.py`: 0.1–0.3 SOL trades lose ~2 points less than 1 SOL (price impact); quicker exits (+15–30% / −10–15%) lose least. No exit setting is profitable alone.
 - `research/heat_replay.py` (live engine, moon bags): new caps `entry.max_window_volume_sol = 15` and `entry.max_single_buy_sol = 5` (new code in strategy.py / tracker.py). Older hours +12.93 → +15.21 SOL, newest −7.73 → −2.98 SOL. Live since 07:4x IST.
 - The real edge in this data is the moon bag on the rare runner (TWO), not trade selection.
+
+## Refill review (2026-12-10, 20:33 top-up)
+- 29 trades since 06:40: -7.09 SOL sold. 11 stop losses (-5.72) and 5 dev-selling exits (-1.81) did the damage;
+  most of them never went green and were bought under 120 s after launch. Moon bags: 10 bags, cost 1.0, worth ~1.6-1.8 SOL.
+- Replay (research/age_replay.py), 1 SOL size, bags included:
+  min age 20 s: older +53.74 / newest -5.02 | 60 s: +55.37 / -4.26 | 120 s: +55.84 / -2.45 | 180 s: +57.89 / -2.19
+- Applied `min_age_s = 120` in config.toml. 0.3 SOL size loses ~3x less in SOL but bags shrink the same; not applied.
