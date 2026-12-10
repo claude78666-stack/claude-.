@@ -113,3 +113,8 @@ A good trader's checklist (TG/Discord chats, early trackers, BullX/DexScreener o
 - **Influencers still holding after a wait** (`research/kol_holding.py`): buy when 1–2 KOLs bought and sold none 2–15 min later. Best training setting: 13 trades, −11.6%/trade; unseen: 3 trades. No edge.
 - **Migrated survivors with volume, bought on a pullback** (`research/survivors.py`, social links from DexScreener in `research/cache/socials.json`; only 30 of 294 migrated coins had any): best training settings +15% to +26%/trade on 8–9 trades, unseen newest coins −24% to −56%/trade, 0 wins. Overfit.
 - Chat steps ("ask in chat if people know anything") are not automated: that would post as the user.
+
+## Update 2026-12-10: user's 96-wallet tracker list (`research/tracked_wallets.txt`, `research/tracked_check.py`)
+- Only 14 of 96 traded on the pump.fun curve in 22.8 h of recordings; the rest trade after migration (not recorded). Bean main/side and Booze are in the list (no Solomon/Shroom Daddy labels).
+- Curve net (unsold tokens counted as zero): omar +7.1, cupsey2 +0.5, yenni +0.1, booze −0.4, bean_main −3.2, bean_side −2.6; heavy traders otta −43.8, west −49.6, bandit −16.1, chester −11.9 SOL.
+- Copying: Bean + Booze gave too few signals to test. Whole list, "1 tracked wallet still holding 120 s after buying, tp +50%, sl −25%, sell when they sell": train 16 trades +3.5%/trade, unseen 11 trades +8.6%/trade. The first idea positive on both halves, but 27 trades is too few to trust; needs more recorded hours.
