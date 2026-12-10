@@ -51,6 +51,7 @@ class RiskConfig:
     daily_loss_limit_sol: float = 0.25   # realized loss per UTC day that stops new entries
     min_balance_sol: float = 0.1
     trading_enabled: bool = True         # false = keep watching and recording, open no new trades
+    min_market_volume_sol: float = 0.0   # skip new buys while all of pump.fun traded less than this in the last hour (0 = off)
 
 
 @dataclass

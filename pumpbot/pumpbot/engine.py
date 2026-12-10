@@ -28,6 +28,8 @@ class Engine:
         self.broker = broker
         self.journal = journal
         self.top_up_sol = 0.0  # deposit this much when the money runs out (0 = never)
+        self.market_min: dict[int, float] = {}   # minute -> SOL traded on all of pump.fun
+        self.market_t0 = None
         self.deposited = 0.0
         self.smart_wallets = smart_wallets or set()
         self.tokens: dict[str, TokenState] = {}
@@ -53,6 +55,13 @@ class Engine:
         self.now = max(self.now, e.t)
         if isinstance(e, TradeEvent):
             self.trades_seen += 1
+            m = int(e.t // 60)
+            self.market_min[m] = self.market_min.get(m, 0.0) + e.sol
+            if self.market_t0 is None:
+                self.market_t0 = e.t
+            if len(self.market_min) > 61:
+                for k in [k for k in self.market_min if k < m - 60]:
+                    del self.market_min[k]
             tok = self.tokens.get(e.mint)
             if tok is not None:
                 tok.apply(e, self.cfg.entry.window_s)
@@ -99,7 +108,16 @@ class Engine:
                 return "balance too low"
         if -self.day_pnl[_day(now)] >= r.daily_loss_limit_sol:
             return "daily loss limit hit"
+        if r.min_market_volume_sol and self.market_volume_1h(now) < r.min_market_volume_sol:
+            return "market quiet"
         return None
+
+    def market_volume_1h(self, now: float) -> float:
+        """SOL traded on all of pump.fun in the last hour (scaled up from what we have during the first hour)."""
+        m = int(now // 60)
+        vol = sum(v for k, v in self.market_min.items() if k > m - 60)
+        seen = min(3600.0, now - (self.market_t0 or now))
+        return vol * 3600 / seen if seen >= 600 else float("inf")
 
     def _top_up(self, now: float) -> bool:
         """The account is empty (nothing open, too little cash to trade): add top_up_sol."""

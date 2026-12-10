@@ -151,3 +151,13 @@ A good trader's checklist (TG/Discord chats, early trackers, BullX/DexScreener o
 - Replay (research/age_replay.py), 1 SOL size, bags included:
   min age 20 s: older +53.74 / newest -5.02 | 60 s: +55.37 / -4.26 | 120 s: +55.84 / -2.45 | 180 s: +57.89 / -2.19
 - Applied `min_age_s = 120` in config.toml. 0.3 SOL size loses ~3x less in SOL but bags shrink the same; not applied.
+
+## Rule and volume check (2026-12-11)
+Replays on 40 hourly recordings (older 65% | newest 35%, bags counted). Live rules: +36.24 | -2.21 SOL.
+- Coin heat rules (min 60 s volume 3/5/8 SOL, buy/sell ratio 2, 30 buyers) never beat live.
+- min_volume_growth 1.5: +29.95 | -0.70 (loses less lately, earns less before; not applied).
+- Market-wide volume: pump.fun traded 18k-58k SOL/hour. Live trades in quiet hours (<25k): 14 trades, 0 wins.
+  New option risk.min_market_volume_sol (off). At 25k+ it skips the hour that made the ~40 SOL moon bag,
+  so older drops from +36 to -4.5. At 20k it is neutral. Left off.
+- Sold PnL is negative under every rule; all profit comes from rare moon bags, so don't add filters that skip quiet hours.
+- News: pump.fun 1% Block0 fee since 4 Dec (we buy at 120 s, not affected); spot volume fell ~21% on 5 Dec.
