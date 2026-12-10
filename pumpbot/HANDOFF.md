@@ -107,3 +107,9 @@ A logistic model on 16 curve-phase features (holders, top-10 share, dev selling,
 - **Fix applied (backtest on 1 SOL size, 10 SOL wallet):** `min_mcap_sol = 60`, `max_age_s = 1800`, `stop_loss_pct = 35`. Old 13 h: −12.7 → −1.5 SOL; unseen newest 5 h: −8.3 → −2.2 SOL. Still negative. Dev-hold 0%, bundle ≤5% and buy-after-5-min didn't help.
 - **Following influencers (`research/kol_follow.py`, 87 kolscan wallets in `research/kol_wallets.txt`):** unseen 7.9 h at 1 SOL: 1 KOL bought −12.1%/trade (268 trades), 2 KOLs −12.6% (76), 3 KOLs −9.9% (24). Loses.
 - User-named traders: Gake's public kolscan wallet (DNfuF1…) made no curve trades in the recordings; @0xsolomon and @shroom_daddy have no public wallet on kolscan or their X profiles. X search for shilled pump.fun links returned almost nothing usable.
+
+## Update 2026-12-10: a trader's manual workflow, tested
+A good trader's checklist (TG/Discord chats, early trackers, BullX/DexScreener overnight movers and migrations, tracked wallets' unsold coins, X narratives) was turned into two testable signals. Neither holds up:
+- **Influencers still holding after a wait** (`research/kol_holding.py`): buy when 1–2 KOLs bought and sold none 2–15 min later. Best training setting: 13 trades, −11.6%/trade; unseen: 3 trades. No edge.
+- **Migrated survivors with volume, bought on a pullback** (`research/survivors.py`, social links from DexScreener in `research/cache/socials.json`; only 30 of 294 migrated coins had any): best training settings +15% to +26%/trade on 8–9 trades, unseen newest coins −24% to −56%/trade, 0 wins. Overfit.
+- Chat steps ("ask in chat if people know anything") are not automated: that would post as the user.
