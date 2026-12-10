@@ -1,36 +1,40 @@
 {"id": "ep01v3", "clip_seconds": 8,
  "clips": [
-  {"name": "c1_bedroom", "battery": null, "hook": "HIS PHONE ATE HIM", "lines": [
-    [0.0, "narrator", "3 AM. Milo said \"one more video\"... four hours ago."],
-    [4.0, "milo", "Why is my phone hot? Is it... pregnant?"],
+  {"name": "c1_bedroom", "battery": [12, 12], "hook": "HIS PHONE ATE HIM", "lines": [
+    [0.0, "narrator", "3 AM. Twelve percent battery. Milo's phone is hungry."],
+    [3.6, "milo", "Why is my phone hot? Is it... pregnant?"],
     [6.3, "milo", "Oh hell no! AAAH!"]]},
   {"name": "c2_inside", "battery": [12, 12], "lines": [
-    [0.0, "buffer", "Welcome! I'm Buffer. I've been loading since 2019."],
-    [3.0, "buffer", "You're at twelve percent. Zero, and you live here. Forever."],
-    [6.0, "milo", "TWELVE?! I charged it all damn night!"]]},
+    [0.0, "buffer", "Relax! I'm your rescue guide!"],
+    [2.0, "milo", "Oh, thank God."],
+    [3.0, "buffer", "Kidding. Hit zero, you live here forever."],
+    [6.0, "buffer", "Oh crap. Here they come."]]},
   {"name": "c3_notifs", "battery": [12, 10], "lines": [
-    [0.0, "buffer", "RUN! It's your unread notifications!"],
-    [2.2, "milo", "How many are there?!"],
-    [3.8, "buffer", "Forty-seven from your mom. One from your ex."],
-    [6.3, "milo", "Run faster, dumbass!"]]},
+    [0.0, "milo", "Is that a virus?!"],
+    [1.6, "buffer", "Worse. Your unread notifications!"],
+    [3.4, "buffer", "Forty-seven from your mom. One from your ex."],
+    [6.0, "milo", "My ex texted?"],
+    [7.0, "buffer", "RUN, dumbass!"]]},
   {"name": "c4_boss_appears", "battery": [10, 10], "lines": [
-    [0.0, "popup", "CONGRATULATIONS! YOU'VE WON A FREE iPHONE!"],
-    [3.4, "milo", "Wait... for real?"],
-    [5.0, "buffer", "Don't hit the X! The X is a damn trap!"]]},
+    [0.0, "popup", "CONGRATULATIONS! YOU WON A FREE iPHONE!"],
+    [3.0, "milo", "Finally, something good!"],
+    [4.6, "buffer", "It's a pop-up! The X is a damn trap!"]]},
   {"name": "c5_boss_fight", "battery": [10, 7], "lines": [
     [0.0, "milo", "Then I'm closing your ass with my FISTS!"],
     [3.6, "popup", "NOOO... my cookies..."],
-    [5.8, "buffer", "That cost three percent, genius."]]},
+    [5.2, "milo", "I WON!"],
+    [6.2, "buffer", "You lost three percent."]]},
   {"name": "c6_deleted", "battery": [7, 5], "lines": [
     [0.0, "milo", "Where the hell are we?"],
-    [1.8, "buffer", "Recently Deleted. Everything you were too ashamed to keep."],
-    [5.2, "milo", "Is that me crying to Adele?! BURN IT!"]]},
+    [1.8, "buffer", "Recently Deleted. Stuff you were too ashamed to keep."],
+    [5.0, "milo", "Me crying to Adele?! BURN IT!"]]},
   {"name": "c7_darkmode", "battery": [5, 5], "gray": true, "lines": [
-    [0.0, "narrator", "Then someone turned on Dark Mode."],
-    [2.2, "buffer", "Bad news. Your mom just picked up your phone."],
-    [5.0, "milo", "Oh [BLEEP]. She's gonna see my search history!"]]},
+    [0.0, "narrator", "Then everything went dark."],
+    [1.8, "milo", "Phew. Just Dark Mode."],
+    [3.4, "buffer", "No. Your mom just picked up your phone."],
+    [6.0, "milo", "Oh [BLEEP]. My search history!"]]},
   {"name": "c8_doors", "battery": [5, 3], "vote": 2.0, "lines": [
     [0.0, "buffer", "Three exits. Three percent. Pick, dumbass!"],
-    [2.2, "narrator", "A: Maps. B: the family group chat. C: the camera roll."],
-    [5.6, "milo", "Not the camera roll. Please, God, not the camera roll."]]}
+    [2.2, "narrator", "A: Maps. B: family group chat. C: camera roll."],
+    [5.6, "milo", "Please, God, not the camera roll."]]}
  ]}
