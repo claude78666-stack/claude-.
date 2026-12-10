@@ -29,6 +29,7 @@ class TokenState:
     dev_sold: float = 0.0
     bundle_tokens: float = 0.0
     n_buys: int = 0
+    max_buy_sol: float = 0.0
     n_sells: int = 0
     complete: bool = False
     stage_reached: int = 0      # index into FUNNEL_STAGES of the furthest filter passed
@@ -53,6 +54,7 @@ class TokenState:
         bal = self.holders.get(e.user, 0.0)
         if e.is_buy:
             self.n_buys += 1
+            self.max_buy_sol = max(self.max_buy_sol, e.sol)
             self.holders[e.user] = bal + e.tokens
             if is_dev:
                 self.dev_bought += e.tokens

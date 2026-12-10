@@ -70,6 +70,10 @@ def evaluate_entry(tok: TokenState, now: float, cfg: EntryConfig,
         return Verdict(False, 3, "too young", m)
     if not (cfg.min_mcap_sol <= tok.mcap_sol <= cfg.max_mcap_sol):
         return Verdict(False, 3, f"mcap {m['mcap_sol']}", m)
+    if cfg.max_window_volume_sol and w["vol"] > cfg.max_window_volume_sol:
+        return Verdict(False, 3, "too hot", m)
+    if cfg.max_single_buy_sol and tok.max_buy_sol > cfg.max_single_buy_sol:
+        return Verdict(False, 3, f"big buyer {tok.max_buy_sol:.1f} SOL", m)
     if w["vol"] < cfg.min_window_volume_sol:
         return Verdict(False, 3, "low volume", m)
     if w["vol"] < cfg.min_volume_growth * max(w["prev_vol"], 1e-9):

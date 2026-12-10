@@ -76,6 +76,8 @@ class EntryConfig:
     min_volume_growth: float = 2.0     # SOL volume, last window vs the window before
     min_window_volume_sol: float = 3.0
     min_buy_sell_ratio: float = 1.5    # buy SOL / sell SOL in the last window
+    max_window_volume_sol: float = 0.0   # skip coins hotter than this in the window (0 = off)
+    max_single_buy_sol: float = 0.0      # skip coins where any one buy was bigger (0 = off)
 
 
 @dataclass
