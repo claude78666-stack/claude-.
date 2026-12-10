@@ -24,7 +24,7 @@ S.SIZE = 1.0
 def main():
     data_dir = os.path.expanduser(sys.argv[1] if len(sys.argv) > 1 else "~/pumpbot-data")
     names = {}
-    for line in open(os.path.join(os.path.dirname(__file__), "tracked_wallets.txt")):
+    for line in open(os.environ.get("WALLETS", os.path.join(os.path.dirname(__file__), "tracked_wallets.txt"))):
         if line.strip() and not line.startswith("#"):
             n, a = line.split()
             names[a] = n
@@ -61,7 +61,8 @@ def main():
     print("(net counts unsold tokens as zero, so wallets still holding look worse than they are)")
 
     groups = {"whole list": set(active),
-              "Bean + Booze": {a for a in active if names[a].startswith(("bean", "booze"))}}
+              "Bean + Booze": {a for a in active if names[a].startswith(("bean", "booze"))},
+              "callout earners": {a for a in active if names[a].startswith("call_")}}
     for gname, W in groups.items():
         if not W:
             print(f"\n{gname}: no curve trades in the recordings"); continue

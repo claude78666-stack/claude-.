@@ -43,6 +43,8 @@ class Engine:
         self._last_tick = 0.0
         self._last_prune = 0.0
         self.now = 0.0
+        self.log = log
+        self.cancel_on_dev_sold = True  # copy strategy buys after devs may have sold
 
     # ------------------------------------------------------------------ events
     def on_event(self, e: Event) -> None:
@@ -102,7 +104,7 @@ class Engine:
         """The account is empty (nothing open, too little cash to trade): add top_up_sol."""
         self.broker.balance += self.top_up_sol
         self.deposited += self.top_up_sol
-        log.warning("TOP-UP  balance ran out: added %.2f SOL, balance now %.4f SOL",
+        self.log.warning("TOP-UP  balance ran out: added %.2f SOL, balance now %.4f SOL",
                     self.top_up_sol, self.broker.balance)
         if self.journal:
             self.journal.deposit(self.top_up_sol, self.broker.balance)
@@ -131,7 +133,7 @@ class Engine:
         pos.pending = ("buy", self.cfg.risk.position_size_sol)
         pos.pending_at = now + self.cfg.paper.latency_ms / 1000
         self.positions[tok.mint] = pos
-        log.info("SIGNAL  %-10s %s mcap=%.1f SOL buyers=%d vol30s=%.2f SOL",
+        self.log.info("SIGNAL  %-10s %s mcap=%.1f SOL buyers=%d vol30s=%.2f SOL",
                  tok.symbol[:10], tok.mint, tok.mcap_sol, len(tok.buyers), v.metrics["window_vol_sol"])
 
     # --------------------------------------------------------- position upkeep
@@ -168,24 +170,24 @@ class Engine:
         kind = pos.pending[0]
         if kind == "buy":
             pos.pending = None
-            if tok.dev_sold > 0 or tok.complete:
-                log.info("CANCEL  %-10s dev sold / migrated before our buy landed", tok.symbol[:10])
+            if (self.cancel_on_dev_sold and tok.dev_sold > 0) or tok.complete:
+                self.log.info("CANCEL  %-10s dev sold / migrated before our buy landed", tok.symbol[:10])
                 del self.positions[pos.mint]
                 return
             if not self.broker.fill_buy(pos, tok, pos_size := self.cfg.risk.position_size_sol, now):
-                log.info("CANCEL  %-10s not enough balance", tok.symbol[:10])
+                self.log.info("CANCEL  %-10s not enough balance", tok.symbol[:10])
                 del self.positions[pos.mint]
                 return
             pos.dev_sold_at_entry = tok.dev_sold
             self._save(pos)
             tok.stage_reached = len(FUNNEL_STAGES) - 1
-            log.info("BUY     %-10s %.3f SOL -> %.0f tokens @ mcap %.1f SOL (balance %.3f)",
+            self.log.info("BUY     %-10s %.3f SOL -> %.0f tokens @ mcap %.1f SOL (balance %.3f)",
                      tok.symbol[:10], pos_size, pos.tokens, tok.mcap_sol, self.broker.balance)
             return
         _, tokens, reason = pos.pending
         pos.pending = None
         got = self.broker.fill_sell(pos, tok, tokens, reason, now)
-        log.info("SELL    %-10s %s -> %.4f SOL", tok.symbol[:10], reason, got)
+        self.log.info("SELL    %-10s %s -> %.4f SOL", tok.symbol[:10], reason, got)
         if not pos.is_open:
             self._finalize(pos)
         else:
@@ -195,7 +197,7 @@ class Engine:
         self.positions.pop(pos.mint, None)
         self.closed.append(pos)
         self.day_pnl[_day(pos.closed_t)] += pos.pnl_sol
-        log.info("CLOSED  %-10s pnl %+.4f SOL (%+.1f%%) held %.0fs | balance %.4f SOL",
+        self.log.info("CLOSED  %-10s pnl %+.4f SOL (%+.1f%%) held %.0fs | balance %.4f SOL",
                  pos.symbol[:10], pos.pnl_sol, 100 * pos.pnl_sol / pos.cost_sol,
                  pos.closed_t - pos.opened_t, self.broker.balance)
         self._save(pos)
