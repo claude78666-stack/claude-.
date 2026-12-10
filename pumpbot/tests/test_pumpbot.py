@@ -4,7 +4,7 @@ import struct
 import pytest
 
 from pumpbot import curve
-from pumpbot.broker import PaperBroker
+from pumpbot.broker import PaperBroker, Position
 from pumpbot.config import Config
 from pumpbot.engine import Engine
 from pumpbot.events import (CREATE_DISC, TRADE_DISC, CreateEvent, TradeEvent,
@@ -310,3 +310,43 @@ def test_copy_engine_skips_unknown_wallet():
     tok, vs, vt = curve.buy_quote(V_SOL0, V_TOK0, 1.0, 125)
     eng.on_event(TradeEvent(5, 2, "s", "M", True, "LEAD", 1.0, tok, vs, vt, "DEV"))
     assert not eng.positions and eng.rejects.get("wallet") == 1
+
+
+# ------------------------------------------------------------------ moon bag
+def _run_pump(eng, bag_pct, peak_mult_sol):
+    eng.cfg.exit.moon_bag_pct = bag_pct
+    vs, vt = V_SOL0, V_TOK0
+    eng.on_event(CreateEvent(0.0, 1, "s", "M", "Coin", "CN", "", "DEV", "DEV", vs, vt))
+    pos = Position(id=1, mint="M", symbol="CN", name="Coin", decided_t=0, entry_metrics={})
+    pos.pending, pos.pending_at = ("buy", 0.1), 0.0
+    eng.positions["M"] = pos
+    t = 1.0
+    for sol in [0.5] * peak_mult_sol + [-0.5] * (peak_mult_sol + 4):   # pump, then dump
+        buy = sol > 0
+        if buy:
+            tok, vs, vt = curve.buy_quote(vs, vt, sol, 125)
+        else:
+            sold_sol, vs, vt = curve.sell_quote(vs, vt, 20_000_000, 125)
+            tok = 20_000_000
+        eng.on_event(TradeEvent(t, 2, "s", "M", buy, f"U{t}", abs(sol), tok, vs, vt, "DEV"))
+        t += 1
+    return eng
+
+
+def test_moon_bag_kept_after_take_profit():
+    from pumpbot.broker import Position  # noqa: F401
+    cfg = Config()
+    eng = _run_pump(Engine(cfg, PaperBroker(cfg.paper)), 10.0, 30)
+    assert not eng.positions and len(eng.bags) == 1
+    p = eng.closed[0]
+    assert p.bag_tokens == pytest.approx(0.10 * p.tokens_initial, rel=1e-3)
+    assert "moon bag" in p.exit_reasons[-1]
+
+
+def test_no_moon_bag_without_profit_or_when_off():
+    cfg = Config()
+    eng = _run_pump(Engine(cfg, PaperBroker(cfg.paper)), 0.0, 30)
+    assert not eng.bags and eng.closed[0].bag_tokens == 0
+    cfg2 = Config()
+    eng2 = _run_pump(Engine(cfg2, PaperBroker(cfg2.paper)), 10.0, 0)   # straight dump: stop loss
+    assert not eng2.bags

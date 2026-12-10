@@ -44,6 +44,7 @@ class Engine:
         self._last_prune = 0.0
         self.now = 0.0
         self.log = log
+        self.bags: list = []   # moon bags: dicts with mint, symbol, tokens, cost_sol, t
         self.cancel_on_dev_sold = True  # copy strategy buys after devs may have sold
 
     # ------------------------------------------------------------------ events
@@ -159,6 +160,12 @@ class Engine:
         else:
             tokens = min(pos.tokens, action.fraction_of_initial * pos.tokens_initial)
             pos.ladder_done += 1
+        bag = self._bag_size(pos)
+        if bag > 0:
+            tokens = min(tokens, max(0.0, pos.tokens - bag))
+            if tokens <= pos.tokens_initial * 1e-6:
+                self._keep_bag(pos, tok, now)
+                return
         pos.pending = ("sell", tokens, f"{action.reason} ({ret*100:+.0f}%)")
         # A migrated curve can't be traded here any more: settle at its last price.
         delay = 0 if tok.complete else self.cfg.paper.latency_ms / 1000
@@ -188,10 +195,38 @@ class Engine:
         pos.pending = None
         got = self.broker.fill_sell(pos, tok, tokens, reason, now)
         self.log.info("SELL    %-10s %s -> %.4f SOL", tok.symbol[:10], reason, got)
+        bag = self._bag_size(pos)
+        if bag > 0 and pos.is_open and pos.tokens <= bag * 1.0001 and not reason.startswith("take profit"):
+            self._keep_bag(pos, tok, now)
+            return
         if not pos.is_open:
             self._finalize(pos)
         else:
             self._save(pos)
+
+    def _bag_size(self, pos: Position) -> float:
+        """Tokens to keep forever: only once a take profit has filled (house money)."""
+        pct = self.cfg.exit.moon_bag_pct
+        if pct <= 0 or pos.ladder_done < 1 or pos.tokens_initial <= 0:
+            return 0.0
+        return min(pos.tokens, pct / 100 * pos.tokens_initial)
+
+    def _keep_bag(self, pos: Position, tok: TokenState, now: float) -> None:
+        """Close the trade but keep its last tokens as a moon bag (cost counted, value not)."""
+        pos.pending = None
+        pos.bag_tokens = pos.tokens
+        bag = {"mint": pos.mint, "symbol": pos.symbol, "tokens": pos.tokens, "t": now,
+               "cost_sol": pos.cost_per_token * pos.tokens,
+               "value_sol": self.broker.liquidation_value(pos, tok), "migrated": tok.complete}
+        self.bags.append(bag)
+        pos.exit_reasons.append(f"moon bag kept ({100 * pos.tokens / pos.tokens_initial:.0f}%)")
+        pos.tokens = 0.0
+        pos.closed_t = now
+        self.log.info("BAG     %-10s keeping %.0f tokens forever (worth %.4f SOL now)",
+                      tok.symbol[:10], bag["tokens"], bag["value_sol"])
+        if self.journal:
+            self.journal.add_bag(bag)
+        self._finalize(pos)
 
     def _finalize(self, pos: Position) -> None:
         self.positions.pop(pos.mint, None)

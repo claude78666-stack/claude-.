@@ -311,7 +311,7 @@ async def serve(cfg: Config) -> None:
                     log.exception("copy engine error (main bot unaffected)")
 
     async def clock():
-        last_status = last_clean = last_backup = 0.0
+        last_status = last_clean = last_backup = last_bags = 0.0
         while True:
             await asyncio.sleep(1)
             now = time.time()
@@ -332,6 +332,20 @@ async def serve(cfg: Config) -> None:
                 log.info("STATUS  trades=%s closed=%d pnl=%+.4f balance=%.4f recorded=%d",
                          f"{s['trades_seen']:,}", s["closed_trades"], s["realized_pnl_sol"],
                          s["balance_sol"], recorder.count)
+            if now - last_bags >= 600 and cfg.exit.moon_bag_pct > 0:
+                last_bags = now
+                try:
+                    from .bags import value_bags
+                    bags = await asyncio.to_thread(value_bags, journal.bags(), engine)
+                    for b in bags:
+                        journal.update_bag_value(b["mint"], b["value_sol"])
+                    if bags:
+                        best = max(bags, key=lambda b: b["value_sol"] / max(b["cost_sol"], 1e-9))
+                        log.info("BAGS    %d moon bags cost %.3f SOL, worth %.3f SOL now (best %s %.1fx)",
+                                 len(bags), sum(b["cost_sol"] for b in bags), sum(b["value_sol"] for b in bags),
+                                 best["symbol"], best["value_sol"] / max(best["cost_sol"], 1e-9))
+                except Exception as exc:
+                    log.warning("bag valuation failed: %s", exc)
             if backup and now - last_backup >= 600:
                 last_backup = now
                 try:

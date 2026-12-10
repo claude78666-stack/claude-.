@@ -38,6 +38,7 @@ class Position:
     fills: list = field(default_factory=list)
     exit_reasons: list = field(default_factory=list)
     closed_t: float = 0.0
+    bag_tokens: float = 0.0     # moon bag kept after the trade closed (never sold)
     # pending order: ("buy", size_sol) or ("sell", tokens, reason)
     pending: tuple | None = None
     pending_at: float = 0.0

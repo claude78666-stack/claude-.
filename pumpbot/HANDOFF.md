@@ -133,3 +133,8 @@ A good trader's checklist (TG/Discord chats, early trackers, BullX/DexScreener o
 - Backtest through the real engine (`research/copy_replay.py`, profiles learned on the older 65%, trades only on the newest 35%): with dev-sold coins skipped (live default) 6 trades −9.6%/trade; allowing them 100 trades −11.3%/trade. Expect losses; it is paper.
 - Ansem: reported wallets GV6UU… and AVAZv… are idle (other people send to them; 0–1 self-signed of last 120 txs). No side wallet is publicly attributed. Solomon = NPC (see above).
 - Trojan web terminal (trojan.com/terminal) needs a login (wallet/Google/passkey); its Telegram groups list was not read.
+
+## Update 2026-12-10: moon bags (user: "leave a moon bag, never sell it")
+- `exit.moon_bag_pct = 10` in config.toml. Once a take profit has filled (house money), the last 10% of the original tokens is never sold: any later exit (trailing stop, stale, max hold, dev selling, migration) sells down to the bag, then the trade is closed with the bag kept (`Position.bag_tokens`, BAG log line, `bags` table in paper.db). A stop loss before any take profit still sells everything. Copy wallet has no bags.
+- Realized P&L counts the bag's cost but not its value; bags are valued every 10 min (curve price while on the curve, DexScreener priceNative after migration; `pumpbot/bags.py`), logged as a BAGS line.
+- Backtest (`research/moonbag_replay.py`, live config, all 23 h, bags valued at today's real prices): no bag −7.14 SOL; 10% bag −12.34 realized + 34 bags worth 23.64 = +11.30; 20% +31.13; 30% +49.32. Almost all from one coin, TWO (7jHGjf…pump, $848K mcap, $75K liquidity): its 10% bag is worth 21.2 SOL. Without TWO, bags cost ~2.7 SOL per 10% over the day. One runner in ~34 bags pays for them.

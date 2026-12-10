@@ -23,6 +23,10 @@ CREATE TABLE IF NOT EXISTS positions (
 CREATE TABLE IF NOT EXISTS account (
     mode TEXT PRIMARY KEY, start_balance REAL, cash REAL, updated REAL, deposits REAL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS bags (
+    mint TEXT, symbol TEXT, tokens REAL, cost_sol REAL, t REAL, value_sol REAL, updated REAL,
+    mode TEXT
+);
 CREATE TABLE IF NOT EXISTS open_positions (
     mint TEXT PRIMARY KEY, run_id INTEGER, data TEXT
 );
@@ -86,6 +90,22 @@ class Journal:
             if self.account:
                 self.db.execute("UPDATE account SET cash=?, updated=? WHERE mode=?",
                                 (cash, time.time(), self.mode))
+
+    def add_bag(self, b: dict) -> None:
+        with self.db:
+            self.db.execute("INSERT INTO bags VALUES (?,?,?,?,?,?,?,?)",
+                            (b["mint"], b["symbol"], b["tokens"], b["cost_sol"], b["t"], b["value_sol"],
+                             b["t"], self.mode))
+
+    def bags(self) -> list[dict]:
+        rows = self.db.execute("SELECT mint, symbol, tokens, cost_sol, t, value_sol FROM bags WHERE mode=?",
+                               (self.mode,)).fetchall()
+        return [dict(zip(("mint", "symbol", "tokens", "cost_sol", "t", "value_sol"), r)) for r in rows]
+
+    def update_bag_value(self, mint: str, value_sol: float) -> None:
+        with self.db:
+            self.db.execute("UPDATE bags SET value_sol=?, updated=? WHERE mint=? AND mode=?",
+                            (value_sol, time.time(), mint, self.mode))
 
     def write_off_leftovers(self, now: float) -> list[Position]:
         """Positions still open from a run that crashed: their tokens can't be sold any more

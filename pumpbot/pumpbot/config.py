@@ -88,6 +88,7 @@ class ExitConfig:
     max_hold_s: float = 1200.0
     stale_s: float = 120.0            # no trades for this long -> exit
     exit_on_dev_sell: bool = True
+    moon_bag_pct: float = 0.0         # % of the original tokens kept forever once a take profit filled
 
 
 @dataclass
