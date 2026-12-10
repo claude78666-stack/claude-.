@@ -270,3 +270,43 @@ def test_paused_trading_opens_nothing():
     cfg.risk.trading_enabled = False
     eng = Engine(cfg, PaperBroker(cfg.paper))
     assert eng._risk_blocks(0.0) == "trading paused"
+
+
+# ------------------------------------------------------------ wallet tracker
+def test_copy_engine_follows_known_wallet_and_sells_before_it():
+    from pumpbot.copy_engine import CopyEngine, CopySettings, WalletProfile
+
+    cfg = Config()
+    cfg.paper.starting_balance_sol = 10.0
+    cfg.risk.position_size_sol = 1.0
+    eng = CopyEngine(cfg, PaperBroker(cfg.paper), None, {"LEAD": "lead"},
+                     CopySettings(min_mcap_sol=0, max_top10_pct=100, max_single_holder_pct=100, min_score=0))
+    eng.profiles["LEAD"] = WalletProfile(holds=[60, 60, 60], pnls=[0.5, 0.4, -0.1])
+    vs, vt = V_SOL0, V_TOK0
+    eng.on_event(CreateEvent(0.0, 1, "s", "M", "Coin", "CN", "", "DEV", "DEV", vs, vt))
+
+    def trade(t, user, sol, buy=True):
+        nonlocal vs, vt
+        tok, vs, vt = curve.buy_quote(vs, vt, sol, 125) if buy else (0, vs, vt)
+        eng.on_event(TradeEvent(t, 2, "s", "M", buy, user, sol, tok, vs, vt, "DEV"))
+
+    for i in range(5):
+        trade(1 + i, f"B{i}", 0.2)
+    trade(10, "LEAD", 1.0)                 # signal: known wallet with 67% wins buys
+    assert "M" in eng.positions and eng.signals == 1
+    trade(12, "X", 0.5)                    # our buy lands after latency
+    assert eng.positions["M"].tokens > 0
+    eng.tick(10 + 0.6 * 60 + 1)            # sell before LEAD's usual 60 s hold
+    eng.tick(10 + 0.6 * 60 + 3)
+    assert not eng.positions and "usually sells" in str(eng.closed[0].exit_reasons)
+
+
+def test_copy_engine_skips_unknown_wallet():
+    from pumpbot.copy_engine import CopyEngine, CopySettings
+
+    cfg = Config()
+    eng = CopyEngine(cfg, PaperBroker(cfg.paper), None, {"LEAD": "lead"}, CopySettings(min_mcap_sol=0))
+    eng.on_event(CreateEvent(0.0, 1, "s", "M", "Coin", "CN", "", "DEV", "DEV", V_SOL0, V_TOK0))
+    tok, vs, vt = curve.buy_quote(V_SOL0, V_TOK0, 1.0, 125)
+    eng.on_event(TradeEvent(5, 2, "s", "M", True, "LEAD", 1.0, tok, vs, vt, "DEV"))
+    assert not eng.positions and eng.rejects.get("wallet") == 1

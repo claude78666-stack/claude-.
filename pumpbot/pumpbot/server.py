@@ -274,6 +274,25 @@ async def serve(cfg: Config) -> None:
         "SELECT COALESCE(SUM(p.pnl_sol), 0), COUNT(*) FROM positions p JOIN runs r ON p.run_id = r.id"
         " WHERE r.mode = 'server-paper' AND r.id != ?", (journal.run_id,)).fetchone()
     log.info("paper balance %.4f SOL (started at %.4f, %d earlier trades)", cash, start, prior_n)
+    # Wallet tracker / copy strategy: a second, separate 10 SOL paper wallet (paper_copy.db).
+    copy = None
+    if os.environ.get("COPY_WALLETS") and os.path.exists(os.environ["COPY_WALLETS"]):
+        import copy as _copy
+        from .copy_engine import CopyEngine, load_wallets
+        ccfg = _copy.deepcopy(cfg)
+        ccfg.db_path = str(data_dir / "paper_copy.db")
+        cjournal = Journal(ccfg.db_path, "server-copy", "copy:" + os.environ["COPY_WALLETS"], public_dict(ccfg))
+        cstart, ccash = cjournal.open_account(10.0)
+        cbroker = PaperBroker(ccfg.paper)
+        cbroker.balance = ccash
+        for p in cjournal.write_off_leftovers(time.time()):
+            log.warning("COPY LOST %-10s still open when the bot stopped: %+.4f SOL", p.symbol[:10], p.pnl_sol)
+        copy = CopyEngine(ccfg, cbroker, cjournal, load_wallets(os.environ["COPY_WALLETS"]),
+                          profile_path=str(data_dir / "wallet_profile.json"))
+        copy.top_up_sol = float(os.environ.get("TOP_UP_SOL", "1"))
+        copy.deposited = cjournal.deposits()
+        log.info("wallet tracker on: %d wallets, copy balance %.4f SOL, %d wallet profiles",
+                 len(copy.leaders), ccash, len(copy.profiles))
     recorder = Recorder(str(data_dir / "rec-{date}_{hour}.jsonl.gz"))
     status = StatusServer(engine, recorder, data_dir, token, backup)
     status.prior = (prior_n, prior_pnl)
@@ -285,6 +304,11 @@ async def serve(cfg: Config) -> None:
                                     cfg.feed.fallback_ws_urls, cfg.feed.fallback_retry_s):
             recorder.write(ev)
             engine.on_event(ev)
+            if copy is not None:
+                try:
+                    copy.on_event(ev)
+                except Exception:
+                    log.exception("copy engine error (main bot unaffected)")
 
     async def clock():
         last_status = last_clean = last_backup = 0.0
@@ -292,6 +316,16 @@ async def serve(cfg: Config) -> None:
             await asyncio.sleep(1)
             now = time.time()
             engine.tick(now)
+            if copy is not None:
+                try:
+                    copy.tick(now)
+                except Exception:
+                    log.exception("copy engine tick error")
+            if copy is not None and now - last_status >= 300:
+                c = copy.summary()
+                log.info("COPY    STATUS signals=%d closed=%d pnl=%+.4f balance=%.4f",
+                         copy.signals, c["closed_trades"], c["realized_pnl_sol"], c["balance_sol"])
+                copy.save_profiles()
             if now - last_status >= 300:
                 last_status = now
                 s = engine.summary()
@@ -324,6 +358,10 @@ async def serve(cfg: Config) -> None:
             t.cancel()
         # Sell what is still open at the current price, so nothing is lost or refunded.
         engine.shutdown(time.time())
+        if copy is not None:
+            copy.shutdown(time.time())
+            copy.save_profiles()
+            copy.journal.finish(copy.summary())
         recorder.close()  # finish the gzip stream so the hour stays readable
         journal.finish(engine.summary())
         log.info("stopped; paper balance %.4f SOL", engine.broker.balance)
